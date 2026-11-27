@@ -1,0 +1,52 @@
+# zotero-AI-helper
+
+## 语言约定
+
+- 讨论、grilling 拷问、issue / PR 正文、`docs/` 与 `GLOSSARY.md` 全部使用**中文**。
+- 代码标识符（class / function / variable / 文件名）、commit type 前缀、GitHub label 名保持**英文**。
+- `GLOSSARY.md` 条目格式见 `docs/agents/domain.md`（中文术语 + 英文代码标识符）。
+
+## Git 提交约定
+
+采用 Conventional Commits：
+
+```
+<type>(<scope>)!: <subject>
+
+<body>
+
+<footer>
+```
+
+- **type**：`feat` `fix` `docs` `style` `refactor` `perf` `test` `build` `ci` `chore` `revert`
+- **scope**：可选，模块 / context 名，如 `reader`、`triage`
+- **subject**：中文，动词开头，不超过 50 字，不加句号
+- **body**：可选，说明 what / why
+- 破坏性变更：subject 末尾加 `!`，或在 footer 写 `BREAKING CHANGE: ...`
+- 关联 issue：footer 写 `Closes #N`
+
+示例：
+
+```
+feat(reader): 支持 PDF 批量导入
+
+fix(triage): 修复 label 大小写不匹配
+
+docs(agents): 新增 Agent skills 配置
+```
+
+纯约定，不引入 commitlint / husky 等工具。
+
+## Agent skills
+
+### Issue tracker
+
+Issues 存放在 GitHub Issues（`HYZ-Sparkles/zotero-AI-helper`），通过 `gh` CLI 操作。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+使用五个默认 canonical labels：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+Single-context：repo 根目录 `GLOSSARY.md` + `docs/adr/`。条目使用中文术语格式，见 `docs/agents/domain.md`。
