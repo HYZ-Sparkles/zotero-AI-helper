@@ -198,13 +198,6 @@ svg { display: block; flex: none; }
 .title-text { font-size: var(--fs-body); font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .title-chevron { display: flex; color: var(--text-tertiary); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .title-btn:hover .title-chevron, .title-btn:focus-visible .title-chevron { opacity: 1; }
-/* .summary 是 Zotero 的副文本槽：只在折叠态显示，展开态 opacity:0 */
-.summary {
-  font-size: var(--fs-small); color: var(--text-tertiary); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; max-width: 0; opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-.head.collapsed .summary { max-width: 40%; opacity: 1; margin-left: var(--sp-1); }
 .head-btn {
   width: var(--h-headbtn); height: var(--h-headbtn); flex: 0 0 var(--h-headbtn);
   display: grid; place-items: center; border-radius: var(--r-sm); color: var(--text-secondary);
@@ -212,10 +205,6 @@ svg { display: block; flex: none; }
 }
 .head-btn:hover { background: var(--bg-subtle); color: var(--text); }
 .head-btn:active { background: var(--bg-pressed); }
-.twisty-icon { display: flex; transition: transform var(--dur-base) var(--ease); }
-.head.expanded .twisty-icon { transform: rotate(-180deg); }
-/* 折叠态隐藏整个 body（线程 + 输入区 + 浮层），header 保留标题 / twisty / + */
-.panel.collapsed .thread-wrap, .panel.collapsed .composer, .panel.collapsed .overlay { display: none; }
 
 /* ===== 共用组件：线程容器 ===== */
 .thread-wrap { flex: 1 1 auto; min-height: 0; min-width: 0; position: relative; }
@@ -792,7 +781,7 @@ svg { display: block; flex: none; }
   }
   function makeStore() {
     return {
-      width: 372, collapsed: false, conversations: initialConversations(), trash: initialTrash(),
+      width: 372, conversations: initialConversations(), trash: initialTrash(),
       activeId: 'c1', draft: '', scrollTop: 0, following: true, selection: null, images: [],
       profileName: 'Magpie', modelId: 'glm', profiles: PROFILES,
       scenarios: { failNext: false, scanned: false, nonMultimodal: false },
@@ -981,8 +970,6 @@ svg { display: block; flex: none; }
     thread.innerHTML = conv.messages.length
       ? conv.messages.map(function (r) { return roundHTML(r); }).join('')
       : emptyStateHTML();
-    /* 折叠态下 body 不可见，不要动 scrollTop（展开时由 renderAll 恢复） */
-    if (store.collapsed) { updateBackLatest(); return; }
     var goBottom = store.following;
     var apply = function () {
       var t = document.getElementById('thread');
@@ -1056,13 +1043,9 @@ svg { display: block; flex: none; }
     var label = document.getElementById('modelLabel');
     var title = document.getElementById('convTitleText');
     var titleBtn = document.getElementById('convTitleBtn');
-    var summary = document.getElementById('headSummary');
-    var twisty = document.getElementById('twistyBtn');
 
     if (title) title.textContent = conv.title;
     if (titleBtn) titleBtn.setAttribute('aria-expanded', String(store.ui.convOpen));
-    if (summary) summary.textContent = conv.messages.length ? conv.messages.length + ' 轮问答' : '还没有提问';
-    if (twisty) twisty.setAttribute('aria-expanded', String(!store.collapsed));
     if (status) status.textContent = usageText();
     if (label) label.textContent = modelLabel();
     if (cmd) {
@@ -1175,10 +1158,10 @@ svg { display: block; flex: none; }
     if (store.ui.modelOpen) h += modelPopoverHTML();
     ov.innerHTML = h;
   }
-  /* 单行 Zotero section header：[section 图标] [对话标题] …… [twisty] [+ 新建] */
+  /* 单行 Zotero section header（no-collapse：不折叠、无 twisty）：[section 图标] [对话标题] …… [+ 新建] */
   function headerHTML() {
     return '<div class="hdr">' +
-      '<div class="head ' + (store.collapsed ? 'collapsed' : 'expanded') + '" id="sectionHead">' +
+      '<div class="head" id="sectionHead">' +
         '<div class="title-box">' +
           '<span class="sec-icon">' + icon('message-square-text', 16) + '</span>' +
           '<button class="title-btn" type="button" id="convTitleBtn" data-action="conv-open" ' +
@@ -1186,18 +1169,14 @@ svg { display: block; flex: none; }
             '<span class="title-text" id="convTitleText"></span>' +
             '<span class="title-chevron">' + icon('chevron-down', 12) + '</span>' +
           '</button>' +
-          '<span class="summary" id="headSummary"></span>' +
         '</div>' +
-        '<button class="head-btn twisty" type="button" id="twistyBtn" data-action="toggle-section" ' +
-          'aria-label="折叠或展开" aria-expanded="' + !store.collapsed + '">' +
-          '<span class="twisty-icon">' + icon('chevron-down', 12) + '</span></button>' +
         '<button class="head-btn section-custom-button" type="button" id="newConvBtn" data-action="new-conv" ' +
           'aria-label="新建对话" data-tip="新建对话">' + icon('plus', 16) + '</button>' +
       '</div></div>';
   }
   function renderAll() {
     var panel = document.getElementById('panel');
-    panel.className = 'panel' + (store.collapsed ? ' collapsed' : '');
+    panel.className = 'panel';
     panel.innerHTML = headerHTML() +
       '<div class="thread-wrap"><div class="thread thin-scroll" id="thread"></div>' +
         '<button class="back-latest" type="button" id="backLatest" data-action="back-latest" hidden>' + icon('arrow-down', 14) + '回到最新</button></div>' +
@@ -1226,23 +1205,18 @@ svg { display: block; flex: none; }
     document.documentElement.style.setProperty('--sidebar-w', store.width + 'px');
     syncSwitcher();
     /* 宽度变化会让内容重排；贴底状态要重新贴底，避免留下一截空白 */
-    if (store.following && !store.collapsed) {
+    if (store.following) {
       var t = document.getElementById('thread');
       if (t) { t.scrollTop = t.scrollHeight; store.scrollTop = t.scrollTop; }
     }
     updateBackLatest();
-  }
-  function setCollapsed(v) {
-    store.collapsed = !!v;
-    if (store.collapsed) { store.ui.convOpen = false; store.ui.modelOpen = false; }
-    renderAll();
   }
 
   /* ===== 流式 / 发送 / 快捷命令 ===== */
   function follow() {
     var t = document.getElementById('thread');
     if (!t) return;
-    if (store.following && !store.collapsed) {
+    if (store.following) {
       t.scrollTop = t.scrollHeight;
       store.scrollTop = t.scrollTop;
     }
@@ -1407,11 +1381,8 @@ svg { display: block; flex: none; }
         renderAll();
         break;
       }
-      case 'toggle-section': setCollapsed(!store.collapsed); break;
-      /* 折叠态下点 + 新建对话并展开 */
-      case 'new-conv': store.collapsed = false; newConversation(); break;
+      case 'new-conv': newConversation(); break;
       case 'conv-open': {
-        if (store.collapsed) { store.collapsed = false; renderAll(); }
         store.lastTrigger = document.getElementById('convTitleBtn');
         store.ui.convOpen = !store.ui.convOpen;
         if (store.ui.convOpen) { store.ui.convView = 'list'; store.ui.modelOpen = false; store.ui.kbIndex = 0; }
@@ -1559,9 +1530,7 @@ svg { display: block; flex: none; }
         var ps = store.pendingSelection;
         if (ps) {
           store.selection = { page: ps.page, text: ps.text };
-          /* 折叠态下「问 AI」模拟展开 + 聚焦 */
-          if (store.collapsed) { store.collapsed = false; renderAll(); }
-          else syncChips();
+          syncChips();
           var popup = document.getElementById('selPopup');
           if (popup) popup.hidden = true;
           window.getSelection().removeAllRanges();
@@ -1750,11 +1719,10 @@ svg { display: block; flex: none; }
     overflow: function () {
       var s = document.getElementById('sidebar');
       var p = document.getElementById('panel');
-      return { sidebar: [s.scrollWidth, s.clientWidth], panel: [p.scrollWidth, p.clientWidth], width: store.width, collapsed: store.collapsed };
+      return { sidebar: [s.scrollWidth, s.clientWidth], panel: [p.scrollWidth, p.clientWidth], width: store.width };
     },
     submit: submitDraft,
     setWidth: setWidth,
-    setCollapsed: setCollapsed,
     /* 截图用：冻结流式，保留光标 / 思考中 / 停止键 */
     pauseStream: function () {
       if (!store.stream) return false;

@@ -103,7 +103,7 @@
 
 | 元素 | 高度 |
 |---|---|
-| header（Zotero section header 与对话标题行各一行） | 32px |
+| header（单行 section header） | 32px |
 | 折叠条 | 28px |
 | chip | 22px（图片 chip 为 40px 方形缩略图）|
 | 图标按钮 | 24 × 24（命中区即 24）|
@@ -138,21 +138,18 @@
 
 每个组件给：结构 / 状态 / 行为。所有组件在三个 variant 中外观一致；variant 只改它们的位置与组合（§8）。
 
-### 3.1 Header 区（两行，各 32px）
+### 3.1 Header 区（单行，32px；Zotero section header，宿主渲染，原型里模拟）
 
-**Row 1 · Zotero section header（宿主渲染，原型里模拟）**
-- 左：`AI Helper`，`--fs-body` `--text-secondary`。
-- 右：headerButtons：`plus`（新建对话，图标按钮 §3.12）。不放「…」菜单——偏好设置走 Zotero 自己的入口。
-
-**Row 2 · 对话标题行**
-- 左：整块可点，内容 `chevron-down` 12px + 对话标题 `--fs-body` 600 `--text`，超长 ellipsis；hover：`--bg-subtle` 背景，chevron 从 `--text-tertiary` 变 `--text`。
-- 右：空。
+- 结构：`[16px section 图标] <对话标题> ……… [plus]`。对话标题并入 section header 的标题槽（`section.label`），不再有单独的「AI Helper」行 + 对话标题行；section 身份靠图标与 sidenav tooltip。
+- 对话标题：`--fs-body` 600 `--text`，超长 ellipsis；整块可点，hover / focus-visible 时 `--bg-subtle` 背景 + 末尾显露 12px `chevron-down`（`--text-tertiary`）；无 hover 时无背景、无 chevron。
+- 右：sectionButtons 只放 `plus`（新建对话，§3.12），**全界面唯一的新建入口**。不放「…」菜单——偏好设置走 Zotero 自己的入口。
+- 不折叠：section 设 `no-collapse`，无 twisty、无 `.summary` 槽、无折叠态。理由：AI Helper 占满右侧面板，折叠没有意义；收起面板是宿主（`ZoteroContextPane.collapsed`）的事。若将来改为与 Info / Notes 堆叠共存，再恢复 Zotero 默认 twisty。
 - 临时标题（首条提问前 30 字）与 AI 标题样式相同，不做区分。
-- 点击 → 打开对话列表（呈现方式是 variant 轴，内容见 §3.2）。
+- 点击标题 → 打开对话列表（§3.2）。
 
 ### 3.2 对话列表（内容规范；呈现见 §8）
 
-- 头部：`对话` 13px 600 + 右侧 `plus` 图标按钮（新建）。
+- 无头部：popover 直接是列表项（新建入口只在 header，§3.1）。
 - 列表项 28px：标题 13px ellipsis + 右侧 12px `--text-tertiary` 相对时间（`3 分钟前` / `昨天` / `11 月 20 日`）。
 - 当前对话：`--accent-subtle` 背景 + 600 字重。
 - hover：`--bg-subtle`；时间淡出，右侧显露两枚 24px 图标按钮：`pencil`（重命名）、`trash-2`（移入回收站）。
@@ -161,7 +158,7 @@
 - 底部：hairline 分隔 + 「回收站」入口行（`trash-2` + 文字 + 有内容时右侧计数）。
 - 空态：居中 `还没有其他对话` 12px `--text-tertiary`。
 - 回收站视图：头部 `chevron-left` + `回收站`；项：标题 + 11px `删除于 3 天前 · 27 天后彻底删除`；hover 显露 `undo-2`（恢复）/ `trash-2`（彻底删除）；空态 `回收站是空的`。
-- 键盘：↑↓ 移动、Enter 选中、Esc 关闭；打开时 focus 第一项，关闭时 focus 回到对话标题行。
+- 键盘：↑↓ 移动、Enter 选中、Esc 关闭；打开时 focus 第一项，关闭时 focus 回到对话标题。
 
 ### 3.3 线程 · 提问（Question）
 
@@ -237,7 +234,7 @@
 ### 3.9 划选弹窗「问 AI」
 
 - 左侧模拟 PDF 页：划选 → 浮动弹窗（Zotero 官方 `renderTextSelectionPopup` 风格：白底、hairline、`--shadow-popover`、`--r-md`、内含 28px 高按钮），其中「问 AI」为 accent 文字按钮 + `text-select` 图标。
-- 点击：侧栏若折叠则展开；chip `选中文字 · 第 N 页` 就位；textarea 聚焦。
+- 点击：宿主面板若收起则先展开（`reader.setContextPaneOpen(true)`）；chip `选中文字 · 第 N 页` 就位；textarea 聚焦。
 
 ### 3.10 滚动与自动跟随
 
@@ -329,7 +326,7 @@ README 里逐组件列出已实现的状态；缺一个就写明缺哪个。
 
 ---
 
-## 8. 三个 variant（骨架不同，元素相同）
+## 8. 三个 variant（骨架不同，元素相同）—— 已选定 A，B / C 作废
 
 共享：全部令牌、组件样式、外壳、演示数据、switcher。不同：输入区组成、线程节奏、对话列表呈现。实现上共用组件 CSS，布局差异写在 `.v-A` / `.v-B` / `.v-C` 作用域下，方便用户"要 A 的输入区 + B 的线程"这样拆着选。
 
@@ -340,6 +337,8 @@ README 里逐组件列出已实现的状态；缺一个就写明缺哪个。
 | 线程节奏 | group：提问块右对齐 → 材料条逐条 → 思考条 → 回答 | 文稿：提问为左 2px accent 竖线的引用行（不右对齐、无块）→ 材料 / 思考条缩进 12px → 回答 | 同 A，但材料条**合并**为一条 `附带：选中文字 · 第 3 页 · 2 张图片` |
 | 对话列表 | 标题下拉 popover（锚定标题行下方）| 侧滑：覆盖整个面板宽的层，顶部 `← 返回` | popover + 顶部分段 `对话 ｜ 回收站`（切换不换页）|
 | 要回答的问题 | 发送键在输入框上方是否顺手？ | 提问不用块、线程像一页文稿是否更"读"？开关挤在底行是否可接受？| 把"附带"做成常驻可见的一条，上下文透明是否更直观？ |
+
+**结论（2026-11-28）**：选定 **A · 经典三段**。B 的引用行提问与 C 的常驻上下文条都被否：前者让线程失去"提问有块、回答是文"的节奏，后者在 320px 挤压内容且常驻信息与折叠条重复。原型、截图与 README 只保留 A，B / C 仅作为被否方向记录。
 
 ---
 
@@ -357,5 +356,5 @@ README 里逐组件列出已实现的状态；缺一个就写明缺哪个。
   2. 组件 CSS 无硬编码颜色（§2 grep）。
   3. 交互全通：流式 / 停止 / 出错 + `/retry` / `/new` / 未知命令 / 划选「问 AI」/ 携带全文 + 扫描版拒绝 / 非多模态拒图与「未发送」遮罩 / 对话列表增删改 + 回收站 / 模型切换 / 输入法 Enter 不误发。
   4. console 无报错。
-  5. 截图 ≥ 8 张：{372 默认, 320, 620, 折叠态, 流式中, 出错或停止, 对话列表, 模型选择}，本地生成、不入库。
+  5. 截图 ≥ 8 张：{372 默认, 320, 620, 流式中, 出错或停止, 对话列表, 模型选择, 标题 hover}，本地生成、不入库。
 - Commit：Conventional Commits，中文 subject，scope `prototype`。
