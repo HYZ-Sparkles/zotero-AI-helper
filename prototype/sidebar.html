@@ -223,12 +223,15 @@ svg { display: block; flex: none; }
   height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
   padding: var(--sp-4) var(--pad-x);
 }
-/* 细滚动条（§3.10）：线程与所有横向滚动容器共用同一套 8px 样式 */
-.thin-scroll, .katex-display { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* 细滚动条（§3.10）。Chromium 121+ 见到非 auto 的 scrollbar-width 就忽略 ::-webkit-scrollbar，
+   所以标准属性只在不支持该伪元素的引擎（Firefox / Zotero）里声明。 */
 .thin-scroll::-webkit-scrollbar, .katex-display::-webkit-scrollbar { width: 8px; height: 8px; }
 .thin-scroll::-webkit-scrollbar-thumb, .katex-display::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-sm); }
 .thin-scroll::-webkit-scrollbar-thumb:hover, .katex-display::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
 .thin-scroll::-webkit-scrollbar-track, .katex-display::-webkit-scrollbar-track { background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+  .thin-scroll, .katex-display { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+}
 .back-latest {
   position: absolute; bottom: var(--sp-2); left: 50%; transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-menu);
@@ -353,12 +356,14 @@ svg { display: block; flex: none; }
 .ta-wrap { position: relative; min-width: 0; }
 .ta {
   display: block; width: 100%; min-height: var(--h-ta-min); max-height: var(--h-ta-max);
-  resize: none; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-md);
+  resize: none; overflow-y: hidden; border: 1px solid var(--border); border-radius: var(--r-md);
   padding: var(--sp-2) 10px; font-size: var(--fs-body); line-height: var(--lh-q);
   background: var(--bg); color: var(--text); transition: border-color var(--dur-fast) var(--ease);
 }
 .ta::placeholder { color: var(--text-tertiary); }
 .ta:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+/* 内容未到达 max-height 时不显示竖向滚动条；到顶后由 autoGrow 切到 auto */
+.ta.at-max { overflow-y: auto; }
 .cmd-line { font-size: var(--fs-micro); color: var(--warning); min-width: 0; }
 .status-row { height: var(--h-status); display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .status-text {
@@ -1096,7 +1101,10 @@ svg { display: block; flex: none; }
     var max = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--h-ta-max'), 10) || 160;
     var min = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--h-ta-min'), 10) || 44;
     ta.style.height = 'auto';
-    ta.style.height = Math.max(min, Math.min(ta.scrollHeight, max)) + 'px';
+    var content = ta.scrollHeight;
+    ta.style.height = Math.max(min, Math.min(content, max)) + 'px';
+    /* 内容未到 max-height 时隐藏竖滚动条（320px 下占位符折行也不冒滚动条） */
+    ta.classList.toggle('at-max', content > max);
   }
   function convListBodyHTML() {
     var items;
