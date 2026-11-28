@@ -132,7 +132,7 @@ prototype/sidebar.html
 
 1. **switcher 不遮挡内容**：`body` 底部预留 48px，深色浮动条落在这条空白里；v2 是直接浮在内容上。
 2. **宽度断点用 CSS 容器查询**（`@container side (min-width: …)`）而不是视口媒体查询，因为规范要求按侧边栏自身宽度响应。实测 620px 时 `--pad-x` 变为 16px、提问块 `max-width` 变为 75%。
-3. **图标全部内联 SVG**：switcher 的左右箭头、`↓ 回到最新`、section 图标、twisty、`+` 都是内联 SVG，不用 Unicode 字符冒充图标（§2.3）。阅读器工具栏与 sidenav 沿用 v2 外壳但同样改成 SVG。
+3. **图标全部内联 SVG**：switcher 的左右箭头、`↓ 回到最新`、section 图标、`+` 都是内联 SVG，不用 Unicode 字符冒充图标（§2.3）。阅读器工具栏与 sidenav 沿用 v2 外壳但同样改成 SVG。
 4. **模拟阅读器沿用 v2 的纸面与 `3 / 12` 页码**，使划选 chip 的「第 3 页」自洽。
 5. **通知条位置**：放在 composer 顶部单独的 `notice-slot`（chips 行上方）28px 条，不替换 chips 行。
 6. **图片缩略图是内联 `data:image/svg+xml`**，不产生外链；它是「模拟截图内容」而不是 UI 控件，配色写在图片内部，界面颜色仍全部走令牌。
@@ -140,7 +140,7 @@ prototype/sidebar.html
 8. **折叠条间距 6px** 是 §1.5 / §3.4 的明确值，虽然不在 4px 刻度上；单独命名为 `--gap-fold`。
 9. **提问块宽度串**合并 §3.3 与 §5：`<360px` 90% → 默认 85% → `≥400px` 80% → `≥480px` 75%。
 10. **术语与短标签**：界面短标签按 §3.2 / §4 用「回收站」，README、aria-label 与说明用完整术语「对话回收站」；其余用词按 `GLOSSARY.md`。
-11. **文案表未给的正文**：折叠条里「携带全文」的说明写成 `整篇 PDF 附件文本已随本次提问携带。`；新对话在首条提问前显示「新对话」，首条提问后取前 30 字作临时标题；`.summary` 折叠态显示 `n 轮问答` / `还没有提问`。
+11. **文案表未给的正文**：折叠条里「携带全文」的说明写成 `整篇 PDF 附件文本已随本次提问携带。`；新对话在首条提问前显示「新对话」，首条提问后取前 30 字作临时标题。
 12. **两个隐藏验收入口**：`?nomodel=1`（模型空态）与 `?corrupt=1`（损坏通知），switcher 只保留宽度 / 场景 / 重置。
 13. **自动跟随规则**：首次加载、切换对话、`/new` 首轮、`/retry` 一律 `following=true` 并贴底；提交提问**无条件**跟随；只有用户主动上翻（滚轮 / 拖滚动条 / 键盘 / 触控）才置 false，程序渲染、流式追加与「回到最新」平滑滚动都不改写该标志；`renderThread` 非贴底时以实时 DOM `scrollTop` 复原；`setWidth` 在贴底态重新贴底。
 14. **细滚动条按引擎分流**：Chromium 121+ 见到非 `auto` 的 `scrollbar-width` 会忽略 `::-webkit-scrollbar` 并退回带箭头的原生滚动条，所以标准属性只放在 `@supports not selector(::-webkit-scrollbar)` 里（Firefox / Zotero 走这里），Chromium 只走 8px 自定义 `::-webkit-scrollbar`。`.katex-display` 同样处理。
