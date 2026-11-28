@@ -197,11 +197,14 @@ svg { display: block; flex: none; }
 .thread-wrap { flex: 1 1 auto; min-height: 0; min-width: 0; position: relative; }
 .thread {
   height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
-  padding: var(--sp-4) var(--pad-x); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
-.thread::-webkit-scrollbar { width: 8px; }
-.thread::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-sm); }
-.thread::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
-.thread::-webkit-scrollbar-track { background: transparent; }
+  padding: var(--sp-4) var(--pad-x);
+}
+/* 细滚动条（§3.10）：线程与所有横向滚动容器共用同一套 8px 样式 */
+.thin-scroll, .katex-display { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.thin-scroll::-webkit-scrollbar, .katex-display::-webkit-scrollbar { width: 8px; height: 8px; }
+.thin-scroll::-webkit-scrollbar-thumb, .katex-display::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-sm); }
+.thin-scroll::-webkit-scrollbar-thumb:hover, .katex-display::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+.thin-scroll::-webkit-scrollbar-track, .katex-display::-webkit-scrollbar-track { background: transparent; }
 .back-latest {
   position: absolute; bottom: var(--sp-2); left: 50%; transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-menu);
@@ -396,7 +399,7 @@ svg { display: block; flex: none; }
 .model-btn .model-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .context-bar {
   display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-thumb);
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+  overflow-x: auto; overflow-y: hidden;
   border: 1px solid var(--border-hairline); border-radius: var(--r-sm); padding: 0 var(--sp-2);
   background: var(--bg); white-space: nowrap;
 }
@@ -879,7 +882,8 @@ svg { display: block; flex: none; }
     } else {
       html = '<p class="md-fallback">' + esc(work).replace(/\n/g, '<br>') + '</p>';
     }
-    html = html.replace(/<table>[\s\S]*?<\/table>/g, function (m0) { return '<div class="md-scroll">' + m0 + '</div>'; });
+    html = html.replace(/<pre>/g, '<pre class="thin-scroll">');
+    html = html.replace(/<table>[\s\S]*?<\/table>/g, function (m0) { return '<div class="md-scroll thin-scroll">' + m0 + '</div>'; });
     html = html.replace(/<span class="math-ph" data-i="(\d+)"><\/span>/g, function (m0, i) {
       var tex = maths[+i] || '';
       var inner;
@@ -889,7 +893,7 @@ svg { display: block; flex: none; }
       } else {
         inner = '<code class="math-fallback">' + esc(tex) + '</code>';
       }
-      return '<span class="math-block">' + inner + '</span>';
+      return '<span class="math-block thin-scroll">' + inner + '</span>';
     });
     return html;
   }
@@ -908,7 +912,7 @@ svg { display: block; flex: none; }
     }
     if (r.images && r.images.length) {
       out.push({ type: 'images', icon: 'image', label: r.images.length + ' 张图片',
-        body: '<div class="thumbs">' + r.images.map(function (im) { return thumbHTML(im.src, unsent); }).join('') + '</div>' });
+        body: '<div class="thumbs thin-scroll">' + r.images.map(function (im) { return thumbHTML(im.src, unsent); }).join('') + '</div>' });
     }
     if (r.fulltext) {
       out.push({ type: 'fulltext', icon: 'file-text', label: '携带全文',
@@ -1018,7 +1022,7 @@ svg { display: block; flex: none; }
         '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML(true) + '</div>';
     }
     return '<div class="composer v-C" id="composer">' + head +
-      '<div class="context-bar" id="chipsRow">' + fulltextToggleHTML() + '<span class="ctx-sep"></span>' +
+      '<div class="context-bar thin-scroll" id="chipsRow">' + fulltextToggleHTML() + '<span class="ctx-sep"></span>' +
         '<span class="ctx-chips" id="ctxChips"></span>' +
         '<button class="add-image-btn" type="button" id="imageBtn" data-action="image-add">' + icon('plus', 14) + '图片</button></div>' +
       '<div class="ta-wrap has-embed">' + textareaHTML() +
@@ -1256,7 +1260,7 @@ svg { display: block; flex: none; }
           '<span class="title-chevron">' + icon('chevron-down', 12) + '</span>' +
           '<span class="conv-title-text" id="convTitleText"></span></button></div>' +
       '</div>' +
-      '<div class="thread-wrap"><div class="thread" id="thread"></div>' +
+      '<div class="thread-wrap"><div class="thread thin-scroll" id="thread"></div>' +
         '<button class="back-latest" type="button" id="backLatest" data-action="back-latest" hidden>' + icon('arrow-down', 14) + '回到最新</button></div>' +
       composerHTML(store.variant) +
       '<div class="overlay" id="overlay"></div>';
