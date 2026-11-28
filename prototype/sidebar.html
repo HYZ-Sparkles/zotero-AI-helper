@@ -1,6 +1,7 @@
 <!--
   原型（一次性代码，不进入产品）：Zotero AI Helper 侧边栏三种骨架，
-  通过 ?variant=A|B|C 切换，挂载在模拟的 Zotero 阅读器外壳里。
+  用户已拍板选定 variant A（经典三段），B / C 作废；`?variant=` 参数忽略。
+  header 按 Zotero 10 section header 结构模拟，挂载在模拟的阅读器外壳里。
   分支：research/prototype-sidebar-v3；约束性规范见 DESIGN.md。
 -->
 <!doctype html>
@@ -97,6 +98,7 @@
   --h-fold: 28px;
   --h-chip: 22px;
   --h-icon: 24px;
+  --h-headbtn: 20px;
   --h-menu: 28px;
   --h-status: 20px;
   --h-notice: 28px;
@@ -178,20 +180,42 @@ svg { display: block; flex: none; }
 }
 .panel { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
 
-/* ===== 共用组件：header ===== */
+/* ===== 共用组件：单行 Zotero section header（会话标题并入本行） ===== */
 .hdr { flex: 0 0 auto; min-width: 0; background: var(--bg); }
-.hdr-row { height: var(--h-header); display: flex; align-items: center; padding: 0 var(--pad-x); min-width: 0; gap: var(--sp-1); }
-.hdr-row1 { justify-content: space-between; border-bottom: 1px solid var(--border-hairline); }
-.hdr-app { font-size: var(--fs-body); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.hdr-row2 { border-bottom: 1px solid var(--border-hairline); }
-.conv-title-btn {
-  flex: 1 1 auto; min-width: 0; height: 24px; display: flex; align-items: center; gap: var(--sp-1);
-  padding: 0 var(--sp-1); border-radius: var(--r-sm); text-align: left;
+.head {
+  height: var(--h-header); display: flex; align-items: center; min-width: 0;
+  padding: 0 var(--pad-x); gap: var(--sp-2); border-bottom: 1px solid var(--border-hairline);
 }
-.conv-title-btn:hover { background: var(--bg-subtle); }
-.conv-title-btn:hover .title-chevron { color: var(--text); }
-.title-chevron { color: var(--text-tertiary); display: flex; transition: color var(--dur-fast) var(--ease); }
-.conv-title-text { font-size: var(--fs-body); font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.title-box { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); }
+.sec-icon { display: flex; flex: 0 0 16px; color: var(--text-secondary); }
+.title-btn {
+  flex: 0 1 auto; min-width: 0; height: var(--h-headbtn); display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-1); border-radius: var(--r-sm); text-align: left;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.title-btn:hover { background: var(--bg-subtle); }
+.title-btn:active { background: var(--bg-pressed); }
+.title-text { font-size: var(--fs-body); font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.title-chevron { display: flex; color: var(--text-tertiary); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.title-btn:hover .title-chevron, .title-btn:focus-visible .title-chevron { opacity: 1; }
+/* .summary 是 Zotero 的副文本槽：只在折叠态显示，展开态 opacity:0 */
+.summary {
+  font-size: var(--fs-small); color: var(--text-tertiary); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 0; opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.head.collapsed .summary { max-width: 40%; opacity: 1; margin-left: var(--sp-1); }
+.head-btn {
+  width: var(--h-headbtn); height: var(--h-headbtn); flex: 0 0 var(--h-headbtn);
+  display: grid; place-items: center; border-radius: var(--r-sm); color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.head-btn:hover { background: var(--bg-subtle); color: var(--text); }
+.head-btn:active { background: var(--bg-pressed); }
+.twisty-icon { display: flex; transition: transform var(--dur-base) var(--ease); }
+.head.expanded .twisty-icon { transform: rotate(-180deg); }
+/* 折叠态隐藏整个 body（线程 + 输入区 + 浮层），header 保留标题 / twisty / + */
+.panel.collapsed .thread-wrap, .panel.collapsed .composer, .panel.collapsed .overlay { display: none; }
 
 /* ===== 共用组件：线程容器 ===== */
 .thread-wrap { flex: 1 1 auto; min-height: 0; min-width: 0; position: relative; }
@@ -222,10 +246,6 @@ svg { display: block; flex: none; }
 .q-block {
   width: fit-content; max-width: 85%; margin-left: auto; background: var(--question-bg);
   border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-body);
-  line-height: var(--lh-q); color: var(--text); overflow-wrap: anywhere; min-width: 0;
-}
-.q-quote {
-  border-left: 2px solid var(--accent); padding-left: var(--sp-2); font-size: var(--fs-body);
   line-height: var(--lh-q); color: var(--text); overflow-wrap: anywhere; min-width: 0;
 }
 .answer {
@@ -293,8 +313,6 @@ svg { display: block; flex: none; }
 .fold-content .sel-quote { border-left: 2px solid var(--border); padding-left: var(--sp-2); font-size: var(--fs-body); line-height: var(--lh-think); margin: 0; }
 .fold-content .fold-note { margin: 0; }
 .fold-content .thumbs { display: flex; gap: var(--sp-2); overflow-x: auto; max-width: 100%; padding-bottom: var(--sp-1); }
-.merged-seg + .merged-seg { margin-top: var(--sp-2); }
-.merged-head { font-size: var(--fs-micro); color: var(--text-tertiary); margin-bottom: var(--sp-1); }
 .thumb { position: relative; width: 48px; height: 48px; flex: 0 0 48px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--border-hairline); background: var(--bg-subtle); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .thumb-scrim { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--scrim); font-size: var(--fs-micro); color: var(--text-secondary); }
@@ -341,11 +359,6 @@ svg { display: block; flex: none; }
 }
 .ta::placeholder { color: var(--text-tertiary); }
 .ta:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
-.ta-wrap.has-embed .ta { padding-right: 36px; }
-.v-B .ta-wrap.has-embed .ta { padding-left: 36px; }
-.embed-left, .embed-right { position: absolute; bottom: var(--sp-2); }
-.embed-left { left: var(--sp-2); }
-.embed-right { right: var(--sp-2); }
 .cmd-line { font-size: var(--fs-micro); color: var(--warning); min-width: 0; }
 .status-row { height: var(--h-status); display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .status-text {
@@ -374,7 +387,6 @@ svg { display: block; flex: none; }
 .send-btn[data-state="streaming"] .stop-icon { opacity: 1; }
 .send-btn[data-state="idle"] { cursor: default; }
 .send-btn[data-state="ready"]:active, .send-btn[data-state="streaming"]:active { background: var(--accent-hover); }
-.ta-wrap.has-embed .send-btn { position: absolute; right: var(--sp-2); bottom: var(--sp-2); }
 .fulltext-toggle { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--text-secondary); font-size: var(--fs-small); white-space: nowrap; }
 .fulltext-toggle:hover .ft-label { color: var(--text); }
 .fulltext-toggle[aria-disabled="true"] { color: var(--text-disabled); }
@@ -397,31 +409,6 @@ svg { display: block; flex: none; }
 }
 .model-btn:hover { color: var(--text); background: var(--bg-subtle); }
 .model-btn .model-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.context-bar {
-  display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-thumb);
-  overflow-x: auto; overflow-y: hidden;
-  border: 1px solid var(--border-hairline); border-radius: var(--r-sm); padding: 0 var(--sp-2);
-  background: var(--bg); white-space: nowrap;
-}
-/* C 的上下文条是横向滚动容器：内部 chip 保持固有宽度，只滚不压 */
-.v-C .context-bar .fulltext-toggle,
-.v-C .context-bar .ctx-chips,
-.v-C .context-bar .chip,
-.v-C .context-bar .chip-text,
-.v-C .context-bar .img-chip,
-.v-C .context-bar .add-image-btn { flex-shrink: 0; }
-.v-C .context-bar .ctx-chips { flex: 0 0 auto; }
-.v-C .context-bar .chip { flex: 0 0 auto; max-width: none; }
-.v-C .context-bar .chip-text { overflow: visible; text-overflow: clip; }
-.ctx-sep { width: 1px; height: 18px; flex: 0 0 1px; background: var(--border-hairline); }
-.ctx-chips { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
-.add-image-btn {
-  flex: 0 0 auto; height: var(--h-chip); display: inline-flex; align-items: center; gap: var(--sp-1);
-  padding: 0 6px; border: 1px dashed var(--border); border-radius: var(--r-sm);
-  font-size: var(--fs-small); color: var(--text-secondary);
-}
-.add-image-btn:hover { background: var(--bg-subtle); color: var(--text); }
-
 /* ===== 共用组件：popover / 列表 / tooltip ===== */
 .overlay { position: absolute; inset: 0; pointer-events: none; z-index: 20; min-width: 0; overflow: hidden; }
 .overlay > * { pointer-events: auto; }
@@ -433,8 +420,8 @@ svg { display: block; flex: none; }
 .popover-head { height: var(--h-menu); display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-2); font-weight: 600; min-width: 0; }
 .popover-head .head-left { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .popover-head .head-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.conv-popover { position: absolute; top: calc(var(--h-header) * 2); left: var(--pad-x); right: var(--pad-x); max-height: calc(100% - var(--h-header) * 2 - var(--sp-4)); overflow-y: auto; }
-.conv-list { padding: var(--sp-1) 0; border-top: 1px solid var(--border-hairline); }
+.conv-popover { position: absolute; top: var(--h-header); left: var(--pad-x); right: var(--pad-x); max-height: calc(100% - var(--h-header) - var(--sp-4)); overflow-y: auto; }
+.conv-list { padding: var(--sp-1) 0; }
 .conv-item {
   position: relative; height: var(--h-menu); display: flex; align-items: center; gap: var(--sp-2);
   padding: 0 var(--sp-2); border-radius: var(--r-sm); cursor: pointer; min-width: 0;
@@ -447,9 +434,9 @@ svg { display: block; flex: none; }
 .conv-item:hover .conv-actions, .conv-item:focus-within .conv-actions { display: flex; }
 .conv-item:hover .conv-time, .conv-item:focus-within .conv-time { opacity: 0; }
 .conv-item.removing { overflow: hidden; opacity: 0; height: 0; transition: height var(--dur-base) var(--ease), opacity var(--dur-base) var(--ease); }
-.conv-item:active, .model-item:active, .foot-btn:active, .seg-tab:active, .back-btn:active,
-.chip:active, .chip-x:active, .img-x:active, .model-btn:active, .conv-title-btn:active,
-.add-image-btn:active, .sel-btn:active, .back-latest:active { background: var(--bg-pressed); }
+.conv-item:active, .model-item:active, .foot-btn:active,
+.chip:active, .chip-x:active, .img-x:active, .model-btn:active, .title-btn:active,
+.head-btn:active, .sel-btn:active, .back-latest:active { background: var(--bg-pressed); }
 .rename-input {
   flex: 1 1 auto; min-width: 0; height: 22px; border: 1px solid var(--accent); border-radius: var(--r-sm);
   box-shadow: 0 0 0 2px var(--accent-ring); padding: 0 var(--sp-1); font-size: var(--fs-body); background: var(--bg);
@@ -463,20 +450,6 @@ svg { display: block; flex: none; }
 .trash-item { height: 40px; align-items: flex-start; padding-top: 3px; flex-direction: column; gap: 0; }
 .trash-item .conv-title { flex: 0 0 auto; max-width: 100%; line-height: 1.3; }
 .trash-item .conv-actions { top: 6px; }
-.seg-tabs { display: flex; gap: var(--sp-1); border-bottom: 1px solid var(--border-hairline); padding: 0 var(--sp-1) var(--sp-1); }
-.seg-tab { height: var(--h-menu); padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-body); color: var(--text-secondary); }
-.seg-tab.active { background: var(--accent-subtle); color: var(--text); font-weight: 600; }
-.seg-tab:hover { background: var(--bg-subtle); }
-.conv-layer {
-  position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; min-width: 0;
-  transform: translateX(100%); transition: transform var(--dur-base) var(--ease);
-}
-.conv-layer.open { transform: translateX(0); }
-.layer-head { height: var(--h-header); flex: 0 0 var(--h-header); display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--pad-x); border-bottom: 1px solid var(--border-hairline); }
-.back-btn { height: var(--h-icon); display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); color: var(--text-secondary); font-size: var(--fs-body); }
-.back-btn:hover { background: var(--bg-subtle); color: var(--text); }
-.layer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--sp-2) var(--pad-x); }
-.layer-foot { border-top: 1px solid var(--border-hairline); padding: var(--sp-1) var(--pad-x) var(--sp-2); }
 .model-popover { position: absolute; right: var(--pad-x); bottom: calc(var(--h-status) + var(--sp-4)); width: 240px; max-width: calc(100% - var(--pad-x) * 2); max-height: 280px; overflow-y: auto; }
 .model-group { font-size: var(--fs-micro); color: var(--text-tertiary); padding: var(--sp-2) var(--sp-2) 2px; }
 .model-item { height: var(--h-menu); display: flex; align-items: center; gap: 6px; padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-body); }
@@ -510,9 +483,7 @@ svg { display: block; flex: none; }
   border-radius: var(--r-lg); box-shadow: var(--shadow-popover);
   font-size: var(--fs-small);
 }
-.sw-arrow { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--proto-fg); }
-.sw-arrow:hover { background: var(--proto-btn-active); }
-.sw-label { min-width: 112px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw-label { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--proto-fg); }
 .sw-sep { width: 1px; height: 18px; background: var(--proto-line); margin: 0 var(--sp-1); }
 .sw-seg { display: inline-flex; align-items: center; border: 1px solid var(--proto-line); border-radius: var(--r-sm); overflow: hidden; }
 .sw-seg button { height: 24px; padding: 0 var(--sp-2); color: var(--proto-muted); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
@@ -523,16 +494,10 @@ svg { display: block; flex: none; }
 .sw-toggle.active { background: var(--proto-btn-active); border-color: var(--proto-line); color: var(--proto-fg); }
 .sw-reset { border-color: var(--proto-line); }
 
-/* ===== variant 作用域：只放布局差异 ===== */
-.v-B .round .fold-block { margin-left: var(--sp-3); }
-.v-B .round .answer { margin-left: 0; }
-.v-C .round .fold-block { width: 100%; }
-
 /* ===== 响应：宽度断点按侧边栏容器宽度，而不是视口宽度 ===== */
 @container side (max-width: 359px) {
   .panel { --pad-x: 12px; }
   .q-block { max-width: 90%; }
-  .hdr-row1 .hdr-app { max-width: 180px; }
 }
 @container side (min-width: 400px) {
   .panel { --pad-x: 16px; }
@@ -617,9 +582,7 @@ svg { display: block; flex: none; }
 <div class="tooltip" id="tooltip" hidden></div>
 
 <div class="switcher" id="switcher">
-  <button class="sw-arrow" type="button" data-action="prev-variant" aria-label="上一个 variant" id="swPrev"></button>
-  <span class="sw-label" id="swVariantLabel">A · 经典三段</span>
-  <button class="sw-arrow" type="button" data-action="next-variant" aria-label="下一个 variant" id="swNext"></button>
+  <span class="sw-label">A · 经典三段（已选定）</span>
   <span class="sw-sep"></span>
   <div class="sw-seg" role="group" aria-label="侧边栏宽度">
     <button type="button" data-action="set-width" data-w="320">320</button>
@@ -662,7 +625,8 @@ svg { display: block; flex: none; }
     'sparkles': '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="M5 3v4"/><path d="M3 5h4"/>',
     'highlighter': '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
     'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
-    'copy': '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>'
+    'copy': '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
+    'message-square-text': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>'
   };
   function icon(name, size) {
     var s = size || 16;
@@ -725,7 +689,6 @@ svg { display: block; flex: none; }
     '\n3. 最后经过一次线性投影回到 `d_model`。',
     '\n\n这样既保留了并行性，也让不同头关注不同的关系。'
   ];
-  var VARIANT_NAMES = { A: 'A · 经典三段', B: 'B · 文稿式', C: 'C · 上下文条' };
   var PROFILES = [
     { name: 'Magpie', models: [
       { id: 'glm', name: 'GLM-5.4', multimodal: true, reasoning: true },
@@ -824,7 +787,7 @@ svg { display: block; flex: none; }
   }
   function makeStore() {
     return {
-      variant: 'A', width: 372, conversations: initialConversations(), trash: initialTrash(),
+      width: 372, collapsed: false, conversations: initialConversations(), trash: initialTrash(),
       activeId: 'c1', draft: '', scrollTop: 0, following: true, selection: null, images: [],
       profileName: 'Magpie', modelId: 'glm', profiles: PROFILES,
       scenarios: { failNext: false, scanned: false, nonMultimodal: false },
@@ -837,7 +800,7 @@ svg { display: block; flex: none; }
 
   /* ===== 查询参数 ===== */
   var params = new URLSearchParams(location.search);
-  if (['A', 'B', 'C'].indexOf(params.get('variant')) >= 0) store.variant = params.get('variant');
+  /* ?variant= 已作废：只保留 A，参数直接忽略 */
   if (params.get('nomodel') === '1') store.profiles = [];
   var corruptOnLoad = params.get('corrupt') === '1';
 
@@ -958,20 +921,10 @@ svg { display: block; flex: none; }
     if (a.state === 'stopped') out += '<div class="stopped-line">已停止</div>';
     return out;
   }
-  function roundHTML(r, v) {
-    var h = '<section class="round" data-round="' + esc(r.id) + '">';
-    if (v === 'B') h += '<div class="q-quote">' + esc(r.q) + '</div>';
-    else h += '<div class="q-block">' + esc(r.q) + '</div>';
-    var mats = materialList(r);
-    if (v === 'C' && mats.length) {
-      var labels = mats.map(function (m) { return m.label; }).join(' · ');
-      var body = mats.map(function (m) {
-        return '<div class="merged-seg"><div class="merged-head">' + esc(m.label) + '</div>' + m.body + '</div>';
-      }).join('');
-      h += foldHTML({ type: 'merged', icon: 'file-text', label: '附带：' + labels, body: body }, r);
-    } else {
-      h += mats.map(function (m) { return foldHTML(m, r); }).join('');
-    }
+  function roundHTML(r) {
+    var h = '<section class="round" data-round="' + esc(r.id) + '">' +
+      '<div class="q-block">' + esc(r.q) + '</div>';
+    h += materialList(r).map(function (m) { return foldHTML(m, r); }).join('');
     if (r.thinking && currentModel().reasoning) h += thinkingFoldHTML(r);
     h += answerHTML(r);
     return h + '</section>';
@@ -981,7 +934,7 @@ svg { display: block; flex: none; }
       '<div class="empty-hint">划选文字后点「问 AI」可附带选中段落；打开「携带全文」可问全文</div></div>';
   }
 
-  /* ===== 输入区骨架（三种 variant 结构不同） ===== */
+  /* ===== 输入区骨架（A · 经典三段，已选定） ===== */
   function fulltextToggleHTML() {
     return '<button class="fulltext-toggle" type="button" id="fulltextToggle" data-action="fulltext-toggle" role="switch" aria-checked="false" aria-label="携带全文">' +
       '<span class="ft-label">携带全文</span><span class="switch-track"><span class="switch-knob"></span></span></button>';
@@ -995,39 +948,21 @@ svg { display: block; flex: none; }
     return '<textarea class="ta" id="draft" rows="2" spellcheck="false" ' +
       'placeholder="提问，或 /new 新建对话 · /retry 撤回上一条"></textarea>';
   }
-  function statusRowHTML(withFulltext) {
+  function statusRowHTML() {
     return '<div class="status-row">' +
-      (withFulltext ? fulltextToggleHTML() : '') +
       '<span class="status-text" id="statusText"></span><span class="status-spacer"></span>' +
       '<button class="model-btn" type="button" id="modelBtn" data-action="model-open" aria-haspopup="listbox">' +
         '<span class="model-text" id="modelLabel"></span>' + icon('chevron-down', 12) + '</button></div>';
   }
-  function composerHTML(v) {
-    var head = '<div class="notice-slot" id="noticeSlot" hidden></div>';
-    if (v === 'A') {
-      return '<div class="composer v-A" id="composer">' + head +
-        '<div class="composer-chips" id="chipsRow" hidden></div>' +
-        '<div class="composer-tools">' + fulltextToggleHTML() +
-          '<button class="icon-btn" type="button" id="imageBtn" data-action="image-add" aria-label="添加图片">' + icon('image', 16) + '</button>' +
-          '<span class="tool-spacer"></span>' + sendBtnHTML() + '</div>' +
-        '<div class="ta-wrap">' + textareaHTML() + '</div>' +
-        '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML(false) + '</div>';
-    }
-    if (v === 'B') {
-      return '<div class="composer v-B" id="composer">' + head +
-        '<div class="composer-chips" id="chipsRow" hidden></div>' +
-        '<div class="ta-wrap has-embed">' + textareaHTML() +
-          '<button class="icon-btn embed-left" type="button" id="imageBtn" data-action="image-add" aria-label="添加图片">' + icon('image', 16) + '</button>' +
-          sendBtnHTML() .replace('class="send-btn"', 'class="send-btn embed-right"') + '</div>' +
-        '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML(true) + '</div>';
-    }
-    return '<div class="composer v-C" id="composer">' + head +
-      '<div class="context-bar thin-scroll" id="chipsRow">' + fulltextToggleHTML() + '<span class="ctx-sep"></span>' +
-        '<span class="ctx-chips" id="ctxChips"></span>' +
-        '<button class="add-image-btn" type="button" id="imageBtn" data-action="image-add">' + icon('plus', 14) + '图片</button></div>' +
-      '<div class="ta-wrap has-embed">' + textareaHTML() +
-        sendBtnHTML().replace('class="send-btn"', 'class="send-btn embed-right"') + '</div>' +
-      '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML(false) + '</div>';
+  function composerHTML() {
+    return '<div class="composer" id="composer">' +
+      '<div class="notice-slot" id="noticeSlot" hidden></div>' +
+      '<div class="composer-chips" id="chipsRow" hidden></div>' +
+      '<div class="composer-tools">' + fulltextToggleHTML() +
+        '<button class="icon-btn" type="button" id="imageBtn" data-action="image-add" aria-label="添加图片">' + icon('image', 16) + '</button>' +
+        '<span class="tool-spacer"></span>' + sendBtnHTML() + '</div>' +
+      '<div class="ta-wrap">' + textareaHTML() + '</div>' +
+      '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML() + '</div>';
   }
 
   /* ===== 渲染 ===== */
@@ -1039,8 +974,10 @@ svg { display: block; flex: none; }
     var prevTop = restoreTop == null ? thread.scrollTop : restoreTop;
     var conv = activeConv();
     thread.innerHTML = conv.messages.length
-      ? conv.messages.map(function (r) { return roundHTML(r, store.variant); }).join('')
+      ? conv.messages.map(function (r) { return roundHTML(r); }).join('')
       : emptyStateHTML();
+    /* 折叠态下 body 不可见，不要动 scrollTop（展开时由 renderAll 恢复） */
+    if (store.collapsed) { updateBackLatest(); return; }
     var goBottom = store.following;
     var apply = function () {
       var t = document.getElementById('thread');
@@ -1079,13 +1016,8 @@ svg { display: block; flex: none; }
     var row = document.getElementById('chipsRow');
     if (!row) return;
     var html = chipsHTML();
-    if (store.variant === 'C') {
-      var box = document.getElementById('ctxChips');
-      if (box) box.innerHTML = html;
-    } else {
-      row.innerHTML = html;
-      row.hidden = !html;
-    }
+    row.innerHTML = html;
+    row.hidden = !html;
   }
   function syncNotice() {
     var slot = document.getElementById('noticeSlot');
@@ -1119,9 +1051,13 @@ svg { display: block; flex: none; }
     var label = document.getElementById('modelLabel');
     var title = document.getElementById('convTitleText');
     var titleBtn = document.getElementById('convTitleBtn');
+    var summary = document.getElementById('headSummary');
+    var twisty = document.getElementById('twistyBtn');
 
     if (title) title.textContent = conv.title;
     if (titleBtn) titleBtn.setAttribute('aria-expanded', String(store.ui.convOpen));
+    if (summary) summary.textContent = conv.messages.length ? conv.messages.length + ' 轮问答' : '还没有提问';
+    if (twisty) twisty.setAttribute('aria-expanded', String(!store.collapsed));
     if (status) status.textContent = usageText();
     if (label) label.textContent = modelLabel();
     if (cmd) {
@@ -1189,36 +1125,20 @@ svg { display: block; flex: none; }
     return items;
   }
   function convListHTML() {
+    /* 全界面只有一个新建入口（header 的 +）：这里不要头部、不要 + */
     var trash = store.ui.convView === 'trash';
-    var head, foot = '';
-    if (store.variant === 'C') {
-      head = '<div class="seg-tabs">' +
-        '<button class="seg-tab' + (!trash ? ' active' : '') + '" type="button" data-action="conv-tab" data-view="list">对话</button>' +
-        '<button class="seg-tab' + (trash ? ' active' : '') + '" type="button" data-action="conv-tab" data-view="trash">回收站</button></div>';
-    } else if (trash) {
+    var head = '';
+    var foot = '';
+    if (trash) {
       head = '<div class="popover-head"><span class="head-left">' +
         '<button class="icon-btn" type="button" data-action="trash-back" aria-label="返回">' + icon('chevron-left', 16) + '</button>' +
         '<span class="head-title">回收站</span></span></div>';
     } else {
-      head = '<div class="popover-head"><span class="head-title">对话</span>' +
-        '<button class="icon-btn" type="button" data-action="new-conv" aria-label="新建对话">' + icon('plus', 16) + '</button></div>';
       foot = '<div class="conv-foot"><button class="foot-btn" type="button" data-action="trash-open">' + icon('trash-2', 16) +
         '<span>回收站</span><span class="foot-count">' + store.trash.length + '</span></button></div>';
     }
     var body = '<div class="conv-list" role="listbox" aria-label="对话列表">' + convListBodyHTML() + '</div>';
-    if (store.variant === 'B') {
-      var back = '<button class="back-btn" type="button" data-action="conv-close">' + icon('chevron-left', 16) + '返回</button>';
-      var newBtn = '<button class="icon-btn" type="button" data-action="new-conv" aria-label="新建对话">' + icon('plus', 16) + '</button>';
-      return '<div class="conv-layer" role="dialog" aria-label="对话列表">' +
-        '<div class="layer-head">' + back + '<span class="conv-title-text">' + (trash ? '回收站' : '对话') + '</span>' +
-          '<span class="tool-spacer"></span>' + newBtn + '</div>' +
-        '<div class="layer-body">' + body + '</div>' +
-        '<div class="layer-foot">' +
-          (trash ? '<button class="foot-btn" type="button" data-action="trash-back">' + icon('chevron-left', 16) + '<span>返回对话列表</span></button>'
-                 : '<button class="foot-btn" type="button" data-action="trash-open">' + icon('trash-2', 16) + '<span>回收站</span><span class="foot-count">' + store.trash.length + '</span></button>') +
-        '</div></div>';
-    }
-    return '<div class="popover conv-popover v-' + store.variant + '" role="dialog" aria-label="对话列表">' +
+    return '<div class="popover conv-popover" role="dialog" aria-label="对话列表">' +
       head + body + foot + '</div>';
   }
   function modelPopoverHTML() {
@@ -1246,23 +1166,34 @@ svg { display: block; flex: none; }
     if (store.ui.convOpen) h += convListHTML();
     if (store.ui.modelOpen) h += modelPopoverHTML();
     ov.innerHTML = h;
-    var layer = ov.querySelector('.conv-layer');
-    if (layer) window.requestAnimationFrame(function () { layer.classList.add('open'); });
+  }
+  /* 单行 Zotero section header：[section 图标] [对话标题] …… [twisty] [+ 新建] */
+  function headerHTML() {
+    return '<div class="hdr">' +
+      '<div class="head ' + (store.collapsed ? 'collapsed' : 'expanded') + '" id="sectionHead">' +
+        '<div class="title-box">' +
+          '<span class="sec-icon">' + icon('message-square-text', 16) + '</span>' +
+          '<button class="title-btn" type="button" id="convTitleBtn" data-action="conv-open" ' +
+            'aria-haspopup="dialog" aria-expanded="false" aria-label="对话列表">' +
+            '<span class="title-text" id="convTitleText"></span>' +
+            '<span class="title-chevron">' + icon('chevron-down', 12) + '</span>' +
+          '</button>' +
+          '<span class="summary" id="headSummary"></span>' +
+        '</div>' +
+        '<button class="head-btn twisty" type="button" id="twistyBtn" data-action="toggle-section" ' +
+          'aria-label="折叠或展开" aria-expanded="' + !store.collapsed + '">' +
+          '<span class="twisty-icon">' + icon('chevron-down', 12) + '</span></button>' +
+        '<button class="head-btn section-custom-button" type="button" id="newConvBtn" data-action="new-conv" ' +
+          'aria-label="新建对话" data-tip="新建对话">' + icon('plus', 16) + '</button>' +
+      '</div></div>';
   }
   function renderAll() {
     var panel = document.getElementById('panel');
-    panel.className = 'panel v-' + store.variant;
-    panel.innerHTML =
-      '<div class="hdr">' +
-        '<div class="hdr-row hdr-row1"><span class="hdr-app">AI Helper</span>' +
-          '<button class="icon-btn" type="button" data-action="new-conv" aria-label="新建对话" data-tip="新建对话">' + icon('plus', 16) + '</button></div>' +
-        '<div class="hdr-row hdr-row2"><button class="conv-title-btn" type="button" id="convTitleBtn" data-action="conv-open" aria-haspopup="dialog" aria-expanded="false">' +
-          '<span class="title-chevron">' + icon('chevron-down', 12) + '</span>' +
-          '<span class="conv-title-text" id="convTitleText"></span></button></div>' +
-      '</div>' +
+    panel.className = 'panel' + (store.collapsed ? ' collapsed' : '');
+    panel.innerHTML = headerHTML() +
       '<div class="thread-wrap"><div class="thread thin-scroll" id="thread"></div>' +
         '<button class="back-latest" type="button" id="backLatest" data-action="back-latest" hidden>' + icon('arrow-down', 14) + '回到最新</button></div>' +
-      composerHTML(store.variant) +
+      composerHTML() +
       '<div class="overlay" id="overlay"></div>';
     var ta = document.getElementById('draft');
     ta.value = store.draft;
@@ -1275,8 +1206,6 @@ svg { display: block; flex: none; }
     syncSwitcher();
   }
   function syncSwitcher() {
-    var label = document.getElementById('swVariantLabel');
-    if (label) label.textContent = VARIANT_NAMES[store.variant];
     document.querySelectorAll('[data-action="set-width"]').forEach(function (b) {
       b.classList.toggle('active', Number(b.dataset.w) === store.width);
     });
@@ -1289,21 +1218,15 @@ svg { display: block; flex: none; }
     document.documentElement.style.setProperty('--sidebar-w', store.width + 'px');
     syncSwitcher();
     /* 宽度变化会让内容重排；贴底状态要重新贴底，避免留下一截空白 */
-    if (store.following) {
+    if (store.following && !store.collapsed) {
       var t = document.getElementById('thread');
       if (t) { t.scrollTop = t.scrollHeight; store.scrollTop = t.scrollTop; }
     }
     updateBackLatest();
   }
-  function switchVariant(v) {
-    store.variant = v;
-    try {
-      var url = new URL(location.href);
-      url.searchParams.set('variant', v);
-      history.replaceState(null, '', url.toString());
-    } catch (err) {
-      /* file:// 下部分浏览器拒绝 replaceState：只换骨架，URL 保持原样 */
-    }
+  function setCollapsed(v) {
+    store.collapsed = !!v;
+    if (store.collapsed) { store.ui.convOpen = false; store.ui.modelOpen = false; }
     renderAll();
   }
 
@@ -1311,7 +1234,7 @@ svg { display: block; flex: none; }
   function follow() {
     var t = document.getElementById('thread');
     if (!t) return;
-    if (store.following) {
+    if (store.following && !store.collapsed) {
       t.scrollTop = t.scrollHeight;
       store.scrollTop = t.scrollTop;
     }
@@ -1457,8 +1380,6 @@ svg { display: block; flex: none; }
   }
   function handleAction(action, el) {
     switch (action) {
-      case 'prev-variant': switchVariant(store.variant === 'A' ? 'C' : (store.variant === 'B' ? 'A' : 'B')); break;
-      case 'next-variant': switchVariant(store.variant === 'A' ? 'B' : (store.variant === 'B' ? 'C' : 'A')); break;
       case 'set-width': setWidth(Number(el.dataset.w)); break;
       case 'toggle-scenario': {
         var key = el.dataset.s;
@@ -1472,26 +1393,26 @@ svg { display: block; flex: none; }
       }
       case 'reset': {
         clearStream();
-        var v = store.variant;
         var fresh = makeStore();
         Object.keys(fresh).forEach(function (k) { store[k] = fresh[k]; });
-        store.variant = v;
         setWidth(372);
         renderAll();
         break;
       }
-      case 'new-conv': newConversation(); break;
-      case 'conv-open':
-        store.lastTrigger = el;
+      case 'toggle-section': setCollapsed(!store.collapsed); break;
+      /* 折叠态下点 + 新建对话并展开 */
+      case 'new-conv': store.collapsed = false; newConversation(); break;
+      case 'conv-open': {
+        if (store.collapsed) { store.collapsed = false; renderAll(); }
+        store.lastTrigger = document.getElementById('convTitleBtn');
         store.ui.convOpen = !store.ui.convOpen;
         if (store.ui.convOpen) { store.ui.convView = 'list'; store.ui.modelOpen = false; store.ui.kbIndex = 0; }
         renderOverlay(); syncState();
         if (store.ui.convOpen) focusFirstItem();
         break;
-      case 'conv-close': store.ui.convOpen = false; renderOverlay(); syncState(); focusTrigger(); break;
+      }
       case 'trash-open': store.ui.convView = 'trash'; renderOverlay(); break;
       case 'trash-back': store.ui.convView = 'list'; renderOverlay(); break;
-      case 'conv-tab': store.ui.convView = el.dataset.view; renderOverlay(); break;
       case 'conv-select': {
         store.activeId = el.dataset.conv;
         store.scrollTop = 0;
@@ -1630,7 +1551,9 @@ svg { display: block; flex: none; }
         var ps = store.pendingSelection;
         if (ps) {
           store.selection = { page: ps.page, text: ps.text };
-          syncChips();
+          /* 折叠态下「问 AI」模拟展开 + 聚焦 */
+          if (store.collapsed) { store.collapsed = false; renderAll(); }
+          else syncChips();
           var popup = document.getElementById('selPopup');
           if (popup) popup.hidden = true;
           window.getSelection().removeAllRanges();
@@ -1656,7 +1579,7 @@ svg { display: block; flex: none; }
     var el = e.target.closest('[data-action]');
     if (el) { handleAction(el.dataset.action, el); return; }
     if (store.ui.modelOpen && !e.target.closest('.model-popover')) { store.ui.modelOpen = false; renderOverlay(); }
-    if (store.ui.convOpen && !e.target.closest('.conv-popover') && !e.target.closest('.conv-layer')) {
+    if (store.ui.convOpen && !e.target.closest('.conv-popover')) {
       store.ui.convOpen = false; renderOverlay(); syncState();
     }
   });
@@ -1684,11 +1607,6 @@ svg { display: block; flex: none; }
       opts.forEach(function (o, i) { o.classList.toggle('kb-active', i === store.ui.kbIndex); });
       opts[store.ui.kbIndex].focus();
       return;
-    }
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !store.ui.convOpen && !store.ui.modelOpen) {
-      e.preventDefault();
-      if (e.key === 'ArrowLeft') switchVariant(store.variant === 'A' ? 'C' : (store.variant === 'B' ? 'A' : 'B'));
-      else switchVariant(store.variant === 'A' ? 'B' : (store.variant === 'B' ? 'C' : 'A'));
     }
   });
   document.addEventListener('input', function (e) {
@@ -1744,13 +1662,6 @@ svg { display: block; flex: none; }
       updateBackLatest();
     }
   }, true);
-  window.addEventListener('popstate', function () {
-    var p = new URLSearchParams(location.search);
-    if (['A', 'B', 'C'].indexOf(p.get('variant')) >= 0 && p.get('variant') !== store.variant) {
-      store.variant = p.get('variant'); renderAll();
-    }
-  });
-
   /* tooltip：400ms 延迟 */
   var tipTimer = null;
   var tooltip = document.getElementById('tooltip');
@@ -1822,8 +1733,6 @@ svg { display: block; flex: none; }
   });
   var askBtn = document.getElementById('askAiBtn');
   askBtn.innerHTML = icon('text-select', 14) + '<span>问 AI</span>';
-  document.getElementById('swPrev').innerHTML = icon('chevron-left', 16);
-  document.getElementById('swNext').innerHTML = icon('chevron-right', 16);
 
   /* 验收用的调试句柄（原型专用） */
   window.sidebarProto = {
@@ -1833,11 +1742,11 @@ svg { display: block; flex: none; }
     overflow: function () {
       var s = document.getElementById('sidebar');
       var p = document.getElementById('panel');
-      return { sidebar: [s.scrollWidth, s.clientWidth], panel: [p.scrollWidth, p.clientWidth], width: store.width, variant: store.variant };
+      return { sidebar: [s.scrollWidth, s.clientWidth], panel: [p.scrollWidth, p.clientWidth], width: store.width, collapsed: store.collapsed };
     },
     submit: submitDraft,
-    switchVariant: switchVariant,
     setWidth: setWidth,
+    setCollapsed: setCollapsed,
     /* 截图用：冻结流式，保留光标 / 思考中 / 停止键 */
     pauseStream: function () {
       if (!store.stream) return false;
