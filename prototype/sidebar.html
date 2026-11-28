@@ -197,8 +197,7 @@ svg { display: block; flex: none; }
 .thread-wrap { flex: 1 1 auto; min-height: 0; min-width: 0; position: relative; }
 .thread {
   height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
-  padding: var(--sp-4) var(--pad-x); scrollbar-width: thin; scrollbar-color: var(--border) transparent;
-}
+  padding: var(--sp-4) var(--pad-x); scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .thread::-webkit-scrollbar { width: 8px; }
 .thread::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-sm); }
 .thread::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
@@ -401,6 +400,16 @@ svg { display: block; flex: none; }
   border: 1px solid var(--border-hairline); border-radius: var(--r-sm); padding: 0 var(--sp-2);
   background: var(--bg); white-space: nowrap;
 }
+/* C 的上下文条是横向滚动容器：内部 chip 保持固有宽度，只滚不压 */
+.v-C .context-bar .fulltext-toggle,
+.v-C .context-bar .ctx-chips,
+.v-C .context-bar .chip,
+.v-C .context-bar .chip-text,
+.v-C .context-bar .img-chip,
+.v-C .context-bar .add-image-btn { flex-shrink: 0; }
+.v-C .context-bar .ctx-chips { flex: 0 0 auto; }
+.v-C .context-bar .chip { flex: 0 0 auto; max-width: none; }
+.v-C .context-bar .chip-text { overflow: visible; text-overflow: clip; }
 .ctx-sep { width: 1px; height: 18px; flex: 0 0 1px; background: var(--border-hairline); }
 .ctx-chips { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .add-image-btn {
@@ -813,7 +822,7 @@ svg { display: block; flex: none; }
   function makeStore() {
     return {
       variant: 'A', width: 372, conversations: initialConversations(), trash: initialTrash(),
-      activeId: 'c1', draft: '', scrollTop: 0, following: false, selection: null, images: [],
+      activeId: 'c1', draft: '', scrollTop: 0, following: true, selection: null, images: [],
       profileName: 'Magpie', modelId: 'glm', profiles: PROFILES,
       scenarios: { failNext: false, scanned: false, nonMultimodal: false },
       folds: {}, stream: null, notice: null, unknown: '',
@@ -1018,9 +1027,12 @@ svg { display: block; flex: none; }
   }
 
   /* ===== 渲染 ===== */
-  function renderThread() {
+  /* restoreTop 只在 renderAll 重建了 #thread 时传入；其余时候以实时 DOM 为准，
+     避免流式渲染把用户刚滚到的位置拉回去。 */
+  function renderThread(restoreTop) {
     var thread = document.getElementById('thread');
     if (!thread) return;
+    var prevTop = restoreTop == null ? thread.scrollTop : restoreTop;
     var conv = activeConv();
     thread.innerHTML = conv.messages.length
       ? conv.messages.map(function (r) { return roundHTML(r, store.variant); }).join('')
@@ -1029,8 +1041,8 @@ svg { display: block; flex: none; }
     var apply = function () {
       var t = document.getElementById('thread');
       if (!t) return;
-      t.scrollTop = goBottom ? t.scrollHeight : store.scrollTop;
-      if (goBottom) store.scrollTop = t.scrollTop;
+      if (goBottom) { t.scrollTop = t.scrollHeight; store.scrollTop = t.scrollTop; }
+      else t.scrollTop = prevTop;
       updateBackLatest();
     };
     apply();
@@ -1251,7 +1263,7 @@ svg { display: block; flex: none; }
     var ta = document.getElementById('draft');
     ta.value = store.draft;
     autoGrow(ta);
-    renderThread();
+    renderThread(store.scrollTop);
     syncChips();
     syncNotice();
     syncState();
@@ -1272,6 +1284,11 @@ svg { display: block; flex: none; }
     store.width = Math.max(320, Math.min(620, w));
     document.documentElement.style.setProperty('--sidebar-w', store.width + 'px');
     syncSwitcher();
+    /* 宽度变化会让内容重排；贴底状态要重新贴底，避免留下一截空白 */
+    if (store.following) {
+      var t = document.getElementById('thread');
+      if (t) { t.scrollTop = t.scrollHeight; store.scrollTop = t.scrollTop; }
+    }
     updateBackLatest();
   }
   function switchVariant(v) {
@@ -1357,8 +1374,8 @@ svg { display: block; flex: none; }
       thinking: currentModel().reasoning ? { state: 'live', seconds: 0, text: THINKING_TEXT, open: true, userToggled: false } : null
     });
     if (!conv.messages.length) conv.title = text.slice(0, 30);
-    var tv = document.getElementById('thread');
-    if (tv) store.following = tv.scrollHeight - tv.scrollTop - tv.clientHeight < 48;
+    /* 提交提问即表示要看这一条的回答：无条件跟随到底 */
+    store.following = true;
     conv.messages.push(r);
     store.selection = null;
     store.images = [];
@@ -1386,7 +1403,7 @@ svg { display: block; flex: none; }
     store.activeId = id;
     store.draft = '';
     store.scrollTop = 0;
-    store.following = false;
+    store.following = true;
     store.selection = null;
     store.images = [];
     store.unknown = '';
@@ -1402,6 +1419,7 @@ svg { display: block; flex: none; }
     var last = conv.messages.pop();
     store.draft = last.q;
     store.unknown = '';
+    store.following = true;
     var ta = document.getElementById('draft');
     if (ta) { ta.value = store.draft; autoGrow(ta); ta.focus(); }
     renderThread(); syncState(); follow();
@@ -1473,7 +1491,7 @@ svg { display: block; flex: none; }
       case 'conv-select': {
         store.activeId = el.dataset.conv;
         store.scrollTop = 0;
-        store.following = false;
+        store.following = true;
         store.ui.convOpen = false;
         renderOverlay(); renderThread(); syncState(); syncChips(); focusTrigger();
         break;
@@ -1596,6 +1614,9 @@ svg { display: block; flex: none; }
       case 'chip-remove-image': store.images.splice(Number(el.dataset.idx), 1); syncChips(); break;
       case 'back-latest': {
         var t = document.getElementById('thread');
+        /* 平滑滚动期间的中间帧属于程序滚动，不能当成用户上翻 */
+        userScroll.active = false;
+        window.clearTimeout(userScroll.timer);
         if (t) { store.following = true; t.scrollTo({ top: t.scrollHeight, behavior: 'smooth' }); store.scrollTop = t.scrollHeight; }
         updateBackLatest();
         window.setTimeout(updateBackLatest, 320);
@@ -1674,10 +1695,48 @@ svg { display: block; flex: none; }
       syncState();
     }
   });
+  /* 只有用户主动滚动（滚轮 / 拖滚动条 / 键盘 / 触控）才可能改写 following；
+     程序自身的渲染、流式追加与「回到最新」的平滑滚动都不会动它。 */
+  var userScroll = { active: false, timer: null, dragTop: null };
+  function markUserScroll(ms) {
+    userScroll.active = true;
+    window.clearTimeout(userScroll.timer);
+    userScroll.timer = window.setTimeout(function () { userScroll.active = false; }, ms || 300);
+  }
+  function threadEl(target) {
+    return target && target.closest ? target.closest('#thread') : null;
+  }
+  document.addEventListener('wheel', function (e) {
+    if (threadEl(e.target)) markUserScroll(400);
+  }, true);
+  document.addEventListener('touchmove', function (e) {
+    if (threadEl(e.target)) markUserScroll(400);
+  }, true);
+  document.addEventListener('pointerdown', function (e) {
+    var t = threadEl(e.target);
+    if (t && e.clientX >= t.getBoundingClientRect().right - 16) {
+      userScroll.dragTop = t.scrollTop;
+      markUserScroll(1500);
+    }
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    if (userScroll.dragTop != null && threadEl(e.target)) markUserScroll(300);
+  }, true);
+  document.addEventListener('pointerup', function () {
+    userScroll.dragTop = null;
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (!isTyping(e.target) && !store.ui.convOpen && !store.ui.modelOpen &&
+        /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) {
+      markUserScroll(400);
+    }
+  });
   document.addEventListener('scroll', function (e) {
     if (e.target && e.target.id === 'thread') {
       store.scrollTop = e.target.scrollTop;
-      store.following = e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < 48;
+      if (userScroll.active) {
+        store.following = e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < 48;
+      }
       updateBackLatest();
     }
   }, true);
@@ -1774,7 +1833,25 @@ svg { display: block; flex: none; }
     },
     submit: submitDraft,
     switchVariant: switchVariant,
-    setWidth: setWidth
+    setWidth: setWidth,
+    /* 截图用：冻结流式，保留光标 / 思考中 / 停止键 */
+    pauseStream: function () {
+      if (!store.stream) return false;
+      window.clearInterval(store.stream.timer);
+      store.stream.paused = true;
+      return true;
+    },
+    scrollState: function () {
+      var t = document.getElementById('thread');
+      var b = document.getElementById('backLatest');
+      if (!t) return null;
+      var delta = t.scrollHeight - t.scrollTop - t.clientHeight;
+      return {
+        top: Math.round(t.scrollTop), max: Math.round(t.scrollHeight - t.clientHeight),
+        delta: Math.round(delta), following: store.following,
+        backHidden: b ? b.hidden : null
+      };
+    }
   };
 
   setWidth(store.width);
