@@ -37,6 +37,10 @@ docs(agents): 新增 Agent skills 配置
 
 纯约定，不引入 commitlint / husky 等工具。
 
+## 仓库 guardrails
+
+- 二进制不入库：`.githooks/pre-commit` 拒绝图片 / 媒体 / 可执行文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
+
 ## Agent skills
 
 ### Issue tracker
