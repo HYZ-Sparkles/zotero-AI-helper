@@ -1,0 +1,1780 @@
+<!--
+  原型（一次性代码，不进入产品）：Zotero AI Helper 侧边栏三种骨架，
+  通过 ?variant=A|B|C 切换，挂载在模拟的 Zotero 阅读器外壳里。
+  分支：research/prototype-sidebar-v3；约束性规范见 DESIGN.md。
+-->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zotero AI Helper · 侧边栏原型 v3</title>
+<link rel="stylesheet" href="https://registry.npmmirror.com/katex/0.16.9/files/dist/katex.min.css">
+<style>
+:root {
+  /* 中性面 */
+  --bg: #ffffff;
+  --bg-subtle: #f6f5f4;
+  --bg-pressed: #eceae8;
+  --bg-overlay: #ffffff;
+  /* 边框 */
+  --border: #c9c6c4;
+  --border-hairline: #e4e2e0;
+  --border-strong: #a8a4a1;
+  /* 文字：三级灰 + 禁用 */
+  --text: #1c1c1c;
+  --text-secondary: #5c5956;
+  --text-tertiary: #767270;
+  --text-disabled: #b8b4b1;
+  --text-inverse: #ffffff;
+  /* 强调色（唯一） */
+  --accent: #2f5ec4;
+  --accent-hover: #264da6;
+  --accent-subtle: #eaf0fa;
+  --accent-ring: rgba(47, 94, 196, .28);
+  /* 语义 */
+  --danger: #b3372b;
+  --danger-bg: #fbeceb;
+  --danger-line: rgba(179, 55, 43, .4);
+  --warning: #8a5a00;
+  --warning-bg: #fdf4e3;
+  --success: #2b7a4b;
+  /* 特殊 */
+  --question-bg: #f1f4f9;
+  --scrim: rgba(255, 255, 255, .72);
+  --code-on-error: rgba(255, 255, 255, .6);
+  --shadow-popover: 0 1px 2px rgba(0,0,0,.06), 0 6px 20px rgba(0,0,0,.10);
+  /* 模拟阅读器外壳用色（同为令牌，便于换肤） */
+  --reader-toolbar: #f7f7f5;
+  --reader-stage: #e9e9e6;
+  --reader-sidenav: #f2f2f0;
+  --reader-handle: #ececea;
+  --reader-paper: #ffffff;
+  --reader-paper-line: #d6d6d2;
+  --reader-paper-shadow: rgba(0,0,0,.08);
+  --reader-paper-author: #555555;
+  --reader-paper-foot: #888888;
+  --reader-btn-hover: #ffffff;
+  --reader-btn-active: #e7e7e4;
+  /* switcher 专用：深色高对比，明确不属于被评审的设计 */
+  --proto-bg: #1c1c1f;
+  --proto-fg: #f2f2f4;
+  --proto-muted: #a9a9b2;
+  --proto-btn: #333338;
+  --proto-btn-active: #4a4a55;
+  --proto-line: #4a4a50;
+  /* 字体 */
+  --font-ui: "Segoe UI", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont,
+              "Helvetica Neue", "PingFang SC", "Microsoft YaHei UI", Arial, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  --font-paper: Georgia, "Times New Roman", serif;
+  --fs-micro: 11px;
+  --fs-small: 12px;
+  --fs-body: 13px;
+  --fs-reading: 14px;
+  --fs-reading-lg: 15px;
+  --lh-ui: 1.4;
+  --lh-q: 1.5;
+  --lh-answer: 1.65;
+  --lh-code: 1.5;
+  --lh-think: 1.6;
+  /* 间距刻度；--gap-fold 是 DESIGN.md §3.4 明确给出的折叠条间距特例 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --gap-fold: 6px;
+  --pad-x: 12px;
+  /* 圆角 */
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+  /* 固定高度 */
+  --h-header: 32px;
+  --h-fold: 28px;
+  --h-chip: 22px;
+  --h-icon: 24px;
+  --h-menu: 28px;
+  --h-status: 20px;
+  --h-notice: 28px;
+  --h-thumb: 40px;
+  --h-ta-min: 44px;
+  --h-ta-max: 160px;
+  /* 动效 */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 240ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --sidebar-w: 372px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font-ui); font-size: var(--fs-body); line-height: var(--lh-ui);
+  color: var(--text); background: var(--reader-stage); padding-bottom: 48px;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button[aria-disabled="true"], button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+svg { display: block; flex: none; }
+
+/* ===== 模拟 Zotero 阅读器外壳（借用 v2 的结构与 PDF 演示文本） ===== */
+.app { height: 100%; display: flex; flex-direction: column; min-width: 0; }
+.reader-toolbar {
+  height: 38px; flex: 0 0 38px; display: flex; align-items: center; gap: var(--sp-3);
+  padding: 0 10px; background: var(--reader-toolbar);
+  border-bottom: 1px solid var(--border-hairline); overflow: hidden; min-width: 0;
+}
+.toolbar-group { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.toolbar-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 230px; }
+.toolbar-btn {
+  border: 1px solid transparent; background: transparent; border-radius: var(--r-sm);
+  padding: 3px 5px; display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap;
+  color: var(--text-secondary);
+}
+.toolbar-btn:hover { border-color: var(--border-hairline); background: var(--reader-btn-hover); color: var(--text); }
+.toolbar-sep { width: 1px; height: 18px; background: var(--border-hairline); flex: 0 0 1px; }
+.page-num, .zoom-num { font-size: var(--fs-small); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.toolbar-search {
+  min-width: 54px; max-width: 190px; flex: 1 1 110px; border: 1px solid var(--border);
+  background: var(--bg); border-radius: var(--r-sm); padding: 3px 7px; font-size: var(--fs-small);
+}
+.reader-main { flex: 1 1 auto; display: flex; min-height: 0; min-width: 0; position: relative; }
+.pdf-stage { flex: 1 1 auto; min-width: 0; overflow: auto; background: var(--reader-stage); padding: 22px 26px 60px; }
+.paper {
+  width: min(660px, 100%); margin: 0 auto; background: var(--reader-paper);
+  border: 1px solid var(--reader-paper-line); box-shadow: 0 2px 8px var(--reader-paper-shadow);
+  padding: 40px 46px 56px; user-select: text;
+  font-family: var(--font-paper); font-size: 13px; line-height: 1.72;
+}
+.paper h1 { font-size: 19px; text-align: center; margin: 0 0 14px; line-height: 1.35; }
+.paper .authors { text-align: center; font-size: 12px; color: var(--reader-paper-author); margin-bottom: 26px; }
+.paper h2 { font-size: 14px; margin: 22px 0 8px; }
+.paper p { margin: 0 0 10px; }
+.paper .abstract { font-size: 12px; }
+.paper .page-foot { margin-top: 28px; text-align: center; font: 11px var(--font-ui); color: var(--reader-paper-foot); }
+.sidenav {
+  flex: 0 0 38px; width: 38px; background: var(--reader-sidenav);
+  border-left: 1px solid var(--border-hairline); border-right: 1px solid var(--border-hairline);
+  display: flex; flex-direction: column; align-items: center; padding-top: var(--sp-2); gap: var(--gap-fold);
+}
+.sidenav-btn {
+  width: 28px; height: 28px; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: transparent; display: grid; place-items: center; color: var(--text-secondary);
+}
+.sidenav-btn:hover { background: var(--reader-btn-active); }
+.sidenav-btn.active { background: var(--bg); border-color: var(--border-strong); color: var(--accent); }
+.resize-handle { flex: 0 0 5px; width: 5px; cursor: col-resize; background: var(--reader-handle); border-right: 1px solid var(--border-strong); }
+.resize-handle:hover { background: var(--border); }
+.sidebar {
+  flex: 0 0 var(--sidebar-w); width: var(--sidebar-w); min-width: 0; max-width: 620px;
+  background: var(--bg); display: flex; flex-direction: column; min-height: 0;
+  container-type: inline-size; container-name: side;
+}
+.panel { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
+
+/* ===== 共用组件：header ===== */
+.hdr { flex: 0 0 auto; min-width: 0; background: var(--bg); }
+.hdr-row { height: var(--h-header); display: flex; align-items: center; padding: 0 var(--pad-x); min-width: 0; gap: var(--sp-1); }
+.hdr-row1 { justify-content: space-between; border-bottom: 1px solid var(--border-hairline); }
+.hdr-app { font-size: var(--fs-body); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hdr-row2 { border-bottom: 1px solid var(--border-hairline); }
+.conv-title-btn {
+  flex: 1 1 auto; min-width: 0; height: 24px; display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-1); border-radius: var(--r-sm); text-align: left;
+}
+.conv-title-btn:hover { background: var(--bg-subtle); }
+.conv-title-btn:hover .title-chevron { color: var(--text); }
+.title-chevron { color: var(--text-tertiary); display: flex; transition: color var(--dur-fast) var(--ease); }
+.conv-title-text { font-size: var(--fs-body); font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ===== 共用组件：线程容器 ===== */
+.thread-wrap { flex: 1 1 auto; min-height: 0; min-width: 0; position: relative; }
+.thread {
+  height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  padding: var(--sp-4) var(--pad-x); scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}
+.thread::-webkit-scrollbar { width: 8px; }
+.thread::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-sm); }
+.thread::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+.thread::-webkit-scrollbar-track { background: transparent; }
+.back-latest {
+  position: absolute; bottom: var(--sp-2); left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-menu);
+  padding: 0 var(--sp-2); background: var(--bg-overlay); border: 1px solid var(--border-hairline);
+  border-radius: var(--r-md); box-shadow: var(--shadow-popover); font-size: var(--fs-small);
+  color: var(--text-secondary); white-space: nowrap;
+}
+.back-latest:hover { background: var(--bg-subtle); color: var(--text); }
+
+/* ===== 共用组件：一轮问答 ===== */
+.round { min-width: 0; }
+.round + .round { margin-top: var(--sp-5); }
+.round > * + * { margin-top: var(--sp-2); }
+.round > .fold-block + .fold-block { margin-top: var(--gap-fold); }
+.q-block {
+  width: fit-content; max-width: 85%; margin-left: auto; background: var(--question-bg);
+  border-radius: var(--r-lg); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-body);
+  line-height: var(--lh-q); color: var(--text); overflow-wrap: anywhere; min-width: 0;
+}
+.q-quote {
+  border-left: 2px solid var(--accent); padding-left: var(--sp-2); font-size: var(--fs-body);
+  line-height: var(--lh-q); color: var(--text); overflow-wrap: anywhere; min-width: 0;
+}
+.answer {
+  min-width: 0; max-width: 100%; font-size: var(--fs-reading); line-height: var(--lh-answer);
+  color: var(--text); overflow-wrap: anywhere;
+}
+.answer > *:first-child { margin-top: 0; }
+.answer > *:last-child { margin-bottom: 0; }
+.answer p { margin: 0 0 10px; }
+.answer ol, .answer ul { padding-left: var(--sp-5); margin: 0 0 10px; }
+.answer li { margin-bottom: var(--sp-1); }
+.answer li::marker { color: var(--text-tertiary); }
+.answer h1, .answer h2, .answer h3 { font-size: var(--fs-reading-lg); font-weight: 600; margin: var(--sp-4) 0 var(--gap-fold); }
+.answer a { color: var(--accent); text-decoration: none; }
+.answer a:hover { text-decoration: underline; }
+.answer code { font-family: var(--font-mono); font-size: var(--fs-small); background: var(--bg-pressed); border-radius: 3px; padding: 1px 5px; }
+.answer pre {
+  max-width: 100%; overflow-x: auto; background: var(--bg-subtle); border: 1px solid var(--border-hairline);
+  border-radius: var(--r-md); padding: 10px var(--sp-3); font-family: var(--font-mono);
+  font-size: var(--fs-small); line-height: var(--lh-code); margin: 0 0 10px;
+}
+.answer pre code { background: none; padding: 0; font-size: inherit; }
+.answer blockquote { border-left: 2px solid var(--border); color: var(--text-secondary); margin: 0 0 10px; padding-left: var(--sp-2); }
+.answer hr { border: 0; border-top: 1px solid var(--border-hairline); }
+.md-scroll { max-width: 100%; overflow-x: auto; margin-bottom: 10px; }
+.answer table { border-collapse: collapse; border: 1px solid var(--border-hairline); font-size: var(--fs-body); }
+.answer th, .answer td { border: 1px solid var(--border-hairline); padding: 6px var(--sp-2); text-align: left; white-space: nowrap; }
+.answer th { background: var(--bg-subtle); font-weight: 600; }
+.math-block { display: block; max-width: 100%; overflow-x: auto; margin: var(--sp-2) 0; }
+.katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; margin: var(--sp-2) 0; }
+.math-fallback { font-family: var(--font-mono); font-size: var(--fs-small); }
+.md-fallback { white-space: pre-wrap; overflow-wrap: anywhere; }
+.stream-caret { display: inline-block; width: 2px; height: 1em; background: var(--accent); vertical-align: -.15em; margin-left: 2px; animation: blink 1s steps(2, end) infinite; }
+.stopped-line { font-size: var(--fs-micro); color: var(--text-tertiary); margin-top: var(--sp-1); }
+.error-row {
+  background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: var(--r-sm);
+  padding: 6px 10px; font-size: var(--fs-small); color: var(--danger); line-height: var(--lh-ui);
+  overflow-wrap: anywhere;
+}
+.cmd-code { font-family: var(--font-mono); background: var(--code-on-error); border-radius: 3px; padding: 1px 4px; }
+.empty-state { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); text-align: center; }
+.empty-title { font-size: var(--fs-body); color: var(--text-secondary); }
+.empty-hint { font-size: var(--fs-small); color: var(--text-tertiary); max-width: 240px; line-height: var(--lh-q); }
+
+/* ===== 共用组件：折叠条 ===== */
+.fold-block { min-width: 0; }
+.fold {
+  width: 100%; height: var(--h-fold); display: flex; align-items: center; gap: var(--sp-2);
+  padding: 0 var(--sp-2); background: var(--bg-subtle); border: 1px solid var(--border-hairline);
+  border-radius: var(--r-sm); text-align: left; color: var(--text-secondary); min-width: 0;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.fold:hover { border-color: var(--border-strong); background: var(--bg-pressed); }
+.fold:active { background: var(--bg-pressed); }
+.fold.live { border-left: 2px solid var(--accent); padding-left: 6px; animation: pulse 2s var(--ease) infinite; }
+.fold-chevron { display: flex; color: var(--text-tertiary); transition: transform var(--dur-base) var(--ease); }
+.fold-block.open .fold-chevron { transform: rotate(180deg); }
+.fold-type { display: flex; color: var(--text-secondary); }
+.fold-label { font-size: var(--fs-small); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fold-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-base) var(--ease); }
+.fold-block.open .fold-panel { grid-template-rows: 1fr; }
+.fold-inner { overflow: hidden; min-height: 0; }
+.fold-content { padding: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--fs-small); line-height: var(--lh-think); color: var(--text-secondary); max-width: 100%; }
+.fold-content .thinking-text { max-height: 200px; overflow-y: auto; }
+.fold-content .sel-quote { border-left: 2px solid var(--border); padding-left: var(--sp-2); font-size: var(--fs-body); line-height: var(--lh-think); margin: 0; }
+.fold-content .fold-note { margin: 0; }
+.fold-content .thumbs { display: flex; gap: var(--sp-2); overflow-x: auto; max-width: 100%; padding-bottom: var(--sp-1); }
+.merged-seg + .merged-seg { margin-top: var(--sp-2); }
+.merged-head { font-size: var(--fs-micro); color: var(--text-tertiary); margin-bottom: var(--sp-1); }
+.thumb { position: relative; width: 48px; height: 48px; flex: 0 0 48px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--border-hairline); background: var(--bg-subtle); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb-scrim { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--scrim); font-size: var(--fs-micro); color: var(--text-secondary); }
+.thumb.unsent .thumb-scrim { display: flex; }
+
+/* ===== 共用组件：输入区 ===== */
+.composer {
+  flex: 0 0 auto; min-width: 0; border-top: 1px solid var(--border-hairline);
+  background: var(--bg); padding: var(--sp-2) var(--pad-x);
+  display: flex; flex-direction: column; gap: var(--sp-2);
+}
+.notice-slot { min-width: 0; }
+.notice {
+  height: var(--h-notice); display: flex; align-items: center; gap: var(--sp-1);
+  background: var(--warning-bg); border: 1px solid var(--border-hairline); border-radius: var(--r-sm);
+  padding: 0 var(--sp-2); font-size: var(--fs-micro); color: var(--warning);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 1;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+.notice.danger { background: var(--danger-bg); color: var(--danger); }
+.notice.leaving { opacity: 0; }
+.composer-chips { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; flex-wrap: wrap; }
+.chip {
+  height: var(--h-chip); display: inline-flex; align-items: center; gap: var(--sp-1);
+  background: var(--bg-subtle); border: 1px solid var(--border-hairline); border-radius: var(--r-sm);
+  padding: 0 var(--sp-1) 0 6px; font-size: var(--fs-small); color: var(--text-secondary);
+  white-space: nowrap; max-width: 100%; min-width: 0;
+}
+.chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.chip-x { width: 16px; height: 16px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--text-tertiary); }
+.chip-x:hover { color: var(--text); background: var(--bg-pressed); }
+.img-chip { position: relative; width: var(--h-thumb); height: var(--h-thumb); flex: 0 0 var(--h-thumb); border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--border-hairline); background: var(--bg-subtle); }
+.img-chip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.img-chip .img-x { position: absolute; top: -2px; right: -2px; width: 16px; height: 16px; border-radius: 8px; display: grid; place-items: center; background: var(--bg-overlay); border: 1px solid var(--border-hairline); color: var(--text-secondary); }
+.img-chip .thumb-scrim { border-radius: var(--r-sm); }
+.composer-tools { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tool-spacer, .status-spacer { flex: 1 1 auto; min-width: 0; }
+.ta-wrap { position: relative; min-width: 0; }
+.ta {
+  display: block; width: 100%; min-height: var(--h-ta-min); max-height: var(--h-ta-max);
+  resize: none; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: var(--sp-2) 10px; font-size: var(--fs-body); line-height: var(--lh-q);
+  background: var(--bg); color: var(--text); transition: border-color var(--dur-fast) var(--ease);
+}
+.ta::placeholder { color: var(--text-tertiary); }
+.ta:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+.ta-wrap.has-embed .ta { padding-right: 36px; }
+.v-B .ta-wrap.has-embed .ta { padding-left: 36px; }
+.embed-left, .embed-right { position: absolute; bottom: var(--sp-2); }
+.embed-left { left: var(--sp-2); }
+.embed-right { right: var(--sp-2); }
+.cmd-line { font-size: var(--fs-micro); color: var(--warning); min-width: 0; }
+.status-row { height: var(--h-status); display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.status-text {
+  flex: 1 1 auto; min-width: 0; font-size: var(--fs-micro); color: var(--text-tertiary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
+}
+.icon-btn {
+  width: var(--h-icon); height: var(--h-icon); flex: 0 0 var(--h-icon); display: grid; place-items: center;
+  border-radius: var(--r-sm); color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.icon-btn:hover { color: var(--text); background: var(--bg-subtle); }
+.icon-btn:active { background: var(--bg-pressed); }
+.icon-btn[aria-disabled="true"] { color: var(--text-disabled); }
+.icon-btn[aria-disabled="true"]:hover { background: var(--bg-subtle); color: var(--text-disabled); }
+.send-btn {
+  position: relative; width: var(--h-icon); height: var(--h-icon); flex: 0 0 var(--h-icon);
+  border-radius: var(--r-sm); color: var(--text-disabled);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.send-btn .send-icon, .send-btn .stop-icon { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity var(--dur-fast) var(--ease); }
+.send-btn .stop-icon { opacity: 0; }
+.send-btn[data-state="ready"], .send-btn[data-state="streaming"] { background: var(--accent); color: var(--text-inverse); }
+.send-btn[data-state="ready"]:hover, .send-btn[data-state="streaming"]:hover { background: var(--accent-hover); }
+.send-btn[data-state="streaming"] .send-icon { opacity: 0; }
+.send-btn[data-state="streaming"] .stop-icon { opacity: 1; }
+.send-btn[data-state="idle"] { cursor: default; }
+.ta-wrap.has-embed .send-btn { position: absolute; right: var(--sp-2); bottom: var(--sp-2); }
+.fulltext-toggle { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--text-secondary); font-size: var(--fs-small); white-space: nowrap; }
+.fulltext-toggle:hover .ft-label { color: var(--text); }
+.fulltext-toggle[aria-disabled="true"] { color: var(--text-disabled); }
+.fulltext-toggle[aria-disabled="true"]:hover .ft-label { color: var(--text-disabled); }
+.switch-track {
+  position: relative; width: 28px; height: 16px; flex: 0 0 28px; border-radius: 8px;
+  background: var(--border); transition: background-color var(--dur-fast) var(--ease);
+}
+.switch-knob {
+  position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 6px;
+  background: var(--bg-overlay); transition: transform var(--dur-fast) var(--ease);
+}
+.fulltext-toggle[aria-checked="true"] .switch-track { background: var(--accent); }
+.fulltext-toggle[aria-checked="true"] .switch-knob { transform: translateX(12px); }
+.model-btn {
+  flex: 0 0 auto; max-width: 50%; height: var(--h-status); display: inline-flex; align-items: center; gap: 2px;
+  padding: 0 var(--sp-1); border-radius: var(--r-sm); font-size: var(--fs-small);
+  color: var(--text-secondary); white-space: nowrap; min-width: 0;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.model-btn:hover { color: var(--text); background: var(--bg-subtle); }
+.model-btn .model-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.context-bar {
+  display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: var(--h-thumb);
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+  border: 1px solid var(--border-hairline); border-radius: var(--r-sm); padding: 0 var(--sp-2);
+  background: var(--bg); white-space: nowrap;
+}
+.ctx-sep { width: 1px; height: 18px; flex: 0 0 1px; background: var(--border-hairline); }
+.ctx-chips { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.add-image-btn {
+  flex: 0 0 auto; height: var(--h-chip); display: inline-flex; align-items: center; gap: var(--sp-1);
+  padding: 0 6px; border: 1px dashed var(--border); border-radius: var(--r-sm);
+  font-size: var(--fs-small); color: var(--text-secondary);
+}
+.add-image-btn:hover { background: var(--bg-subtle); color: var(--text); }
+
+/* ===== 共用组件：popover / 列表 / tooltip ===== */
+.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 20; min-width: 0; overflow: hidden; }
+.overlay > * { pointer-events: auto; }
+.popover {
+  background: var(--bg-overlay); border: 1px solid var(--border-hairline); border-radius: var(--r-md);
+  box-shadow: var(--shadow-popover); padding: var(--sp-1); font-size: var(--fs-body);
+  animation: pop-in var(--dur-fast) var(--ease);
+}
+.popover-head { height: var(--h-menu); display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sp-2); font-weight: 600; min-width: 0; }
+.popover-head .head-left { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.popover-head .head-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-popover { position: absolute; top: calc(var(--h-header) * 2); left: var(--pad-x); right: var(--pad-x); max-height: calc(100% - var(--h-header) * 2 - var(--sp-4)); overflow-y: auto; }
+.conv-list { padding: var(--sp-1) 0; border-top: 1px solid var(--border-hairline); }
+.conv-item {
+  position: relative; height: var(--h-menu); display: flex; align-items: center; gap: var(--sp-2);
+  padding: 0 var(--sp-2); border-radius: var(--r-sm); cursor: pointer; min-width: 0;
+}
+.conv-item:hover, .conv-item.kb-active { background: var(--bg-subtle); }
+.conv-item[aria-selected="true"] { background: var(--accent-subtle); font-weight: 600; }
+.conv-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-time { flex: 0 0 auto; font-size: var(--fs-small); color: var(--text-tertiary); white-space: nowrap; transition: opacity var(--dur-fast) var(--ease); }
+.conv-actions { display: none; position: absolute; right: var(--sp-1); align-items: center; gap: 2px; background: inherit; }
+.conv-item:hover .conv-actions, .conv-item:focus-within .conv-actions { display: flex; }
+.conv-item:hover .conv-time, .conv-item:focus-within .conv-time { opacity: 0; }
+.conv-item.removing { overflow: hidden; opacity: 0; height: 0; transition: height var(--dur-base) var(--ease), opacity var(--dur-base) var(--ease); }
+.rename-input {
+  flex: 1 1 auto; min-width: 0; height: 22px; border: 1px solid var(--accent); border-radius: var(--r-sm);
+  box-shadow: 0 0 0 2px var(--accent-ring); padding: 0 var(--sp-1); font-size: var(--fs-body); background: var(--bg);
+}
+.conv-foot { border-top: 1px solid var(--border-hairline); padding-top: var(--sp-1); }
+.foot-btn { width: 100%; height: var(--h-menu); display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-body); color: var(--text-secondary); }
+.foot-btn:hover { background: var(--bg-subtle); color: var(--text); }
+.foot-count { margin-left: auto; font-size: var(--fs-micro); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.conv-empty, .model-empty { min-height: 56px; display: grid; place-items: center; font-size: var(--fs-small); color: var(--text-tertiary); text-align: center; padding: var(--sp-2); }
+.trash-meta { font-size: var(--fs-micro); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trash-item { height: 40px; align-items: flex-start; padding-top: 3px; flex-direction: column; gap: 0; }
+.trash-item .conv-title { flex: 0 0 auto; max-width: 100%; line-height: 1.3; }
+.trash-item .conv-actions { top: 6px; }
+.seg-tabs { display: flex; gap: var(--sp-1); border-bottom: 1px solid var(--border-hairline); padding: 0 var(--sp-1) var(--sp-1); }
+.seg-tab { height: var(--h-menu); padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-body); color: var(--text-secondary); }
+.seg-tab.active { background: var(--accent-subtle); color: var(--text); font-weight: 600; }
+.seg-tab:hover { background: var(--bg-subtle); }
+.conv-layer {
+  position: absolute; inset: 0; background: var(--bg); display: flex; flex-direction: column; min-width: 0;
+  transform: translateX(100%); transition: transform var(--dur-base) var(--ease);
+}
+.conv-layer.open { transform: translateX(0); }
+.layer-head { height: var(--h-header); flex: 0 0 var(--h-header); display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--pad-x); border-bottom: 1px solid var(--border-hairline); }
+.back-btn { height: var(--h-icon); display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); color: var(--text-secondary); font-size: var(--fs-body); }
+.back-btn:hover { background: var(--bg-subtle); color: var(--text); }
+.layer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--sp-2) var(--pad-x); }
+.layer-foot { border-top: 1px solid var(--border-hairline); padding: var(--sp-1) var(--pad-x) var(--sp-2); }
+.model-popover { position: absolute; right: var(--pad-x); bottom: calc(var(--h-status) + var(--sp-4)); width: 240px; max-width: calc(100% - var(--pad-x) * 2); max-height: 280px; overflow-y: auto; }
+.model-group { font-size: var(--fs-micro); color: var(--text-tertiary); padding: var(--sp-2) var(--sp-2) 2px; }
+.model-item { height: var(--h-menu); display: flex; align-items: center; gap: 6px; padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-body); }
+.model-item:hover { background: var(--bg-subtle); }
+.model-item.current { background: var(--accent-subtle); }
+.model-item .model-check { color: var(--accent); display: flex; }
+.model-item .model-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-cap { margin-left: auto; font-size: var(--fs-micro); color: var(--text-tertiary); }
+.tooltip {
+  position: fixed; z-index: 100; max-width: 260px; background: var(--bg-overlay);
+  border: 1px solid var(--border-hairline); border-radius: var(--r-sm); box-shadow: var(--shadow-popover);
+  padding: var(--sp-1) var(--sp-2); font-size: var(--fs-small); color: var(--text-secondary);
+  line-height: var(--lh-ui); pointer-events: none;
+}
+.sel-popup {
+  position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px;
+  background: var(--bg-overlay); border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  box-shadow: var(--shadow-popover); padding: 3px;
+}
+.sel-btn { height: 28px; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); border-radius: var(--r-sm); font-size: var(--fs-small); color: var(--text-secondary); }
+.sel-btn:hover { background: var(--bg-subtle); color: var(--text); }
+.sel-btn.ask { color: var(--accent); }
+.sel-btn.ask:hover { background: var(--accent-subtle); }
+
+/* ===== 底部 switcher（原型专用，不属于设计） ===== */
+.switcher {
+  position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 80;
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: var(--sp-1);
+  max-width: calc(100% - 16px); padding: 6px 10px;
+  background: var(--proto-bg); color: var(--proto-fg); border: 1px solid var(--proto-line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-popover);
+  font-size: var(--fs-small);
+}
+.sw-arrow { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--proto-fg); }
+.sw-arrow:hover { background: var(--proto-btn-active); }
+.sw-label { min-width: 112px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw-sep { width: 1px; height: 18px; background: var(--proto-line); margin: 0 var(--sp-1); }
+.sw-seg { display: inline-flex; align-items: center; border: 1px solid var(--proto-line); border-radius: var(--r-sm); overflow: hidden; }
+.sw-seg button { height: 24px; padding: 0 var(--sp-2); color: var(--proto-muted); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
+.sw-seg button:hover { background: var(--proto-btn); color: var(--proto-fg); }
+.sw-seg button.active { background: var(--proto-btn-active); color: var(--proto-fg); }
+.sw-toggle, .sw-reset { height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-sm); color: var(--proto-muted); font-size: var(--fs-micro); white-space: nowrap; border: 1px solid transparent; }
+.sw-toggle:hover, .sw-reset:hover { background: var(--proto-btn); color: var(--proto-fg); }
+.sw-toggle.active { background: var(--proto-btn-active); border-color: var(--proto-line); color: var(--proto-fg); }
+.sw-reset { border-color: var(--proto-line); }
+
+/* ===== variant 作用域：只放布局差异 ===== */
+.v-B .round .fold-block { margin-left: var(--sp-3); }
+.v-B .round .answer { margin-left: 0; }
+.v-C .round .fold-block { width: 100%; }
+
+/* ===== 响应：宽度断点按侧边栏容器宽度，而不是视口宽度 ===== */
+@container side (max-width: 359px) {
+  .panel { --pad-x: 12px; }
+  .q-block { max-width: 90%; }
+  .hdr-row1 .hdr-app { max-width: 180px; }
+}
+@container side (min-width: 400px) {
+  .panel { --pad-x: 16px; }
+  .q-block { max-width: 80%; }
+}
+@container side (min-width: 480px) {
+  .q-block { max-width: 75%; }
+}
+@container side (min-width: 520px) {
+  .answer pre { padding: 14px var(--sp-4); }
+  .answer th, .answer td { padding: 10px var(--sp-3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0ms !important; transition-duration: 0ms !important; }
+}
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="reader-toolbar">
+    <div class="toolbar-group">
+      <span class="toolbar-title">Attention Is All You Need</span>
+      <button class="toolbar-btn" type="button" title="上一页" aria-label="上一页" data-shell="1"></button>
+      <span class="page-num">3 / 12</span>
+      <button class="toolbar-btn" type="button" title="下一页" aria-label="下一页" data-shell="2"></button>
+    </div>
+    <span class="toolbar-sep"></span>
+    <div class="toolbar-group">
+      <button class="toolbar-btn" type="button" title="缩小" aria-label="缩小" data-shell="3"></button>
+      <span class="zoom-num">100%</span>
+      <button class="toolbar-btn" type="button" title="放大" aria-label="放大" data-shell="4"></button>
+    </div>
+    <span class="toolbar-sep"></span>
+    <div class="toolbar-group">
+      <button class="toolbar-btn" type="button" title="高亮" aria-label="高亮" data-shell="5"></button>
+      <button class="toolbar-btn" type="button" title="笔记" aria-label="笔记" data-shell="6"></button>
+    </div>
+    <input class="toolbar-search" placeholder="搜索" aria-label="搜索">
+  </header>
+  <main class="reader-main">
+    <section class="pdf-stage" aria-label="PDF 纸面">
+      <article class="paper" id="paper">
+        <h1>Attention Is All You Need</h1>
+        <div class="authors">Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin</div>
+        <h2>Abstract</h2>
+        <p class="abstract">The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train.</p>
+        <h2>1 Introduction</h2>
+        <p>Recurrent neural networks, long short-term memory and gated recurrent neural networks in particular, have been firmly established as state of the art approaches in sequence modeling and transduction problems. Recurrent models typically factor computation along the symbol positions of the input and output sequences. This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths.</p>
+        <p>Attention mechanisms have become an integral part of compelling sequence modeling and transduction models, allowing modeling of dependencies without regard to their distance in the input or output sequences. In all but a few cases, however, such attention mechanisms are used in conjunction with a recurrent network. In this work we propose the Transformer, a model architecture eschewing recurrence and instead relying entirely on an attention mechanism to draw global dependencies between input and output.</p>
+        <h2>2 Background</h2>
+        <p>The goal of reducing sequential computation also forms the foundation of the Extended Neural GPU, ByteNet and ConvS2S, all of which use convolutional neural networks as basic building blocks, computing hidden representations in parallel for all input and output positions. In the Transformer this is reduced to a constant number of operations, albeit at the cost of reduced effective resolution due to averaging attention-weighted positions.</p>
+        <h2>3 Model Architecture</h2>
+        <p>Most competitive neural sequence transduction models have an encoder-decoder structure. Here, the encoder maps an input sequence of symbol representations to a sequence of continuous representations. Given these representations, the decoder then generates an output sequence of symbols one element at a time.</p>
+        <p>The encoder is composed of a stack of N = 6 identical layers. Each layer has two sub-layers. The first is a multi-head self-attention mechanism, and the second is a simple, position-wise fully connected feed-forward network. We employ a residual connection around each of the two sub-layers, followed by layer normalization.</p>
+        <p>Instead of performing a single attention function with model-dimensional keys, values and queries, we found it beneficial to linearly project the queries, keys and values h times with different, learned linear projections. On each of these projected versions of queries, keys and values we then perform the attention function in parallel, yielding output values. These are concatenated and once again projected, resulting in the final values.</p>
+        <div class="page-foot">3 / 12</div>
+      </article>
+    </section>
+    <nav class="sidenav" aria-label="阅读器侧导航">
+      <button class="sidenav-btn" type="button" title="PDF Translate" aria-label="PDF Translate" data-shell="7"></button>
+      <button class="sidenav-btn active" type="button" title="AI Helper" aria-current="page" data-shell="8"></button>
+      <button class="sidenav-btn" type="button" title="注释" aria-label="注释" data-shell="9"></button>
+      <button class="sidenav-btn" type="button" title="信息" aria-label="信息" data-shell="10"></button>
+    </nav>
+    <div class="resize-handle" id="resizeHandle" title="拖拽调整侧边栏宽度"></div>
+    <aside class="sidebar" id="sidebar" aria-label="侧边栏">
+      <div class="panel" id="panel"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="sel-popup" id="selPopup" hidden>
+  <button class="sel-btn" type="button" title="高亮" aria-label="高亮" data-shell="11" data-action="sel-dismiss"></button>
+  <button class="sel-btn" type="button" title="复制" aria-label="复制" data-shell="12" data-action="sel-dismiss"></button>
+  <button class="sel-btn ask" type="button" data-action="ask-ai" id="askAiBtn"></button>
+</div>
+
+<div class="tooltip" id="tooltip" hidden></div>
+
+<div class="switcher" id="switcher">
+  <button class="sw-arrow" type="button" data-action="prev-variant" aria-label="上一个 variant" id="swPrev"></button>
+  <span class="sw-label" id="swVariantLabel">A · 经典三段</span>
+  <button class="sw-arrow" type="button" data-action="next-variant" aria-label="下一个 variant" id="swNext"></button>
+  <span class="sw-sep"></span>
+  <div class="sw-seg" role="group" aria-label="侧边栏宽度">
+    <button type="button" data-action="set-width" data-w="320">320</button>
+    <button type="button" data-action="set-width" data-w="372">372</button>
+    <button type="button" data-action="set-width" data-w="620">620</button>
+  </div>
+  <span class="sw-sep"></span>
+  <button class="sw-toggle" type="button" data-action="toggle-scenario" data-s="failNext">下次请求失败</button>
+  <button class="sw-toggle" type="button" data-action="toggle-scenario" data-s="scanned">扫描版 PDF</button>
+  <button class="sw-toggle" type="button" data-action="toggle-scenario" data-s="nonMultimodal">非多模态模型</button>
+  <button class="sw-reset" type="button" data-action="reset">重置</button>
+</div>
+
+<script src="https://registry.npmmirror.com/marked/12.0.2/files/marked.min.js"></script>
+<script src="https://registry.npmmirror.com/katex/0.16.9/files/dist/katex.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ===== 内联 SVG 图标（Lucide 风格，16px，stroke 1.5） ===== */
+  var ICONS = {
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+    'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+    'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'plus': '<path d="M12 5v14"/><path d="M5 12h14"/>',
+    'minus': '<path d="M5 12h14"/>',
+    'arrow-up': '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
+    'arrow-down': '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    'square': '<rect width="14" height="14" x="5" y="5" rx="1"/>',
+    'image': '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h8"/>',
+    'text-select': '<path d="M9 3H5a2 2 0 0 0-2 2v4"/><path d="M15 3h4a2 2 0 0 1 2 2v4"/><path d="M9 21H5a2 2 0 0 1-2-2v-4"/><path d="M15 21h4a2 2 0 0 0 2-2v-4"/><path d="M7 9h10"/><path d="M7 13h10"/><path d="M7 17h6"/>',
+    'brain': '<path d="M9.5 3A2.5 2.5 0 0 0 7 5.5v.2a2.8 2.8 0 0 0-2 2.8 2.8 2.8 0 0 0 .4 4.4A2.8 2.8 0 0 0 7 17.5a2.5 2.5 0 0 0 4.5 1.5"/><path d="M14.5 3A2.5 2.5 0 0 1 17 5.5v.2a2.8 2.8 0 0 1 2 2.8 2.8 2.8 0 0 1-.4 4.4A2.8 2.8 0 0 1 17 17.5a2.5 2.5 0 0 1-4.5 1.5"/><path d="M12 3v18"/>',
+    'trash-2': '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+    'pencil': '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    'undo-2': '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'languages': '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
+    'sparkles': '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="M5 3v4"/><path d="M3 5h4"/>',
+    'highlighter': '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+    'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    'copy': '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>'
+  };
+  function icon(name, size) {
+    var s = size || 16;
+    return '<svg class="ico" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ' +
+      'aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  /* ===== 演示数据 ===== */
+  var MD_ANSWER_1 = [
+    'Transformer 与 RNN 的差别集中在「如何建立序列中任意两个位置的关系」：',
+    '',
+    '1. RNN 按时间步递推，第 t 步依赖第 t-1 步，无法在训练样本内并行。',
+    '2. Transformer 完全丢弃循环与卷积，只保留注意力，任意两个位置之间是一条常数长度的路径。',
+    '3. 由此训练可以整句并行，论文在 WMT 2014 英德翻译任务上取得 28.4 BLEU。',
+    '',
+    '论文第 3 节给出的层结构如下：',
+    '',
+    '| 组件 | 子层数 | 说明 |',
+    '| --- | --- | --- |',
+    '| Encoder | 2 | 多头自注意力 + 逐位置前馈网络 |',
+    '| Decoder | 3 | 额外插入对 Encoder 输出的多头注意力 |',
+    '| 残差与归一化 | 每个子层后 | 先残差连接，再做层归一化 |',
+    '',
+    '每个子层写成 `LayerNorm(x + Sublayer(x))`，主干维度固定为 `d_model = 512`。'
+  ].join('\n');
+  var MD_ANSWER_2 = [
+    '缩放点积注意力先把查询与键做内积，再除以键向量维度的平方根，防止 `d_k` 变大后 softmax 落入饱和区。这里的缩放因子是：',
+    '',
+    '$$\\sqrt{d_k}$$',
+    '',
+    '完整实现片段：',
+    '',
+    '```python',
+    'def scaled_dot_product_attention(Q, K, V, mask=None):',
+    '    d_k = Q.size(-1)',
+    '    scores = Q @ K.transpose(-2, -1) / math.sqrt(d_k)',
+    '    if mask is not None:',
+    '        scores = scores.masked_fill(mask == 0, -1e9)',
+    '    return torch.softmax(scores, dim=-1) @ V',
+    '```',
+    '',
+    '其中 `Q`、`K`、`V` 分别是查询、键、值矩阵；多头注意力把 `h = 8` 个头的输出拼接后再投影一次。'
+  ].join('\n');
+  var MD_STOPPED = '位置编码用不同频率的正弦与余弦函数，是为了让模型更容易按相对位置做注意力计算：';
+  var THINKING_TEXT = '用户问的是整篇论文的架构差异。先确认第 3 节的层结构，再区分「路径长度」与「并行度」两点，最后补上实验数据。不需要展开训练细节与优化器配置。';
+  var SELECTION_TEXT = 'In this work we propose the Transformer, a model architecture eschewing recurrence and instead relying entirely on an attention mechanism to draw global dependencies between input and output.';
+  var STREAM_CHUNKS = [
+    '正在对照论文第 3.2 节整理',
+    '。缩放点积注意力的输入是三个矩阵',
+    '，先把 `Q` 与 `K` 做内积并除以缩放因子',
+    '，再经 softmax 得到权重',
+    '。',
+    '\n\n1. 每个头在自己的子空间里独立计算注意力。',
+    '\n2. 把 `h = 8` 个头的输出拼接起来。',
+    '\n3. 最后经过一次线性投影回到 `d_model`。',
+    '\n\n这样既保留了并行性，也让不同头关注不同的关系。'
+  ];
+  var VARIANT_NAMES = { A: 'A · 经典三段', B: 'B · 文稿式', C: 'C · 上下文条' };
+  var PROFILES = [
+    { name: 'Magpie', models: [
+      { id: 'glm', name: 'GLM-5.4', multimodal: true, reasoning: true },
+      { id: 'ds', name: 'DeepSeek-V3', multimodal: false, reasoning: true }
+    ] },
+    { name: '自建接口', models: [
+      { id: 'qwen', name: 'Qwen2.5-72B', multimodal: false, reasoning: false },
+      { id: 'llama', name: 'Llama-3.1-8B', multimodal: false, reasoning: false }
+    ] }
+  ];
+
+  function makeThumb(kind) {
+    var grid = '';
+    var i, j;
+    if (kind === 1) {
+      for (i = 0; i < 4; i++) {
+        for (j = 0; j < 4; j++) {
+          var tone = (i + j) % 3 === 0 ? 'rgb(47,94,196)' : 'rgb(201,198,196)';
+          grid += '<rect x="' + (10 + j * 19) + '" y="' + (30 + i * 15) + '" width="16" height="12" fill="' + tone + '" opacity=".55"/>';
+        }
+      }
+    } else {
+      grid = '<path d="M10 76V22M10 76h76" stroke="rgb(118,114,112)" stroke-width="2" fill="none"/>' +
+        '<rect x="18" y="44" width="10" height="32" fill="rgb(201,198,196)"/>' +
+        '<rect x="34" y="34" width="10" height="42" fill="rgb(47,94,196)" opacity=".55"/>' +
+        '<rect x="50" y="52" width="10" height="24" fill="rgb(201,198,196)"/>' +
+        '<rect x="66" y="26" width="10" height="50" fill="rgb(47,94,196)" opacity=".55"/>';
+    }
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">' +
+      '<rect width="96" height="96" fill="rgb(246,245,244)"/>' +
+      '<rect x="10" y="10" width="76" height="9" fill="rgb(201,198,196)"/>' + grid + '</svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  var THUMBS = [makeThumb(1), makeThumb(2), makeThumb(1)];
+
+  function round(id, q, extra) {
+    var r = {
+      id: id, q: q, selection: null, images: [], fulltext: false,
+      thinking: null, answer: { state: 'done', text: '', error: '' }
+    };
+    if (extra) { Object.keys(extra).forEach(function (k) { r[k] = extra[k]; }); }
+    return r;
+  }
+  function initialConversations() {
+    return [
+      {
+        id: 'c1', title: 'Transformer 与注意力的三个问题', rel: '3 分钟前',
+        carryFullText: false, usage: { hit: 94, ctx: 9.9, used: '103K', total: '1.0M' },
+        messages: [
+          round('r1', '这篇论文的 Transformer 相比 RNN 核心区别是什么？', {
+            fulltext: true,
+            thinking: { state: 'done', seconds: 8, text: THINKING_TEXT, open: false, userToggled: false },
+            answer: { state: 'done', text: MD_ANSWER_1, error: '' }
+          }),
+          round('r2', '划选的这段里，缩放点积注意力为什么要除以一个因子？', {
+            selection: { page: 3, text: SELECTION_TEXT },
+            images: [{ id: 'i1', src: THUMBS[0] }, { id: 'i2', src: THUMBS[1] }],
+            thinking: { state: 'done', seconds: 5, text: '用户划选的是第 3 页的一段。回答要落在缩放因子的作用上，并给出一个可直接读懂的实现片段。', open: false, userToggled: false },
+            answer: { state: 'done', text: MD_ANSWER_2, error: '' }
+          }),
+          round('r3', '位置编码为什么用正弦和余弦函数？', {
+            thinking: { state: 'stopped', seconds: 0, text: '先回忆第 3.5 节的定义，再解释相对位置的线性表示。', open: false, userToggled: false },
+            answer: { state: 'stopped', text: MD_STOPPED, error: '' }
+          }),
+          round('r4', '把这一页的公式整理成一张表', {
+            thinking: null,
+            answer: { state: 'error', text: '', error: '请求超时' }
+          })
+        ]
+      },
+      {
+        id: 'c2', title: '多头注意力的头数怎么选', rel: '昨天',
+        carryFullText: false, usage: { hit: 88, ctx: 4.2, used: '42K', total: '1.0M' },
+        messages: [
+          round('r5', '论文里 h = 8 是调出来的吗？', {
+            thinking: { state: 'done', seconds: 6, text: '查第 3.2.2 节的表格与脚注，说明头数是超参数。', open: false, userToggled: false },
+            answer: { state: 'done', text: '头数是超参数。论文把 `h = 8` 与 `d_model = 512` 配套使用，每个头的维度是 `d_k = d_v = d_model / h = 64`，因此总计算量与单头注意力接近。', error: '' }
+          })
+        ]
+      },
+      {
+        id: 'c3', title: '位置编码与外推能力', rel: '11 月 20 日',
+        carryFullText: true, usage: { hit: 91, ctx: 12.4, used: '128K', total: '1.0M' },
+        messages: [
+          round('r6', '正弦位置编码能外推到比训练更长的序列吗？', {
+            fulltext: true,
+            thinking: { state: 'done', seconds: 7, text: '论文只在固定最大长度内验证，不能夸大结论。', open: false, userToggled: false },
+            answer: { state: 'done', text: '论文认为正弦编码「可能」支持外推，但实验只在训练长度内完成，作者没有给出更长序列的实证结果。', error: '' }
+          })
+        ]
+      }
+    ];
+  }
+  function initialTrash() {
+    return [{ id: 't1', title: '训练成本与算力估算', meta: '删除于 3 天前 · 27 天后彻底删除' }];
+  }
+  function makeStore() {
+    return {
+      variant: 'A', width: 372, conversations: initialConversations(), trash: initialTrash(),
+      activeId: 'c1', draft: '', scrollTop: 0, following: false, selection: null, images: [],
+      profileName: 'Magpie', modelId: 'glm', profiles: PROFILES,
+      scenarios: { failNext: false, scanned: false, nonMultimodal: false },
+      folds: {}, stream: null, notice: null, unknown: '',
+      ui: { convOpen: false, convView: 'list', modelOpen: false, kbIndex: 0, renaming: null },
+      lastTrigger: null, pendingSelection: null
+    };
+  }
+  var store = makeStore();
+
+  /* ===== 查询参数 ===== */
+  var params = new URLSearchParams(location.search);
+  if (['A', 'B', 'C'].indexOf(params.get('variant')) >= 0) store.variant = params.get('variant');
+  if (params.get('nomodel') === '1') store.profiles = [];
+  var corruptOnLoad = params.get('corrupt') === '1';
+
+  /* ===== 通用工具 ===== */
+  function activeConv() {
+    for (var i = 0; i < store.conversations.length; i++) {
+      if (store.conversations[i].id === store.activeId) return store.conversations[i];
+    }
+    return store.conversations[0];
+  }
+  function currentModel() {
+    var p, m, i, j;
+    for (i = 0; i < store.profiles.length; i++) {
+      p = store.profiles[i];
+      if (p.name !== store.profileName) continue;
+      for (j = 0; j < p.models.length; j++) {
+        m = p.models[j];
+        if (m.id === store.modelId) return { profile: p.name, id: m.id, name: m.name, multimodal: m.multimodal, reasoning: m.reasoning };
+      }
+    }
+    return { profile: store.profileName, id: store.modelId, name: '未配置', multimodal: false, reasoning: false };
+  }
+  function modelLabel() {
+    var m = currentModel();
+    return m.profile + ' · ' + m.name;
+  }
+  function usageText() {
+    var u = activeConv().usage;
+    if (!u) return '';
+    return '缓存命中 ' + u.hit + '% · 上下文 ' + u.ctx + '% · ' + u.used + '/' + u.total;
+  }
+  function renderMarkdown(src) {
+    var maths = [];
+    var work = String(src == null ? '' : src).replace(/\$\$([\s\S]+?)\$\$/g, function (m0, tex) {
+      maths.push(tex.trim());
+      return '<span class="math-ph" data-i="' + (maths.length - 1) + '"></span>';
+    });
+    var html;
+    if (window.marked && typeof window.marked.parse === 'function') {
+      try { html = window.marked.parse(work, { gfm: true, breaks: false }); }
+      catch (e) { html = '<p class="md-fallback">' + esc(work).replace(/\n/g, '<br>') + '</p>'; }
+    } else {
+      html = '<p class="md-fallback">' + esc(work).replace(/\n/g, '<br>') + '</p>';
+    }
+    html = html.replace(/<table>[\s\S]*?<\/table>/g, function (m0) { return '<div class="md-scroll">' + m0 + '</div>'; });
+    html = html.replace(/<span class="math-ph" data-i="(\d+)"><\/span>/g, function (m0, i) {
+      var tex = maths[+i] || '';
+      var inner;
+      if (window.katex && typeof window.katex.renderToString === 'function') {
+        try { inner = window.katex.renderToString(tex, { displayMode: true, throwOnError: false }); }
+        catch (e) { inner = '<code class="math-fallback">' + esc(tex) + '</code>'; }
+      } else {
+        inner = '<code class="math-fallback">' + esc(tex) + '</code>';
+      }
+      return '<span class="math-block">' + inner + '</span>';
+    });
+    return html;
+  }
+
+  /* ===== 组件片段 ===== */
+  function thumbHTML(src, unsent) {
+    return '<span class="thumb' + (unsent ? ' unsent' : '') + '"><img src="' + src + '" alt="图片缩略图">' +
+      '<span class="thumb-scrim">未发送</span></span>';
+  }
+  function materialList(r) {
+    var out = [];
+    var unsent = !currentModel().multimodal;
+    if (r.selection) {
+      out.push({ type: 'selection', icon: 'text-select', label: '选中文字 · 第 ' + r.selection.page + ' 页',
+        body: '<blockquote class="sel-quote">' + esc(r.selection.text) + '</blockquote>' });
+    }
+    if (r.images && r.images.length) {
+      out.push({ type: 'images', icon: 'image', label: r.images.length + ' 张图片',
+        body: '<div class="thumbs">' + r.images.map(function (im) { return thumbHTML(im.src, unsent); }).join('') + '</div>' });
+    }
+    if (r.fulltext) {
+      out.push({ type: 'fulltext', icon: 'file-text', label: '携带全文',
+        body: '<p class="fold-note">整篇 PDF 附件文本已随本次提问携带。</p>' });
+    }
+    return out;
+  }
+  function foldHTML(m, r) {
+    var key = r.id + '::' + m.type;
+    var open = !!store.folds[key];
+    return '<div class="fold-block' + (open ? ' open' : '') + '">' +
+      '<button class="fold" type="button" data-action="fold-toggle" data-fold="' + esc(key) + '" aria-expanded="' + open + '">' +
+        '<span class="fold-chevron">' + icon('chevron-down', 12) + '</span>' +
+        '<span class="fold-type">' + icon(m.icon, 16) + '</span>' +
+        '<span class="fold-label">' + esc(m.label) + '</span>' +
+      '</button>' +
+      '<div class="fold-panel"><div class="fold-inner"><div class="fold-content">' + m.body + '</div></div></div>' +
+    '</div>';
+  }
+  function thinkingFoldHTML(r) {
+    var t = r.thinking;
+    var live = t.state === 'live';
+    var label = live ? '思考中…' : (t.state === 'stopped' ? '思考过程 · 已停止' : '思考过程 · ' + t.seconds + ' 秒');
+    return '<div class="fold-block' + (t.open ? ' open' : '') + '">' +
+      '<button class="fold' + (live ? ' live' : '') + '" type="button" data-action="fold-toggle" ' +
+        'data-fold="' + esc(r.id + '::thinking') + '" aria-expanded="' + t.open + '">' +
+        '<span class="fold-chevron">' + icon('chevron-down', 12) + '</span>' +
+        '<span class="fold-type">' + icon('brain', 16) + '</span>' +
+        '<span class="fold-label">' + esc(label) + '</span>' +
+      '</button>' +
+      '<div class="fold-panel"><div class="fold-inner"><div class="fold-content">' +
+        '<div class="thinking-text">' + esc(t.text) + '</div>' +
+      '</div></div></div></div>';
+  }
+  function answerHTML(r) {
+    var a = r.answer;
+    if (a.state === 'error') {
+      return '<div class="error-row">回答失败：' + esc(a.error) + ' ｜ 输入 <code class="cmd-code">/retry</code> 撤回并重发</div>';
+    }
+    var src = a.text;
+    if (a.state === 'streaming') src += '<span class="stream-caret" aria-hidden="true"></span>';
+    var out = '<div class="answer">' + renderMarkdown(src) + '</div>';
+    if (a.state === 'stopped') out += '<div class="stopped-line">已停止</div>';
+    return out;
+  }
+  function roundHTML(r, v) {
+    var h = '<section class="round" data-round="' + esc(r.id) + '">';
+    if (v === 'B') h += '<div class="q-quote">' + esc(r.q) + '</div>';
+    else h += '<div class="q-block">' + esc(r.q) + '</div>';
+    var mats = materialList(r);
+    if (v === 'C' && mats.length) {
+      var labels = mats.map(function (m) { return m.label; }).join(' · ');
+      var body = mats.map(function (m) {
+        return '<div class="merged-seg"><div class="merged-head">' + esc(m.label) + '</div>' + m.body + '</div>';
+      }).join('');
+      h += foldHTML({ type: 'merged', icon: 'file-text', label: '附带：' + labels, body: body }, r);
+    } else {
+      h += mats.map(function (m) { return foldHTML(m, r); }).join('');
+    }
+    if (r.thinking && currentModel().reasoning) h += thinkingFoldHTML(r);
+    h += answerHTML(r);
+    return h + '</section>';
+  }
+  function emptyStateHTML() {
+    return '<div class="empty-state"><div class="empty-title">就这篇文献提问</div>' +
+      '<div class="empty-hint">划选文字后点「问 AI」可附带选中段落；打开「携带全文」可问全文</div></div>';
+  }
+
+  /* ===== 输入区骨架（三种 variant 结构不同） ===== */
+  function fulltextToggleHTML() {
+    return '<button class="fulltext-toggle" type="button" id="fulltextToggle" data-action="fulltext-toggle" role="switch" aria-checked="false" aria-label="携带全文">' +
+      '<span class="ft-label">携带全文</span><span class="switch-track"><span class="switch-knob"></span></span></button>';
+  }
+  function sendBtnHTML() {
+    return '<button class="send-btn" type="button" id="sendBtn" data-action="send" data-state="idle" aria-label="发送">' +
+      '<span class="send-icon">' + icon('arrow-up', 16) + '</span>' +
+      '<span class="stop-icon">' + icon('square', 16) + '</span></button>';
+  }
+  function textareaHTML() {
+    return '<textarea class="ta" id="draft" rows="2" spellcheck="false" ' +
+      'placeholder="提问，或 /new 新建对话 · /retry 撤回上一条"></textarea>';
+  }
+  function statusRowHTML(withFulltext) {
+    return '<div class="status-row">' +
+      (withFulltext ? fulltextToggleHTML() : '') +
+      '<span class="status-text" id="statusText"></span><span class="status-spacer"></span>' +
+      '<button class="model-btn" type="button" id="modelBtn" data-action="model-open" aria-haspopup="listbox">' +
+        '<span class="model-text" id="modelLabel"></span>' + icon('chevron-down', 12) + '</button></div>';
+  }
+  function composerHTML(v) {
+    var head = '<div class="notice-slot" id="noticeSlot" hidden></div>';
+    if (v === 'A') {
+      return '<div class="composer v-A" id="composer">' + head +
+        '<div class="composer-chips" id="chipsRow" hidden></div>' +
+        '<div class="composer-tools">' + fulltextToggleHTML() +
+          '<button class="icon-btn" type="button" id="imageBtn" data-action="image-add" aria-label="添加图片">' + icon('image', 16) + '</button>' +
+          '<span class="tool-spacer"></span>' + sendBtnHTML() + '</div>' +
+        '<div class="ta-wrap">' + textareaHTML() + '</div>' +
+        '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML(false) + '</div>';
+    }
+    if (v === 'B') {
+      return '<div class="composer v-B" id="composer">' + head +
+        '<div class="composer-chips" id="chipsRow" hidden></div>' +
+        '<div class="ta-wrap has-embed">' + textareaHTML() +
+          '<button class="icon-btn embed-left" type="button" id="imageBtn" data-action="image-add" aria-label="添加图片">' + icon('image', 16) + '</button>' +
+          sendBtnHTML() .replace('class="send-btn"', 'class="send-btn embed-right"') + '</div>' +
+        '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML(true) + '</div>';
+    }
+    return '<div class="composer v-C" id="composer">' + head +
+      '<div class="context-bar" id="chipsRow">' + fulltextToggleHTML() + '<span class="ctx-sep"></span>' +
+        '<span class="ctx-chips" id="ctxChips"></span>' +
+        '<button class="add-image-btn" type="button" id="imageBtn" data-action="image-add">' + icon('plus', 14) + '图片</button></div>' +
+      '<div class="ta-wrap has-embed">' + textareaHTML() +
+        sendBtnHTML().replace('class="send-btn"', 'class="send-btn embed-right"') + '</div>' +
+      '<div class="cmd-line" id="cmdLine" hidden></div>' + statusRowHTML(false) + '</div>';
+  }
+
+  /* ===== 渲染 ===== */
+  function renderThread() {
+    var thread = document.getElementById('thread');
+    if (!thread) return;
+    var conv = activeConv();
+    thread.innerHTML = conv.messages.length
+      ? conv.messages.map(function (r) { return roundHTML(r, store.variant); }).join('')
+      : emptyStateHTML();
+    var goBottom = store.following;
+    var apply = function () {
+      var t = document.getElementById('thread');
+      if (!t) return;
+      t.scrollTop = goBottom ? t.scrollHeight : store.scrollTop;
+      if (goBottom) store.scrollTop = t.scrollTop;
+      updateBackLatest();
+    };
+    apply();
+    window.requestAnimationFrame(apply);
+  }
+  function updateBackLatest() {
+    var t = document.getElementById('thread');
+    var b = document.getElementById('backLatest');
+    if (!t || !b) return;
+    b.hidden = !(t.scrollHeight - t.scrollTop - t.clientHeight >= 48);
+  }
+  function chipsHTML() {
+    var unsent = !currentModel().multimodal;
+    var out = '';
+    if (store.selection) {
+      var tip = store.selection.text.slice(0, 40) + '…';
+      out += '<span class="chip" tabindex="0" data-tip="' + esc(tip) + '">' + icon('text-select', 14) +
+        '<span class="chip-text">选中文字 · 第 ' + store.selection.page + ' 页</span>' +
+        '<button class="chip-x" type="button" data-action="chip-remove-selection" aria-label="移除选中文字">' + icon('x', 14) + '</button></span>';
+    }
+    store.images.forEach(function (im, idx) {
+      out += '<span class="img-chip' + (unsent ? ' unsent' : '') + '" tabindex="0">' +
+        '<img src="' + im.src + '" alt="图片 ' + (idx + 1) + '">' +
+        '<button class="img-x" type="button" data-action="chip-remove-image" data-idx="' + idx + '" aria-label="移除图片">' + icon('x', 14) + '</button>' +
+        '<span class="thumb-scrim">未发送</span></span>';
+    });
+    return out;
+  }
+  function syncChips() {
+    var row = document.getElementById('chipsRow');
+    if (!row) return;
+    var html = chipsHTML();
+    if (store.variant === 'C') {
+      var box = document.getElementById('ctxChips');
+      if (box) box.innerHTML = html;
+    } else {
+      row.innerHTML = html;
+      row.hidden = !html;
+    }
+  }
+  function syncNotice() {
+    var slot = document.getElementById('noticeSlot');
+    if (!slot) return;
+    if (!store.notice) { slot.hidden = true; slot.innerHTML = ''; return; }
+    slot.hidden = false;
+    slot.innerHTML = '<div class="notice' + (store.notice.kind === 'danger' ? ' danger' : '') + '">' + esc(store.notice.text) + '</div>';
+  }
+  var noticeSeq = 0;
+  function showNotice(text, kind) {
+    var id = ++noticeSeq;
+    store.notice = { id: id, text: text, kind: kind || 'warning' };
+    syncNotice();
+    window.setTimeout(function () {
+      if (!store.notice || store.notice.id !== id) return;
+      var el = document.querySelector('.notice');
+      if (el) el.classList.add('leaving');
+      window.setTimeout(function () {
+        if (store.notice && store.notice.id === id) { store.notice = null; syncNotice(); }
+      }, 260);
+    }, 4000);
+  }
+  function syncState() {
+    var conv = activeConv();
+    var ta = document.getElementById('draft');
+    var send = document.getElementById('sendBtn');
+    var ft = document.getElementById('fulltextToggle');
+    var img = document.getElementById('imageBtn');
+    var cmd = document.getElementById('cmdLine');
+    var status = document.getElementById('statusText');
+    var label = document.getElementById('modelLabel');
+    var title = document.getElementById('convTitleText');
+    var titleBtn = document.getElementById('convTitleBtn');
+
+    if (title) title.textContent = conv.title;
+    if (titleBtn) titleBtn.setAttribute('aria-expanded', String(store.ui.convOpen));
+    if (status) status.textContent = usageText();
+    if (label) label.textContent = modelLabel();
+    if (cmd) {
+      cmd.hidden = !store.unknown;
+      cmd.textContent = store.unknown ? '未知命令 ' + store.unknown : '';
+    }
+    if (send) {
+      var state = store.stream ? 'streaming' : (store.draft.trim() ? 'ready' : 'idle');
+      send.dataset.state = state;
+      send.setAttribute('aria-label', store.stream ? '停止' : '发送');
+    }
+    if (ft) {
+      ft.setAttribute('aria-checked', String(!!conv.carryFullText));
+      if (store.scenarios.scanned) {
+        ft.setAttribute('aria-disabled', 'true');
+        ft.setAttribute('data-tip', '扫描版 PDF 没有可提取的文本，可截图后作为图片提问');
+      } else {
+        ft.removeAttribute('aria-disabled');
+        ft.removeAttribute('data-tip');
+      }
+    }
+    if (img) {
+      if (!currentModel().multimodal) {
+        img.setAttribute('aria-disabled', 'true');
+        img.setAttribute('data-tip', '当前模型不支持图片');
+      } else {
+        img.removeAttribute('aria-disabled');
+        img.removeAttribute('data-tip');
+      }
+    }
+    if (ta) autoGrow(ta);
+  }
+  function autoGrow(ta) {
+    var max = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--h-ta-max'), 10) || 160;
+    var min = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--h-ta-min'), 10) || 44;
+    ta.style.height = 'auto';
+    ta.style.height = Math.max(min, Math.min(ta.scrollHeight, max)) + 'px';
+  }
+  function convListBodyHTML() {
+    var items;
+    if (store.ui.convView === 'trash') {
+      items = store.trash.length ? store.trash.map(function (t, i) {
+        return '<div class="conv-item trash-item" role="option" aria-selected="false" tabindex="0" data-action="trash-noop" data-trash="' + esc(t.id) + '">' +
+          '<span class="conv-title">' + esc(t.title) + '</span>' +
+          '<span class="trash-meta">' + esc(t.meta) + '</span>' +
+          '<span class="conv-actions">' +
+            '<button class="icon-btn" type="button" data-action="restore-conv" data-trash="' + esc(t.id) + '" aria-label="恢复">' + icon('undo-2', 16) + '</button>' +
+            '<button class="icon-btn" type="button" data-action="purge-conv" data-trash="' + esc(t.id) + '" aria-label="彻底删除">' + icon('trash-2', 16) + '</button>' +
+          '</span></div>';
+      }).join('') : '<div class="conv-empty">回收站是空的</div>';
+    } else {
+      items = store.conversations.length ? store.conversations.map(function (c) {
+        return '<div class="conv-item' + (c.id === store.activeId ? ' selected' : '') + '" role="option" ' +
+          'aria-selected="' + (c.id === store.activeId) + '" tabindex="0" data-action="conv-select" data-conv="' + esc(c.id) + '">' +
+          '<span class="conv-title">' + esc(c.title) + '</span>' +
+          '<span class="conv-time">' + esc(c.rel) + '</span>' +
+          '<span class="conv-actions">' +
+            '<button class="icon-btn" type="button" data-action="rename-conv" data-conv="' + esc(c.id) + '" aria-label="重命名">' + icon('pencil', 16) + '</button>' +
+            '<button class="icon-btn" type="button" data-action="delete-conv" data-conv="' + esc(c.id) + '" aria-label="移入回收站">' + icon('trash-2', 16) + '</button>' +
+          '</span></div>';
+      }).join('') : '<div class="conv-empty">还没有其他对话</div>';
+    }
+    return items;
+  }
+  function convListHTML() {
+    var trash = store.ui.convView === 'trash';
+    var head, foot = '';
+    if (store.variant === 'C') {
+      head = '<div class="seg-tabs">' +
+        '<button class="seg-tab' + (!trash ? ' active' : '') + '" type="button" data-action="conv-tab" data-view="list">对话</button>' +
+        '<button class="seg-tab' + (trash ? ' active' : '') + '" type="button" data-action="conv-tab" data-view="trash">回收站</button></div>';
+    } else if (trash) {
+      head = '<div class="popover-head"><span class="head-left">' +
+        '<button class="icon-btn" type="button" data-action="trash-back" aria-label="返回">' + icon('chevron-left', 16) + '</button>' +
+        '<span class="head-title">回收站</span></span></div>';
+    } else {
+      head = '<div class="popover-head"><span class="head-title">对话</span>' +
+        '<button class="icon-btn" type="button" data-action="new-conv" aria-label="新建对话">' + icon('plus', 16) + '</button></div>';
+      foot = '<div class="conv-foot"><button class="foot-btn" type="button" data-action="trash-open">' + icon('trash-2', 16) +
+        '<span>回收站</span><span class="foot-count">' + store.trash.length + '</span></button></div>';
+    }
+    var body = '<div class="conv-list" role="listbox" aria-label="对话列表">' + convListBodyHTML() + '</div>';
+    if (store.variant === 'B') {
+      var back = '<button class="back-btn" type="button" data-action="conv-close">' + icon('chevron-left', 16) + '返回</button>';
+      var newBtn = '<button class="icon-btn" type="button" data-action="new-conv" aria-label="新建对话">' + icon('plus', 16) + '</button>';
+      return '<div class="conv-layer" role="dialog" aria-label="对话列表">' +
+        '<div class="layer-head">' + back + '<span class="conv-title-text">' + (trash ? '回收站' : '对话') + '</span>' +
+          '<span class="tool-spacer"></span>' + newBtn + '</div>' +
+        '<div class="layer-body">' + body + '</div>' +
+        '<div class="layer-foot">' +
+          (trash ? '<button class="foot-btn" type="button" data-action="trash-back">' + icon('chevron-left', 16) + '<span>返回对话列表</span></button>'
+                 : '<button class="foot-btn" type="button" data-action="trash-open">' + icon('trash-2', 16) + '<span>回收站</span><span class="foot-count">' + store.trash.length + '</span></button>') +
+        '</div></div>';
+    }
+    return '<div class="popover conv-popover v-' + store.variant + '" role="dialog" aria-label="对话列表">' +
+      head + body + foot + '</div>';
+  }
+  function modelPopoverHTML() {
+    if (!store.profiles.length) {
+      return '<div class="popover model-popover" role="listbox" aria-label="模型选择"><div class="model-empty">尚未配置模型 · 打开偏好设置</div></div>';
+    }
+    var html = '';
+    store.profiles.forEach(function (p) {
+      html += '<div class="model-group">' + esc(p.name) + '</div>';
+      p.models.forEach(function (m) {
+        var cur = p.name === store.profileName && m.id === store.modelId;
+        html += '<div class="model-item' + (cur ? ' current' : '') + '" role="option" aria-selected="' + cur + '" tabindex="0" ' +
+          'data-action="model-select" data-profile="' + esc(p.name) + '" data-model="' + esc(m.id) + '">' +
+          '<span class="model-check">' + (cur ? icon('check', 14) : '') + '</span>' +
+          '<span class="model-name">' + esc(m.name) + '</span>' +
+          '<span class="model-cap">' + (m.multimodal ? '多模态' : '仅文本') + '</span></div>';
+      });
+    });
+    return '<div class="popover model-popover" role="listbox" aria-label="模型选择">' + html + '</div>';
+  }
+  function renderOverlay() {
+    var ov = document.getElementById('overlay');
+    if (!ov) return;
+    var h = '';
+    if (store.ui.convOpen) h += convListHTML();
+    if (store.ui.modelOpen) h += modelPopoverHTML();
+    ov.innerHTML = h;
+    var layer = ov.querySelector('.conv-layer');
+    if (layer) window.requestAnimationFrame(function () { layer.classList.add('open'); });
+  }
+  function renderAll() {
+    var panel = document.getElementById('panel');
+    panel.className = 'panel v-' + store.variant;
+    panel.innerHTML =
+      '<div class="hdr">' +
+        '<div class="hdr-row hdr-row1"><span class="hdr-app">AI Helper</span>' +
+          '<button class="icon-btn" type="button" data-action="new-conv" aria-label="新建对话" data-tip="新建对话">' + icon('plus', 16) + '</button></div>' +
+        '<div class="hdr-row hdr-row2"><button class="conv-title-btn" type="button" id="convTitleBtn" data-action="conv-open" aria-haspopup="dialog" aria-expanded="false">' +
+          '<span class="title-chevron">' + icon('chevron-down', 12) + '</span>' +
+          '<span class="conv-title-text" id="convTitleText"></span></button></div>' +
+      '</div>' +
+      '<div class="thread-wrap"><div class="thread" id="thread"></div>' +
+        '<button class="back-latest" type="button" id="backLatest" data-action="back-latest" hidden>' + icon('arrow-down', 14) + '回到最新</button></div>' +
+      composerHTML(store.variant) +
+      '<div class="overlay" id="overlay"></div>';
+    var ta = document.getElementById('draft');
+    ta.value = store.draft;
+    autoGrow(ta);
+    renderThread();
+    syncChips();
+    syncNotice();
+    syncState();
+    renderOverlay();
+    syncSwitcher();
+  }
+  function syncSwitcher() {
+    var label = document.getElementById('swVariantLabel');
+    if (label) label.textContent = VARIANT_NAMES[store.variant];
+    document.querySelectorAll('[data-action="set-width"]').forEach(function (b) {
+      b.classList.toggle('active', Number(b.dataset.w) === store.width);
+    });
+    document.querySelectorAll('[data-action="toggle-scenario"]').forEach(function (b) {
+      b.classList.toggle('active', !!store.scenarios[b.dataset.s]);
+    });
+  }
+  function setWidth(w) {
+    store.width = Math.max(320, Math.min(620, w));
+    document.documentElement.style.setProperty('--sidebar-w', store.width + 'px');
+    syncSwitcher();
+    updateBackLatest();
+  }
+  function switchVariant(v) {
+    store.variant = v;
+    try {
+      var url = new URL(location.href);
+      url.searchParams.set('variant', v);
+      history.replaceState(null, '', url.toString());
+    } catch (err) {
+      /* file:// 下部分浏览器拒绝 replaceState：只换骨架，URL 保持原样 */
+    }
+    renderAll();
+  }
+
+  /* ===== 流式 / 发送 / 快捷命令 ===== */
+  function follow() {
+    var t = document.getElementById('thread');
+    if (!t) return;
+    if (store.following) {
+      t.scrollTop = t.scrollHeight;
+      store.scrollTop = t.scrollTop;
+    }
+    updateBackLatest();
+  }
+  function clearStream() {
+    if (store.stream && store.stream.timer) window.clearInterval(store.stream.timer);
+    store.stream = null;
+  }
+  function beginStream(r, chunks) {
+    clearStream();
+    var s = { id: r.id, chunks: chunks, i: 0, timer: null };
+    store.stream = s;
+    r.answer.state = 'streaming';
+    r.answer.text = '';
+    if (r.thinking) { r.thinking.state = 'live'; r.thinking.open = true; r.thinking.userToggled = false; }
+    s.timer = window.setInterval(function () {
+      if (store.stream !== s) return;
+      if (s.i < s.chunks.length) {
+        r.answer.text += s.chunks[s.i++];
+        renderThread();
+        syncState();
+        follow();
+        return;
+      }
+      window.clearInterval(s.timer);
+      store.stream = null;
+      r.answer.state = 'done';
+      if (r.thinking) {
+        r.thinking.state = 'done';
+        r.thinking.seconds = 8;
+        if (!r.thinking.userToggled) r.thinking.open = false;
+      }
+      activeConv().usage = { hit: 94, ctx: 9.9, used: '103K', total: '1.0M' };
+      renderThread();
+      syncState();
+      follow();
+    }, 150);
+  }
+  function stopStream() {
+    var s = store.stream;
+    if (!s) return;
+    window.clearInterval(s.timer);
+    store.stream = null;
+    var r = findRound(s.id);
+    if (r) {
+      r.answer.state = 'stopped';
+      if (r.thinking) { r.thinking.state = 'stopped'; r.thinking.open = false; }
+    }
+    renderThread();
+    syncState();
+  }
+  function findRound(id) {
+    var all = activeConv().messages;
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
+    return null;
+  }
+  function sendQuestion(text) {
+    if (store.stream) return;
+    var conv = activeConv();
+    var id = 'r' + Date.now();
+    var r = round(id, text, {
+      selection: store.selection, images: store.images.slice(), fulltext: !!conv.carryFullText,
+      thinking: currentModel().reasoning ? { state: 'live', seconds: 0, text: THINKING_TEXT, open: true, userToggled: false } : null
+    });
+    if (!conv.messages.length) conv.title = text.slice(0, 30);
+    var tv = document.getElementById('thread');
+    if (tv) store.following = tv.scrollHeight - tv.scrollTop - tv.clientHeight < 48;
+    conv.messages.push(r);
+    store.selection = null;
+    store.images = [];
+    store.draft = '';
+    store.unknown = '';
+    var ta = document.getElementById('draft');
+    if (ta) { ta.value = ''; autoGrow(ta); }
+    if (store.scenarios.failNext) {
+      store.scenarios.failNext = false;
+      r.thinking = null;
+      r.answer = { state: 'error', text: '', error: '请求超时' };
+      renderThread(); syncChips(); syncState(); syncSwitcher(); follow();
+      return;
+    }
+    beginStream(r, STREAM_CHUNKS);
+    renderThread(); syncChips(); syncState(); follow();
+    if (ta) ta.focus();
+  }
+  function newConversation() {
+    clearStream();
+    var id = 'c' + Date.now();
+    store.conversations.unshift({
+      id: id, title: '新对话', rel: '刚刚', carryFullText: false, usage: null, messages: []
+    });
+    store.activeId = id;
+    store.draft = '';
+    store.scrollTop = 0;
+    store.following = false;
+    store.selection = null;
+    store.images = [];
+    store.unknown = '';
+    store.ui.convOpen = false;
+    store.ui.modelOpen = false;
+    renderAll();
+    var ta = document.getElementById('draft');
+    if (ta) ta.focus();
+  }
+  function retryLast() {
+    var conv = activeConv();
+    if (!conv.messages.length) return;
+    var last = conv.messages.pop();
+    store.draft = last.q;
+    store.unknown = '';
+    var ta = document.getElementById('draft');
+    if (ta) { ta.value = store.draft; autoGrow(ta); ta.focus(); }
+    renderThread(); syncState(); follow();
+  }
+  function submitDraft() {
+    var text = store.draft.trim();
+    if (!text || store.stream) return;
+    if (text.charAt(0) === '/') {
+      var cmd = text.split(/\s+/)[0];
+      if (cmd === '/new') { store.draft = ''; var a = document.getElementById('draft'); if (a) a.value = ''; newConversation(); return; }
+      if (cmd === '/retry') { retryLast(); return; }
+      store.unknown = cmd;
+      syncState();
+      return;
+    }
+    sendQuestion(text);
+  }
+
+  /* ===== 交互分发 ===== */
+  function isTyping(t) { return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)); }
+  function closeTop() {
+    if (store.ui.modelOpen) { store.ui.modelOpen = false; renderOverlay(); focusTrigger(); return true; }
+    if (store.ui.convOpen) { store.ui.convOpen = false; renderOverlay(); syncState(); focusTrigger(); return true; }
+    var sp = document.getElementById('selPopup');
+    if (sp && !sp.hidden) { sp.hidden = true; return true; }
+    return false;
+  }
+  function focusTrigger() {
+    if (store.lastTrigger && document.contains(store.lastTrigger)) store.lastTrigger.focus();
+    else { var t = document.getElementById('convTitleBtn'); if (t) t.focus(); }
+  }
+  function handleAction(action, el) {
+    switch (action) {
+      case 'prev-variant': switchVariant(store.variant === 'A' ? 'C' : (store.variant === 'B' ? 'A' : 'B')); break;
+      case 'next-variant': switchVariant(store.variant === 'A' ? 'B' : (store.variant === 'B' ? 'C' : 'A')); break;
+      case 'set-width': setWidth(Number(el.dataset.w)); break;
+      case 'toggle-scenario': {
+        var key = el.dataset.s;
+        store.scenarios[key] = !store.scenarios[key];
+        if (key === 'nonMultimodal') {
+          store.profileName = 'Magpie';
+          store.modelId = store.scenarios[key] ? 'ds' : 'glm';
+        }
+        renderAll();
+        break;
+      }
+      case 'reset': {
+        clearStream();
+        var v = store.variant;
+        var fresh = makeStore();
+        Object.keys(fresh).forEach(function (k) { store[k] = fresh[k]; });
+        store.variant = v;
+        setWidth(372);
+        renderAll();
+        break;
+      }
+      case 'new-conv': newConversation(); break;
+      case 'conv-open':
+        store.lastTrigger = el;
+        store.ui.convOpen = !store.ui.convOpen;
+        if (store.ui.convOpen) { store.ui.convView = 'list'; store.ui.modelOpen = false; store.ui.kbIndex = 0; }
+        renderOverlay(); syncState();
+        if (store.ui.convOpen) focusFirstItem();
+        break;
+      case 'conv-close': store.ui.convOpen = false; renderOverlay(); syncState(); focusTrigger(); break;
+      case 'trash-open': store.ui.convView = 'trash'; renderOverlay(); break;
+      case 'trash-back': store.ui.convView = 'list'; renderOverlay(); break;
+      case 'conv-tab': store.ui.convView = el.dataset.view; renderOverlay(); break;
+      case 'conv-select': {
+        store.activeId = el.dataset.conv;
+        store.scrollTop = 0;
+        store.following = false;
+        store.ui.convOpen = false;
+        renderOverlay(); renderThread(); syncState(); syncChips(); focusTrigger();
+        break;
+      }
+      case 'rename-conv': {
+        var c = store.conversations.filter(function (x) { return x.id === el.dataset.conv; })[0];
+        if (!c) break;
+        store.ui.renaming = c.id;
+        var item = el.closest('.conv-item');
+        var span = item.querySelector('.conv-title');
+        span.innerHTML = '<input class="rename-input" type="text" value="' + esc(c.title) + '" aria-label="重命名">';
+        var input = span.querySelector('input');
+        input.focus(); input.select();
+        var done = function (commit) {
+          if (store.ui.renaming !== c.id) return;
+          var v = input.value.trim();
+          if (commit && v) c.title = v;
+          store.ui.renaming = null;
+          renderOverlay();
+        };
+        input.addEventListener('keydown', function (ev) {
+          if (ev.isComposing || ev.keyCode === 229) return;
+          if (ev.key === 'Enter') { ev.preventDefault(); done(true); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false); }
+        });
+        input.addEventListener('blur', function () { done(true); });
+        break;
+      }
+      case 'delete-conv': {
+        var victim = el.closest('.conv-item');
+        if (victim) victim.classList.add('removing');
+        var cid = el.dataset.conv;
+        window.setTimeout(function () {
+          var idx = -1;
+          store.conversations.forEach(function (x, i) { if (x.id === cid) idx = i; });
+          if (idx < 0) return;
+          var removed = store.conversations.splice(idx, 1)[0];
+          store.trash.unshift({ id: removed.id, title: removed.title, meta: '删除于 3 天前 · 27 天后彻底删除' });
+          if (!store.conversations.length) {
+            store.conversations.push({ id: 'c' + Date.now(), title: '新对话', rel: '刚刚', carryFullText: false, usage: null, messages: [] });
+          }
+          if (store.activeId === cid) store.activeId = store.conversations[0].id;
+          renderOverlay(); renderThread(); syncState(); syncChips();
+        }, 180);
+        break;
+      }
+      case 'restore-conv': {
+        var tid = el.dataset.trash;
+        var entry = store.trash.filter(function (x) { return x.id === tid; })[0];
+        if (!entry) break;
+        store.trash = store.trash.filter(function (x) { return x.id !== tid; });
+        store.conversations.unshift({ id: entry.id, title: entry.title, rel: '刚刚', carryFullText: false, usage: null, messages: [] });
+        renderOverlay(); break;
+      }
+      case 'purge-conv': {
+        store.trash = store.trash.filter(function (x) { return x.id !== el.dataset.trash; });
+        renderOverlay(); break;
+      }
+      case 'trash-noop': break;
+      case 'model-open':
+        store.lastTrigger = el;
+        store.ui.modelOpen = !store.ui.modelOpen;
+        if (store.ui.modelOpen) store.ui.convOpen = false;
+        renderOverlay();
+        if (store.ui.modelOpen) focusFirstItem();
+        break;
+      case 'model-select': {
+        store.profileName = el.dataset.profile;
+        store.modelId = el.dataset.model;
+        store.ui.modelOpen = false;
+        renderOverlay(); renderThread(); syncChips(); syncState(); focusTrigger();
+        break;
+      }
+      case 'fold-toggle': {
+        var k = el.dataset.fold;
+        var rid = k.split('::')[0];
+        var r = findRound(rid);
+        var next;
+        if (r && k.indexOf('::thinking') >= 0 && r.thinking) {
+          next = !r.thinking.open;
+          r.thinking.open = next;
+          r.thinking.userToggled = true;
+          store.folds[k] = next;
+          renderThread();
+        } else {
+          next = !store.folds[k];
+          store.folds[k] = next;
+          var block = el.closest('.fold-block');
+          block.classList.toggle('open', next);
+          el.setAttribute('aria-expanded', String(next));
+        }
+        break;
+      }
+      case 'send':
+        if (store.stream) { stopStream(); break; }
+        if (!store.draft.trim()) break;
+        submitDraft(); break;
+      case 'fulltext-toggle': {
+        if (store.scenarios.scanned) {
+          showNotice('扫描版 PDF 没有可提取的文本，可截图后作为图片提问');
+          break;
+        }
+        var cv = activeConv();
+        cv.carryFullText = !cv.carryFullText;
+        syncState();
+        break;
+      }
+      case 'sel-dismiss': {
+        var sp2 = document.getElementById('selPopup');
+        if (sp2) sp2.hidden = true;
+        break;
+      }
+      case 'image-add': {
+        if (!currentModel().multimodal) { showNotice('当前模型不支持图片，图片未添加'); break; }
+        var n = store.images.length;
+        store.images.push({ id: 'u' + Date.now(), src: THUMBS[n % THUMBS.length] });
+        syncChips(); break;
+      }
+      case 'chip-remove-selection': store.selection = null; syncChips(); break;
+      case 'chip-remove-image': store.images.splice(Number(el.dataset.idx), 1); syncChips(); break;
+      case 'back-latest': {
+        var t = document.getElementById('thread');
+        if (t) { store.following = true; t.scrollTo({ top: t.scrollHeight, behavior: 'smooth' }); store.scrollTop = t.scrollHeight; }
+        updateBackLatest();
+        window.setTimeout(updateBackLatest, 320);
+        break;
+      }
+      case 'ask-ai': {
+        var ps = store.pendingSelection;
+        if (ps) {
+          store.selection = { page: ps.page, text: ps.text };
+          syncChips();
+          var popup = document.getElementById('selPopup');
+          if (popup) popup.hidden = true;
+          window.getSelection().removeAllRanges();
+          var ta2 = document.getElementById('draft');
+          if (ta2) ta2.focus();
+        }
+        break;
+      }
+      default: break;
+    }
+  }
+  function focusFirstItem() {
+    window.setTimeout(function () {
+      var ov = document.getElementById('overlay');
+      if (!ov) return;
+      var first = ov.querySelector('[role="option"]');
+      if (first) first.focus({ preventScroll: true });
+    }, 0);
+  }
+
+  /* ===== 全局事件 ===== */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-action]');
+    if (el) { handleAction(el.dataset.action, el); return; }
+    if (store.ui.modelOpen && !e.target.closest('.model-popover')) { store.ui.modelOpen = false; renderOverlay(); }
+    if (store.ui.convOpen && !e.target.closest('.conv-popover') && !e.target.closest('.conv-layer')) {
+      store.ui.convOpen = false; renderOverlay(); syncState();
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { if (closeTop()) e.preventDefault(); return; }
+    if (e.target && e.target.id === 'draft' && e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.shiftKey) return;
+      e.preventDefault();
+      submitDraft();
+      return;
+    }
+    if (isTyping(e.target)) return;
+    if (store.ui.convOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
+      var opts = Array.prototype.slice.call(document.querySelectorAll('.overlay [role="option"]'));
+      if (!opts.length) return;
+      if (e.key === 'Enter') {
+        var cur = opts[store.ui.kbIndex] || opts[0];
+        var act = cur.getAttribute('data-action');
+        if (act && act !== 'trash-noop') handleAction(act, cur);
+        return;
+      }
+      e.preventDefault();
+      store.ui.kbIndex = Math.max(0, Math.min(opts.length - 1, store.ui.kbIndex + (e.key === 'ArrowDown' ? 1 : -1)));
+      opts.forEach(function (o, i) { o.classList.toggle('kb-active', i === store.ui.kbIndex); });
+      opts[store.ui.kbIndex].focus();
+      return;
+    }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !store.ui.convOpen && !store.ui.modelOpen) {
+      e.preventDefault();
+      if (e.key === 'ArrowLeft') switchVariant(store.variant === 'A' ? 'C' : (store.variant === 'B' ? 'A' : 'B'));
+      else switchVariant(store.variant === 'A' ? 'B' : (store.variant === 'B' ? 'C' : 'A'));
+    }
+  });
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'draft') {
+      store.draft = e.target.value;
+      if (store.unknown) store.unknown = '';
+      autoGrow(e.target);
+      syncState();
+    }
+  });
+  document.addEventListener('scroll', function (e) {
+    if (e.target && e.target.id === 'thread') {
+      store.scrollTop = e.target.scrollTop;
+      store.following = e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < 48;
+      updateBackLatest();
+    }
+  }, true);
+  window.addEventListener('popstate', function () {
+    var p = new URLSearchParams(location.search);
+    if (['A', 'B', 'C'].indexOf(p.get('variant')) >= 0 && p.get('variant') !== store.variant) {
+      store.variant = p.get('variant'); renderAll();
+    }
+  });
+
+  /* tooltip：400ms 延迟 */
+  var tipTimer = null;
+  var tooltip = document.getElementById('tooltip');
+  function showTip(target) {
+    var text = target.getAttribute('data-tip');
+    if (!text) return;
+    tooltip.textContent = text;
+    tooltip.hidden = false;
+    var r = target.getBoundingClientRect();
+    var w = tooltip.offsetWidth;
+    var left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = Math.max(8, r.top - tooltip.offsetHeight - 6) + 'px';
+  }
+  function hideTip() { window.clearTimeout(tipTimer); tooltip.hidden = true; }
+  document.addEventListener('mouseover', function (e) {
+    var t = e.target.closest('[data-tip]');
+    window.clearTimeout(tipTimer);
+    if (!t) { tooltip.hidden = true; return; }
+    tipTimer = window.setTimeout(function () { showTip(t); }, 400);
+  });
+  document.addEventListener('mouseout', function (e) {
+    if (e.target.closest('[data-tip]')) hideTip();
+  });
+  document.addEventListener('focusin', function (e) {
+    var t = e.target.closest && e.target.closest('[data-tip]');
+    if (t) { window.clearTimeout(tipTimer); tipTimer = window.setTimeout(function () { showTip(t); }, 400); }
+  });
+  document.addEventListener('focusout', hideTip);
+
+  /* 划选「问 AI」弹窗 */
+  var selPopup = document.getElementById('selPopup');
+  document.addEventListener('mouseup', function (e) {
+    if (selPopup.contains(e.target)) return;
+    var paper = document.getElementById('paper');
+    if (!paper || !paper.contains(e.target)) { selPopup.hidden = true; return; }
+    var sel = window.getSelection();
+    var text = sel ? sel.toString().trim() : '';
+    if (!text || !sel.rangeCount) { selPopup.hidden = true; return; }
+    var rect = sel.getRangeAt(0).getBoundingClientRect();
+    selPopup.hidden = false;
+    selPopup.style.left = Math.max(8, Math.min(window.innerWidth - 220, rect.left)) + 'px';
+    selPopup.style.top = Math.min(window.innerHeight - 48, rect.bottom + 6) + 'px';
+    store.pendingSelection = { page: 3, text: text };
+  });
+
+  /* 拖拽调整侧边栏宽度 */
+  var handle = document.getElementById('resizeHandle');
+  var dragging = false;
+  handle.addEventListener('mousedown', function (e) { dragging = true; e.preventDefault(); });
+  document.addEventListener('mousemove', function (e) {
+    if (!dragging) return;
+    var sidebar = document.getElementById('sidebar');
+    var right = sidebar.getBoundingClientRect().right;
+    setWidth(Math.round(right - e.clientX));
+  });
+  document.addEventListener('mouseup', function () { dragging = false; });
+
+  /* 外壳图标注入（全部为内联 SVG） */
+  var shellIcons = {
+    1: ['chevron-left', 16], 2: ['chevron-right', 16], 3: ['minus', 16], 4: ['plus', 16],
+    5: ['highlighter', 16], 6: ['pencil', 16], 7: ['languages', 16], 8: ['sparkles', 16],
+    9: ['highlighter', 16], 10: ['info', 16], 11: ['highlighter', 16], 12: ['copy', 16]
+  };
+  Object.keys(shellIcons).forEach(function (k) {
+    var el = document.querySelector('[data-shell="' + k + '"]');
+    if (el) el.innerHTML = icon(shellIcons[k][0], shellIcons[k][1]) +
+      (Number(k) === 5 ? '<span>高亮</span>' : (Number(k) === 6 ? '<span>笔记</span>' : ''));
+  });
+  var askBtn = document.getElementById('askAiBtn');
+  askBtn.innerHTML = icon('text-select', 14) + '<span>问 AI</span>';
+  document.getElementById('swPrev').innerHTML = icon('chevron-left', 16);
+  document.getElementById('swNext').innerHTML = icon('chevron-right', 16);
+
+  /* 验收用的调试句柄（原型专用） */
+  window.sidebarProto = {
+    getStore: function () { return store; },
+    render: function () { renderAll(); },
+    showNotice: showNotice,
+    overflow: function () {
+      var s = document.getElementById('sidebar');
+      var p = document.getElementById('panel');
+      return { sidebar: [s.scrollWidth, s.clientWidth], panel: [p.scrollWidth, p.clientWidth], width: store.width, variant: store.variant };
+    },
+    submit: submitDraft,
+    switchVariant: switchVariant,
+    setWidth: setWidth
+  };
+
+  setWidth(store.width);
+  renderAll();
+  if (corruptOnLoad) showNotice('对话记录读取失败，已从空开始', 'danger');
+})();
+</script>
+</body>
+</html>
