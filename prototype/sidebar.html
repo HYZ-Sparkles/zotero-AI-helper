@@ -371,6 +371,7 @@ svg { display: block; flex: none; }
 .send-btn[data-state="streaming"] .send-icon { opacity: 0; }
 .send-btn[data-state="streaming"] .stop-icon { opacity: 1; }
 .send-btn[data-state="idle"] { cursor: default; }
+.send-btn[data-state="ready"]:active, .send-btn[data-state="streaming"]:active { background: var(--accent-hover); }
 .ta-wrap.has-embed .send-btn { position: absolute; right: var(--sp-2); bottom: var(--sp-2); }
 .fulltext-toggle { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; color: var(--text-secondary); font-size: var(--fs-small); white-space: nowrap; }
 .fulltext-toggle:hover .ft-label { color: var(--text); }
@@ -434,6 +435,9 @@ svg { display: block; flex: none; }
 .conv-item:hover .conv-actions, .conv-item:focus-within .conv-actions { display: flex; }
 .conv-item:hover .conv-time, .conv-item:focus-within .conv-time { opacity: 0; }
 .conv-item.removing { overflow: hidden; opacity: 0; height: 0; transition: height var(--dur-base) var(--ease), opacity var(--dur-base) var(--ease); }
+.conv-item:active, .model-item:active, .foot-btn:active, .seg-tab:active, .back-btn:active,
+.chip:active, .chip-x:active, .img-x:active, .model-btn:active, .conv-title-btn:active,
+.add-image-btn:active, .sel-btn:active, .back-latest:active { background: var(--bg-pressed); }
 .rename-input {
   flex: 1 1 auto; min-width: 0; height: 22px; border: 1px solid var(--accent); border-radius: var(--r-sm);
   box-shadow: 0 0 0 2px var(--accent-ring); padding: 0 var(--sp-1); font-size: var(--fs-body); background: var(--bg);
@@ -1112,6 +1116,8 @@ svg { display: block; flex: none; }
       var state = store.stream ? 'streaming' : (store.draft.trim() ? 'ready' : 'idle');
       send.dataset.state = state;
       send.setAttribute('aria-label', store.stream ? '停止' : '发送');
+      if (state === 'idle') send.setAttribute('aria-disabled', 'true');
+      else send.removeAttribute('aria-disabled');
     }
     if (ft) {
       ft.setAttribute('aria-checked', String(!!conv.carryFullText));
