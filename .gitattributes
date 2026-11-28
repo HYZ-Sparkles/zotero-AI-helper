@@ -1,0 +1,2 @@
+# 钩子脚本必须保持 LF：CRLF 会让 #!/bin/sh 失效
+.githooks/* text eol=lf
