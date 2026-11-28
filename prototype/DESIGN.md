@@ -351,7 +351,7 @@ README 里逐组件列出已实现的状态；缺一个就写明缺哪个。
   - `prototype/README.md`（打开方式、A 的骨架说明、状态矩阵、自检结果、**自行决定的细节**清单）
   - 截图**不入库**：`prototype/screens/` 已在 `.gitignore`，用 ego-browser 本地生成，README 只记录清单与生成方式。
 - 外链：允许从 npmmirror（`https://registry.npmmirror.com/<pkg>/<ver>/files/...`）加载 `marked` 与 `KaTeX`（css + js），URL 需 `curl -I` 验证 200；加载失败时回退为纯文本 / `<code>` 渲染，不报错。字体只用系统栈。其余零外链。
-- 自检清单（README 中逐条打勾）：
+- 自检清单（由 `prototype/verify.mjs` 在 ego-browser 里一键执行，README 中逐条打勾）：
   1. 320 / 372 / 620 × A：面板容器 `scrollWidth ≤ clientWidth`。
   2. 组件 CSS 无硬编码颜色（§2 grep）。
   3. 交互全通：流式 / 停止 / 出错 + `/retry` / `/new` / 未知命令 / 划选「问 AI」/ 携带全文 + 扫描版拒绝 / 非多模态拒图与「未发送」遮罩 / 对话列表增删改 + 回收站 / 模型切换 / 输入法 Enter 不误发。

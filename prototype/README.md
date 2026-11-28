@@ -90,6 +90,8 @@ prototype/sidebar.html
 
 ## 自检清单
 
+一键夏跑（ego-browser）：`ego-browser nodejs -e "await import('file:///E:/git_program/zotero-AI-helper/prototype/verify.mjs')"`，输出逐项 PASS / FAIL 与测量值，末行 `RESULT`；加 `?shots` 重拍 A 单套截图到 `prototype/screens/`（只截侧边栏区域）。脚本覆盖下表 1–5 与「复核记录」里的交互项，交付前后各跑一次。
+
 | # | 项目 | 结果 | 证据 |
 | --- | --- | --- | --- |
 | 1 | 320 / 372 / 620：面板容器 `scrollWidth ≤ clientWidth` | ✅ | ego-browser 逐档读取 `window.sidebarProto.overflow()`：3/3 全为 `sidebar:[w,w]`、`panel:[w,w]`；`head` 同为 `[w,w]`，标题 `text-overflow: ellipsis`。9 个截图状态逐一检查 `document.scrollingElement.scrollWidth === clientWidth`（1440/1440），全部通过。320px 下状态行 `white-space: nowrap` + 省略号，高度恒 20px。 |

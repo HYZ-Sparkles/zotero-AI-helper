@@ -40,6 +40,7 @@ docs(agents): 新增 Agent skills 配置
 ## 仓库 guardrails
 
 - 二进制不入库：`.githooks/pre-commit` 拒绝图片 / 媒体 / 可执行文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
+- 原型自检：`ego-browser nodejs -e "await import('file:///E:/git_program/zotero-AI-helper/prototype/verify.mjs')"` 跑 DESIGN.md §9 全部自检项，交付前运行；`?shots` 重拍本地截图。见 `prototype/README.md`。
 
 ## Agent skills
 
