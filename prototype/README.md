@@ -98,9 +98,11 @@ prototype/sidebar.html
 | 2 | 组件 CSS 无硬编码颜色（`grep -nE '#[0-9a-fA-F]{3,8}'` 只命中 `:root`） | ✅ | `prototype/sidebar.html:15–114` 是 `:root`；该命令共 37 行命中，全部落在第 16–66 行的 `:root` 色值定义里（含模拟阅读器与 switcher 专用色），其余零命中。字号 / 间距 / 圆角 / 时长 / 固定高度同样只通过 `--fs-*` / `--sp-*` / `--r-*` / `--dur-*` / `--h-*` 引用。 |
 | 3 | 交互全通 | ✅ | ego-browser 实测：流式（光标 / `思考中…` / 发送键变停止）、停止、出错行 + `/retry`、`/new` 空状态、未知命令、划选「问 AI」（含折叠态展开 + 聚焦）、携带全文开关 + 扫描版拒绝、非多模态拒图 + 「未发送」遮罩、对话列表重命名 / 删除 + 计数 / 回收站恢复与彻底删除 / Esc 焦点回标题、模型切换、输入法 `isComposing` 时 Enter 不发送、折叠展开、标题 hover、twisty 旋转、自动跟随「上翻即停」与「回到最新」。新增：header 单行 32px、`+` 全界面唯一（计数 1）、列表 popover 无头无 `+`、`?variant=B` 被忽略、折叠态点 `+` 新建并展开。 |
 | 4 | console 无报错 | ✅ | ego-browser 开启 `Runtime` / `Log` 后 CDP 事件里无 `exceptionThrown` / `entryAdded` / error 级 console；页面内 `error` + `unhandledrejection` 收集器在全部交互轮次与 10 个截图状态均返回 `[]`。`marked`、`katex` 与 KaTeX 字形加载成功（表格 1、代码块 1、`.katex-display` 1）。 |
-| 5 | 截图覆盖 A 单套 10 个状态 | ✅ | 10 张，见 `prototype/screens/`，B / C 截图已删除。 |
+| 5 | 截图覆盖 A 单套 10 个状态 | ✅ | 10 张，本地生成于 `prototype/screens/`（已 gitignore，不入库），B / C 截图已删除。 |
 
-### 截图清单
+### 截图清单（本地文件，不提交到仓库）
+
+截图是派生物，`prototype/screens/` 已被 `.gitignore` 忽略；需要时按 ego-browser 流程重新生成。清单：
 
 | 文件 | 内容 |
 | --- | --- |

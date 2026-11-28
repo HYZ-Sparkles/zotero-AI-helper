@@ -348,14 +348,14 @@ README 里逐组件列出已实现的状态；缺一个就写明缺哪个。
 - 分支 `research/prototype-sidebar-v3`（从 master 切，push，不开 PR）。
 - 文件：
   - `prototype/DESIGN.md`（本文）
-  - `prototype/sidebar.html`（单文件；`?variant=A|B|C`）
-  - `prototype/README.md`（打开方式、三个 variant 各一段、状态矩阵、自检结果、**自行决定的细节**清单）
-  - `prototype/screens/*.png`
+  - `prototype/sidebar.html`（单文件；A 单 variant）
+  - `prototype/README.md`（打开方式、A 的骨架说明、状态矩阵、自检结果、**自行决定的细节**清单）
+  - 截图**不入库**：`prototype/screens/` 已在 `.gitignore`，用 ego-browser 本地生成，README 只记录清单与生成方式。
 - 外链：允许从 npmmirror（`https://registry.npmmirror.com/<pkg>/<ver>/files/...`）加载 `marked` 与 `KaTeX`（css + js），URL 需 `curl -I` 验证 200；加载失败时回退为纯文本 / `<code>` 渲染，不报错。字体只用系统栈。其余零外链。
 - 自检清单（README 中逐条打勾）：
-  1. 320 / 372 / 620 × A / B / C：面板容器 `scrollWidth ≤ clientWidth`。
+  1. 320 / 372 / 620 × A：面板容器 `scrollWidth ≤ clientWidth`。
   2. 组件 CSS 无硬编码颜色（§2 grep）。
   3. 交互全通：流式 / 停止 / 出错 + `/retry` / `/new` / 未知命令 / 划选「问 AI」/ 携带全文 + 扫描版拒绝 / 非多模态拒图与「未发送」遮罩 / 对话列表增删改 + 回收站 / 模型切换 / 输入法 Enter 不误发。
   4. console 无报错。
-  5. 截图 ≥ 12 张：每 variant × {372 默认, 320, 流式中, 出错或停止, 对话列表, 模型选择}。
+  5. 截图 ≥ 8 张：{372 默认, 320, 620, 折叠态, 流式中, 出错或停止, 对话列表, 模型选择}，本地生成、不入库。
 - Commit：Conventional Commits，中文 subject，scope `prototype`。
