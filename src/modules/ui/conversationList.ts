@@ -1,7 +1,13 @@
+import { trashExpiryLabel, type TrashEntry } from "../conversation/trash";
 import { createIcon } from "./icons";
 
 export const CONVERSATION_LIST_EMPTY_LABEL = "还没有其他对话";
 export const TRASH_ENTRY_LABEL = "回收站";
+export const TRASH_EMPTY_LABEL = "回收站是空的";
+export const TRASH_VIEW_BACK_LABEL = "返回对话列表";
+export const TRASH_DELETED_PREFIX = "删除于";
+export const RESTORE_LABEL = "恢复";
+export const PURGE_LABEL = "彻底删除";
 export const RENAME_TITLE = "重命名";
 export const TRASH_TITLE = "移入回收站";
 export const SWITCH_TITLE = "切换对话";
@@ -18,12 +24,16 @@ export interface ConversationListItem {
 export interface ConversationListState {
   items: ConversationListItem[];
   trashCount: number;
+  /** 回收站行；缺省时按空回收站渲染。 */
+  trash?: TrashEntry[];
 }
 
 export interface ConversationListHandlers {
   onSwitch(conversationId: string): void;
   onRename(conversationId: string, title: string): void;
   onTrash(conversationId: string): void;
+  onRestore?(conversationId: string): void;
+  onPurge?(conversationId: string): void;
 }
 
 export interface ConversationListHandle {
@@ -72,6 +82,7 @@ export function createConversationList(
   let popover: HTMLElement | null = null;
   let anchorElement: HTMLElement | null = null;
   let state: ConversationListState | null = null;
+  let view: "list" | "trash" = "list";
   let rows: HTMLElement[] = [];
   let focusedIndex = -1;
 
@@ -172,7 +183,81 @@ export function createConversationList(
     handlers.onTrash(item.id);
     state.items = state.items.filter((entry) => entry.id !== item.id);
     state.trashCount += 1;
+    if (state.trash) {
+      state.trash = [
+        {
+          id: item.id,
+          title: item.title,
+          updatedAt: item.updatedAt,
+          deletedAt: Date.now(),
+        },
+        ...state.trash,
+      ];
+    }
     render();
+  };
+
+  const restore = (item: TrashEntry) => {
+    if (!state) {
+      return;
+    }
+    handlers.onRestore?.(item.id);
+    state.trash = (state.trash ?? []).filter((entry) => entry.id !== item.id);
+    state.trashCount = Math.max(0, state.trashCount - 1);
+    state.items = [
+      ...state.items,
+      {
+        id: item.id,
+        title: item.title,
+        updatedAt: item.updatedAt,
+        current: false,
+        trashable: true,
+      },
+    ].sort((left, right) => right.updatedAt - left.updatedAt);
+    render();
+  };
+
+  const purge = (item: TrashEntry) => {
+    if (!state) {
+      return;
+    }
+    handlers.onPurge?.(item.id);
+    state.trash = (state.trash ?? []).filter((entry) => entry.id !== item.id);
+    state.trashCount = Math.max(0, state.trashCount - 1);
+    render();
+  };
+
+  const textRow = (label: string, onActivate: () => void): HTMLElement => {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = "zah-conversation-trash";
+    button.textContent = label;
+    button.addEventListener("click", (event: Event) => {
+      event.stopPropagation();
+      onActivate();
+    });
+    return button;
+  };
+
+  const rowKeyboard = (element: HTMLElement, onActivate?: () => void) => {
+    element.addEventListener("focus", () => {
+      focusedIndex = rows.indexOf(element);
+    });
+    element.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        focusRow(Math.min(focusedIndex + 1, rows.length - 1));
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        focusRow(Math.max(focusedIndex - 1, 0));
+      } else if (event.key === "Enter" && onActivate) {
+        event.preventDefault();
+        onActivate();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      }
+    });
   };
 
   const row = (item: ConversationListItem, now: number): HTMLElement => {
@@ -210,36 +295,49 @@ export function createConversationList(
 
     element.append(title, time, actions);
     element.addEventListener("click", () => select(item));
-    element.addEventListener("focus", () => {
-      focusedIndex = rows.indexOf(element);
-    });
-    element.addEventListener("keydown", (event: KeyboardEvent) => {
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        focusRow(Math.min(focusedIndex + 1, rows.length - 1));
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        focusRow(Math.max(focusedIndex - 1, 0));
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        select(item);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-      }
-    });
+    rowKeyboard(element, () => select(item));
     return element;
   };
 
-  const render = () => {
+  const trashRow = (item: TrashEntry, now: number): HTMLElement => {
+    const element = doc.createElement("div");
+    element.className = "zah-trash-item";
+    element.dataset.conversationId = item.id;
+    element.setAttribute("role", "option");
+    element.setAttribute("aria-selected", "false");
+    element.tabIndex = -1;
+
+    const summary = doc.createElement("div");
+    summary.className = "zah-conversation-item";
+
+    const title = doc.createElement("span");
+    title.className = "zah-conversation-title";
+    title.textContent = item.title;
+
+    const meta = doc.createElement("span");
+    meta.className = "zah-conversation-time";
+    meta.textContent = `${TRASH_DELETED_PREFIX} ${relativeTime(
+      now,
+      item.deletedAt,
+      win,
+    )} · ${trashExpiryLabel(now, item.deletedAt)}`;
+
+    summary.append(title, meta);
+    rowKeyboard(element);
+    element.append(summary);
+    if (handlers.onRestore) {
+      element.append(textRow(RESTORE_LABEL, () => restore(item)));
+    }
+    if (handlers.onPurge) {
+      element.append(textRow(PURGE_LABEL, () => purge(item)));
+    }
+    return element;
+  };
+
+  const renderList = (now: number) => {
     if (!popover || !state) {
       return;
     }
-    const now = Date.now();
-    const previous = focusedIndex;
-    popover.replaceChildren();
-    rows = [];
-
     for (const item of state.items) {
       const element = row(item, now);
       rows.push(element);
@@ -257,20 +355,65 @@ export function createConversationList(
     const trashEntry = doc.createElement("button");
     trashEntry.type = "button";
     trashEntry.className = "zah-conversation-trash";
-    trashEntry.disabled = true;
-    trashEntry.setAttribute("aria-disabled", "true");
+    const trashCount = state.trash?.length ?? state.trashCount;
+    trashEntry.disabled = trashCount === 0;
+    trashEntry.setAttribute("aria-disabled", String(trashCount === 0));
     trashEntry.append(createIcon(doc, "trash-2"));
     const trashLabel = doc.createElement("span");
     trashLabel.textContent = TRASH_ENTRY_LABEL;
     trashEntry.append(trashLabel);
-    if (state.trashCount > 0) {
+    if (trashCount > 0) {
       const count = doc.createElement("span");
       count.className = "zah-conversation-trash-count";
-      count.textContent = String(state.trashCount);
+      count.textContent = String(trashCount);
       trashEntry.append(count);
     }
+    trashEntry.addEventListener("click", () => {
+      view = "trash";
+      render();
+    });
     footer.append(trashEntry);
     popover.append(footer);
+  };
+
+  const renderTrash = (now: number) => {
+    if (!popover || !state) {
+      return;
+    }
+    popover.append(
+      textRow(TRASH_VIEW_BACK_LABEL, () => {
+        view = "list";
+        render();
+      }),
+    );
+    const items = state.trash ?? [];
+    for (const item of items) {
+      const element = trashRow(item, now);
+      rows.push(element);
+      popover.append(element);
+    }
+    if (!items.length) {
+      const empty = doc.createElement("div");
+      empty.className = "zah-conversation-empty";
+      empty.textContent = TRASH_EMPTY_LABEL;
+      popover.append(empty);
+    }
+  };
+
+  const render = () => {
+    if (!popover || !state) {
+      return;
+    }
+    const now = Date.now();
+    const previous = focusedIndex;
+    popover.replaceChildren();
+    rows = [];
+
+    if (view === "trash") {
+      renderTrash(now);
+    } else {
+      renderList(now);
+    }
 
     if (rows.length) {
       focusRow(Math.min(Math.max(previous, 0), rows.length - 1));
@@ -284,9 +427,11 @@ export function createConversationList(
     open(anchor, nextState) {
       close();
       anchorElement = anchor;
+      view = "list";
       state = {
         items: nextState.items.map((item) => ({ ...item })),
         trashCount: nextState.trashCount,
+        trash: nextState.trash?.map((item) => ({ ...item })),
       };
       focusedIndex = Math.max(
         state.items.findIndex((item) => item.current),

@@ -1,3 +1,4 @@
+import { clearAllConversations } from "../conversation/trash";
 import {
   describeError,
   describeHttpStatus,
@@ -32,6 +33,12 @@ export const NO_KEY_REPORT = "尚未设置密钥：请先填写密钥并保存";
 export const FETCH_MODELS_BUTTON_ID = "zah-fetch-models";
 export const TEST_CONNECTION_BUTTON_ID = "zah-test-connection";
 export const DIAGNOSTICS_STATUS_ID = "zah-diagnostics-status";
+export const CLEAR_CONVERSATIONS_BUTTON_ID = "zah-clear-conversations";
+export const CLEAR_STATUS_ID = "zah-clear-status";
+export const CLEAR_CONFIRM_SUMMARY =
+  "再次点击确认清空全部对话（含回收站），模型配置会保留";
+const CLEAR_BUTTON_LABEL = "清空全部对话";
+const CLEAR_CONFIRM_LABEL = "确认清空全部对话";
 const MODEL_PICKER_ID = "zah-model-picker";
 export const ADD_MODELS_ID = "zah-add-models";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
@@ -367,8 +374,66 @@ function htmlElement<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+/**
+ * 「清空全部对话」需要二次确认：首次点击只把按钮切到确认态，第二次才执行。
+ * 反馈全部是面板内纯文字，不弹 modal，也不碰模型配置文档。
+ */
+export function mountClearConversations(win: Window): void {
+  const doc = win.document;
+  const button = doc.getElementById(
+    CLEAR_CONVERSATIONS_BUTTON_ID,
+  ) as HTMLButtonElement | null;
+  const status = doc.getElementById(CLEAR_STATUS_ID) as HTMLElement | null;
+  if (!button || !status) {
+    return;
+  }
+  // 偏好面板可能重复 load，同一状态槽只绑定一次。
+  if (status.dataset.zahClear === "1") {
+    return;
+  }
+  status.dataset.zahClear = "1";
+
+  const report = (text: string, kind: FeedbackKind) => {
+    status.textContent = text;
+    status.dataset.kind = kind;
+  };
+
+  button.addEventListener("click", () => {
+    if (button.disabled) {
+      return;
+    }
+    if (button.dataset.confirm !== "1") {
+      button.dataset.confirm = "1";
+      button.textContent = CLEAR_CONFIRM_LABEL;
+      report(CLEAR_CONFIRM_SUMMARY, "warning");
+      return;
+    }
+    button.dataset.confirm = "";
+    button.textContent = CLEAR_BUTTON_LABEL;
+    void (async () => {
+      button.disabled = true;
+      try {
+        const result = await clearAllConversations();
+        report(
+          result.attachments
+            ? `已清空 ${result.attachments} 个附件的对话，模型配置保留`
+            : "没有可清空的对话",
+          "ok",
+        );
+      } catch (error) {
+        logError(error);
+        report("清空失败，详情见 Zotero 日志", "danger");
+      } finally {
+        button.disabled = false;
+      }
+    })();
+  });
+}
+
 /** 模型拉取、勾选添加与连接测试的内联反馈；不改动 #15 放好的按钮与状态槽。 */
 export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
+  mountClearConversations(win);
+  mountClearConversations(win);
   const doc = win.document;
   const fetchButton = doc.getElementById(
     FETCH_MODELS_BUTTON_ID,
