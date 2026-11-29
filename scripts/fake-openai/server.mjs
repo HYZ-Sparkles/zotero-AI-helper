@@ -23,6 +23,9 @@ const TRIGGERS = {
   slow: "SEAM2-TRIGGER-SLOW",
 };
 
+// 连接测试的提示语固定，只能靠模型名制造可控失败。
+const FAIL_MODEL = "seam2-fail";
+
 function argValue(name) {
   const index = process.argv.indexOf(name);
   return index === -1 ? undefined : process.argv[index + 1];
@@ -198,6 +201,16 @@ const server = createServer(async (req, res) => {
       res.end(
         JSON.stringify({
           error: { message: "invalid_request_error: simulated failure" },
+        }),
+      );
+      return;
+    }
+
+    if (body.model === FAIL_MODEL) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          error: { message: "invalid_request_error: model not available" },
         }),
       );
       return;

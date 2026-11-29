@@ -55,6 +55,7 @@ export interface ModelChoice {
   profileName: string;
   modelId: string;
   modelName: string;
+  showReasoning: boolean;
 }
 
 export interface UsageStatus {
@@ -177,7 +178,9 @@ function usageStatus(turns: Turn[]): UsageStatus {
         ? Math.round((usage.cached / usage.prompt) * 100)
         : null,
     contextPercent: null,
-    tokensText: `${formatTokens(usage.prompt + usage.completion)}/${usage.contextWindow ? formatTokens(usage.contextWindow) : "?"}`,
+    tokensText: usage.contextWindow
+      ? `${formatTokens(usage.prompt + usage.completion)}/${formatTokens(usage.contextWindow)}`
+      : formatTokens(usage.prompt + usage.completion),
   };
   if (usage.contextWindow) {
     status.contextPercent =
@@ -205,6 +208,7 @@ function modelChoice(
     profileName: resolved.profile.name,
     modelId: resolved.model.id,
     modelName: resolved.model.displayName || resolved.model.modelName,
+    showReasoning: resolved.model.showReasoning,
   };
 }
 
