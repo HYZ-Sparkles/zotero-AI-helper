@@ -1,0 +1,70 @@
+:root {
+  --zah-bg: #ffffff;
+  --zah-bg-subtle: #f6f5f4;
+  --zah-bg-pressed: #eceae8;
+  --zah-bg-overlay: #ffffff;
+
+  --zah-border: #c9c6c4;
+  --zah-border-hairline: #e4e2e0;
+  --zah-border-strong: #a8a4a1;
+
+  --zah-text: #1c1c1c;
+  --zah-text-secondary: #5c5956;
+  --zah-text-tertiary: #767270;
+  --zah-text-disabled: #b8b4b1;
+  --zah-text-inverse: #ffffff;
+
+  --zah-accent: #2f5ec4;
+  --zah-accent-hover: #264da6;
+  --zah-accent-subtle: #eaf0fa;
+  --zah-accent-ring: rgba(47, 94, 196, 0.28);
+
+  --zah-danger: #b3372b;
+  --zah-danger-bg: #fbeceb;
+  --zah-warning: #8a5a00;
+  --zah-warning-bg: #fdf4e3;
+  --zah-success: #2b7a4b;
+
+  --zah-question-bg: #f1f4f9;
+  --zah-scrim: rgba(255, 255, 255, 0.72);
+
+  --zah-shadow-popover:
+    0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 20px rgba(0, 0, 0, 0.1);
+
+  --zah-font-ui:
+    "Segoe UI", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont,
+    "Helvetica Neue", "PingFang SC", "Microsoft YaHei UI", Arial, sans-serif;
+  --zah-font-mono:
+    "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+
+  --zah-fs-micro: 11px;
+  --zah-fs-small: 12px;
+  --zah-fs-body: 13px;
+  --zah-fs-reading: 14px;
+  --zah-fs-reading-lg: 15px;
+
+  --zah-sp-1: 4px;
+  --zah-sp-2: 8px;
+  --zah-sp-3: 12px;
+  --zah-sp-4: 16px;
+  --zah-sp-5: 20px;
+  --zah-sp-6: 24px;
+  --zah-sp-8: 32px;
+
+  --zah-r-sm: 4px;
+  --zah-r-md: 6px;
+  --zah-r-lg: 8px;
+
+  --zah-dur-fast: 120ms;
+  --zah-dur-base: 180ms;
+  --zah-dur-slow: 240ms;
+  --zah-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --zah-dur-fast: 0ms;
+    --zah-dur-base: 0ms;
+    --zah-dur-slow: 0ms;
+  }
+}

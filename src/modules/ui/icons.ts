@@ -1,0 +1,34 @@
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const PATHS = {
+  plus: ["M12 5v14", "M5 12h14"],
+  "arrow-up": ["M12 19V5", "m5 12 7-7 7 7"],
+  square: ["M7 7h10v10H7z"],
+  "chevron-down": ["m6 9 6 6 6-6"],
+  "alert-circle": [
+    "M12 8v5",
+    "M12 16.5v.5",
+    "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  ],
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function createIcon(doc: Document, name: IconName): Element {
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.5");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of PATHS[name]) {
+    const path = doc.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
