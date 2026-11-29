@@ -1,4 +1,5 @@
 import { createIcon } from "./icons";
+import { createImageChips } from "./imageChips";
 import { createHtmlSanitizer, renderAnswerHtml } from "./markdown";
 import type { PanelState, ReasoningView, TurnView } from "./state";
 
@@ -57,6 +58,7 @@ function replaceWithHtml(doc: Document, target: Element, html: string): void {
 function renderQuestion(
   doc: Document,
   turn: Extract<TurnView, { kind: "question" }>,
+  options: ThreadOptions,
 ): Element {
   const block = doc.createElement("div");
   block.className = "zah-question";
@@ -65,6 +67,15 @@ function renderQuestion(
   text.className = "zah-question-text";
   text.textContent = turn.text;
   block.append(text);
+  if (turn.images.length) {
+    const images = doc.createElement("div");
+    images.className = "zah-question-images";
+    block.append(images);
+    createImageChips(images, {
+      thumbnail: (hash) =>
+        options.imageThumbnail?.(hash) ?? Promise.resolve(null),
+    })(turn.images);
+  }
   return block;
 }
 
@@ -211,7 +222,15 @@ function openExternalLink(doc: Document, event: Event): void {
  * 线程渲染 = f(state)。跟随状态只由用户滚动改写：滚轮 / 拖滚动条 / 触控之后
  * 的滚动事件才算用户操作，程序渲染与「回到最新」的平滑回底都不改动它。
  */
-export function createThread(root: HTMLElement): (state: PanelState) => void {
+export interface ThreadOptions {
+  /** 历史提问的图片缩略图（data URL）；不传时只显示占位方块。 */
+  imageThumbnail?(hash: string): Promise<string | null>;
+}
+
+export function createThread(
+  root: HTMLElement,
+  options: ThreadOptions = {},
+): (state: PanelState) => void {
   const doc = root.ownerDocument as Document;
   const sanitize = createHtmlSanitizer(doc.defaultView as Window);
 
@@ -310,7 +329,7 @@ export function createThread(root: HTMLElement): (state: PanelState) => void {
       state.turns.forEach((turn, index) => {
         root.append(
           turn.kind === "question"
-            ? renderQuestion(doc, turn)
+            ? renderQuestion(doc, turn, options)
             : renderAnswer(
                 doc,
                 turn,

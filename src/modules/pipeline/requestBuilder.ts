@@ -108,7 +108,7 @@ export function stripImages(messages: ChatMessage[]): ChatMessage[] {
     if (parts.length === 1 && parts[0].type === "text") {
       return { ...message, content: parts[0].text };
     }
-    return { ...message, content: parts };
+    return { ...message, content: parts.length ? parts : "" };
   });
 }
 
