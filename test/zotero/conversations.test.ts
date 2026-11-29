@@ -341,7 +341,6 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
     });
   });
 
-
   describe("新建对话与命令", function () {
     it("未知命令显示内联提示，模型按钮可用并提示未配置", function () {
       const win = Zotero.getMainWindow();
