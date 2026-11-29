@@ -1,3 +1,4 @@
+import { getPref, setPref } from "../../utils/prefs";
 import {
   isolateCorruptFile,
   pluginDataPath,
@@ -5,7 +6,11 @@ import {
   writeJSONFileAtomic,
 } from "../storage/file";
 import type { ProfilesDocument } from "./schema";
-import { emptyProfilesDocument, PROFILES_SCHEMA_VERSION } from "./schema";
+import {
+  emptyProfilesDocument,
+  normalizeProfilesDocument,
+  PROFILES_SCHEMA_VERSION,
+} from "./schema";
 
 export function profilesPath(): string {
   return pluginDataPath("profiles.json");
@@ -23,7 +28,7 @@ export async function readProfiles(): Promise<ProfilesDocument> {
   if (!parsed || parsed.schemaVersion !== PROFILES_SCHEMA_VERSION) {
     return emptyProfilesDocument();
   }
-  return { ...emptyProfilesDocument(), ...parsed };
+  return normalizeProfilesDocument(parsed);
 }
 
 export async function writeProfiles(document: ProfilesDocument): Promise<void> {
@@ -31,4 +36,14 @@ export async function writeProfiles(document: ProfilesDocument): Promise<void> {
     ...document,
     schemaVersion: PROFILES_SCHEMA_VERSION,
   });
+}
+
+/** 全局上次使用配置只存这一处标量，不进 profiles 文档。 */
+export function readLastProfileId(): string {
+  const value = getPref("lastProfileId");
+  return typeof value === "string" ? value : "";
+}
+
+export function writeLastProfileId(profileId: string): void {
+  setPref("lastProfileId", profileId);
 }
