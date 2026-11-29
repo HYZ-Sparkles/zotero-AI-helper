@@ -20,6 +20,7 @@ import type {
 } from "../../src/modules/profiles/schema";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { PanelState } from "../../src/modules/ui/state";
+import { ask } from "../../src/modules/conversation/service";
 import { derivePanelState } from "../../src/modules/ui/state";
 import { createComposer } from "../../src/modules/ui/composer";
 import { createThread } from "../../src/modules/ui/thread";
@@ -469,6 +470,76 @@ describe("思考过程与用量透明", function () {
       } finally {
         probe.remove();
       }
+    });
+  });
+
+  describe("两类 reasoning 字段在真实 Zotero 里归一化", function () {
+    function streamOf(payloads: unknown[]): Response {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const payload of payloads) {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(payload)}\n\n`),
+            );
+          }
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }
+
+    function chunk(delta: object, extra: object = {}): object {
+      return {
+        choices: [{ index: 0, delta, finish_reason: null }],
+        ...extra,
+      };
+    }
+
+    it("同流双字段只消费锁定的首个非空字段，usage 取尾 chunk", async function () {
+      const served = streamOf([
+        chunk({ reasoning_content: "第一份思考" }),
+        chunk({ reasoning: "不应重复出现" }),
+        chunk({ content: "正文" }),
+        {
+          choices: [],
+          usage: {
+            prompt_tokens: 1200,
+            completion_tokens: 34,
+            total_tokens: 1234,
+            prompt_tokens_details: { cached_tokens: 1024 },
+          },
+        },
+      ]);
+
+      const result = await ask({
+        conversation: {
+          id: "conversation-ask",
+          title: "注意力机制",
+          titleSource: "temp",
+          createdAt: 1,
+          updatedAt: 1,
+          carryFullText: false,
+          currentProfileId: profile.id,
+          modelByProfile: { [profile.id]: model.id },
+          turns: [],
+        },
+        profile,
+        model,
+        apiKey: "test-key",
+        question: "什么是注意力机制？",
+        attachment: { title: "注意力机制综述", abstract: "摘要。" },
+        transport: async () => served,
+      });
+
+      expect(result.answer.reasoning).to.equal("第一份思考");
+      expect(result.answer.content).to.equal("正文");
+      expect(result.answer.usage?.cached).to.equal(1024);
+      expect(result.answer.usage?.contextWindow).to.equal(128000);
     });
   });
 });

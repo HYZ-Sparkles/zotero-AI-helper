@@ -218,6 +218,7 @@ export function createThread(root: HTMLElement): (state: PanelState) => void {
   let following = true;
   let lastConversationId = "";
   let lastTurnCount = -1;
+  let lastStreaming = false;
   let userScrolling = false;
 
   const manualReasoning = new Map<string, boolean>();
@@ -287,6 +288,16 @@ export function createThread(root: HTMLElement): (state: PanelState) => void {
     ) {
       following = true;
     }
+    if (state.conversation.id !== lastConversationId) {
+      manualReasoning.clear();
+    }
+    if (state.composer.streaming && !lastStreaming) {
+      const pending = state.turns[state.turns.length - 1];
+      if (pending) {
+        manualReasoning.delete(pending.id);
+      }
+    }
+    lastStreaming = state.composer.streaming;
     lastConversationId = state.conversation.id;
     lastTurnCount = state.turns.length;
 
