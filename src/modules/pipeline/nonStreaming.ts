@@ -39,11 +39,25 @@ export function buildNonStreamingBody(
   return mergeParams(profile, model, core as unknown as ChatCoreParams);
 }
 
+/**
+ * 标题生成与连接测试按 spec §4 不发送 max_tokens（含默认预填的 4096），
+ * 其余高级参数与额外 JSON 沿用。
+ */
+export function buildProbeBody(
+  profile: Profile,
+  model: Model,
+  messages: ChatMessage[],
+): Record<string, unknown> {
+  const body = buildNonStreamingBody(profile, model, messages);
+  delete body.max_tokens;
+  return body;
+}
+
 export function connectionTestBody(
   profile: Profile,
   model: Model,
 ): Record<string, unknown> {
-  return buildNonStreamingBody(profile, model, [
+  return buildProbeBody(profile, model, [
     { role: "user", content: CONNECTION_TEST_PROMPT },
   ]);
 }

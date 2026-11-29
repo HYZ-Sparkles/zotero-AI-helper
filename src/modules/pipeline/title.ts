@@ -1,7 +1,7 @@
 import type { Conversation } from "../conversation/schema";
 import type { Model, Profile } from "../profiles/schema";
 import {
-  buildNonStreamingBody,
+  buildProbeBody,
   completeOnce,
   type NonStreamingOutcome,
 } from "./nonStreaming";
@@ -38,7 +38,7 @@ export function titleRequestBody(
   question: string,
   answer: string,
 ): Record<string, unknown> {
-  return buildNonStreamingBody(profile, model, titleMessages(question, answer));
+  return buildProbeBody(profile, model, titleMessages(question, answer));
 }
 
 export type TitleOutcome =

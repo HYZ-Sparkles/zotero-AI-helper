@@ -4,6 +4,13 @@ export interface AdvancedParams {
   top_p?: number;
 }
 
+/** 读文献场景的推荐值；createProfile 预填，编辑器逐项「发送此参数」可取消。 */
+export const DEFAULT_ADVANCED: Readonly<AdvancedParams> = {
+  temperature: 0.2,
+  max_tokens: 4096,
+  top_p: 1,
+};
+
 /** 接口级实体：一组 OpenAI 兼容接入参数及其下的若干模型。 */
 export interface Profile {
   id: string;
@@ -90,7 +97,7 @@ export function createProfile(input: {
     name: input.name,
     baseURL: input.baseURL ?? "",
     keyCipher: input.keyCipher ?? "",
-    advanced: {},
+    advanced: { ...DEFAULT_ADVANCED },
     extraParams: {},
   };
 }

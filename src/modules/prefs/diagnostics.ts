@@ -26,6 +26,14 @@ import {
   writeProfiles,
 } from "../profiles/store";
 import { resetPanelsAfterClearAll } from "../ui/panel";
+import {
+  buildModelPage,
+  formatCount,
+  remoteBadges,
+  remoteHint,
+  selectAllFiltered,
+  selectedModels,
+} from "./modelList";
 
 export const DIAGNOSTICS_GUIDANCE =
   "尚未配置模型：请先新增配置、填写接口地址并添加模型";
@@ -42,6 +50,9 @@ const CLEAR_BUTTON_LABEL = "清空全部对话";
 const CLEAR_CONFIRM_LABEL = "确认清空全部对话";
 const MODEL_PICKER_ID = "zah-model-picker";
 export const ADD_MODELS_ID = "zah-add-models";
+const SELECT_ALL_ID = "zah-select-all";
+const CLEAR_SELECTION_ID = "zah-clear-selection";
+const MODEL_ITEMS_ID = "zah-model-items";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** 接口只返回 id 时，其余能力按插件默认值保守处理。 */
@@ -332,32 +343,6 @@ export interface DiagnosticsHost {
   transport?: Transport;
   now?: () => number;
   onDocumentChanged?(document: ProfilesDocument): void;
-}
-
-function remoteHint(remote: RemoteModel): string {
-  const parts = [`接口模型名 ${remote.id}`];
-  parts.push(
-    typeof remote.contextWindow === "number"
-      ? `上下文 ${remote.contextWindow}`
-      : "上下文窗口未提供",
-  );
-  parts.push(remote.multimodal ? "支持图片输入" : "不含图片输入");
-  parts.push(
-    remote.showReasoning ? "显示思考过程" : "未声明思考能力，默认不显示思考",
-  );
-  if (remote.reasoningLevels.length) {
-    parts.push(
-      `可用思考档位 ${remote.reasoningLevels.join("/")}（不自动填写）`,
-    );
-  } else if (
-    !remote.displayName &&
-    typeof remote.contextWindow !== "number" &&
-    !remote.multimodal &&
-    remote.showReasoning
-  ) {
-    parts.push("接口只返回 id，其余使用默认值");
-  }
-  return parts.join(" · ");
 }
 
 function htmlElement<K extends keyof HTMLElementTagNameMap>(

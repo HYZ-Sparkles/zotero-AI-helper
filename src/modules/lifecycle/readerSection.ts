@@ -11,8 +11,81 @@ function isMainWindowDocument(doc: Document): boolean {
   return Zotero.getMainWindow()?.document === doc;
 }
 
-function isPdfAttachment(item: Zotero.Item | null | undefined): boolean {
+/** 只用到条目面板与 Reader 解析所需的字段，便于脱离 Zotero 做回归测试。 */
+export interface SectionItem {
+  key: string;
+  libraryID: number;
+  parentItemID?: number | false;
+  getField(field: string): string;
+  isAttachment(): boolean;
+  isPDFAttachment(): boolean;
+}
+
+function isPdfAttachment(
+  item: SectionItem | null | undefined,
+): item is SectionItem {
   return !!item && item.isAttachment() && item.isPDFAttachment();
+}
+
+/** 一次 itemChange / render 所需的上下文，宿主访问由调用方注入，保持纯函数可测。 */
+export interface ReaderSectionContext {
+  tabType: string;
+  isMainWindow: boolean;
+  /** 条目面板传入的条目：Zotero 10 的 Reader tab 下是 PDF 的父条目。 */
+  item: SectionItem | null | undefined;
+  /** body.closest("item-details")?.dataset.tabId，回退 win.Zotero_Tabs.selectedID。 */
+  tabID: string;
+  /** win.Zotero.Reader.getByTabID(tabID)?.itemID。 */
+  readerItemID: number | undefined;
+  /** Zotero.Items.get(itemID)。 */
+  itemByID: (itemID: number) => SectionItem | null | undefined;
+}
+
+export interface SectionResolution {
+  enabled: boolean;
+  attachment: SectionItem | null;
+}
+
+/**
+ * Reader tab 的条目面板把 PDF 的父条目传给 section，真正的附件要按 tabID 反查
+ * Reader 实例；解析不到时接受传入条目本身就是 PDF 附件（无父条目的情形）。
+ */
+export function resolveSectionAttachment(
+  context: ReaderSectionContext,
+): SectionResolution {
+  if (context.tabType !== "reader" || !context.isMainWindow) {
+    return { enabled: false, attachment: null };
+  }
+  const fromReader =
+    context.tabID && context.readerItemID !== undefined
+      ? context.itemByID(context.readerItemID)
+      : undefined;
+  const resolved = isPdfAttachment(fromReader)
+    ? fromReader
+    : isPdfAttachment(context.item)
+      ? context.item
+      : null;
+  return { enabled: resolved !== null, attachment: resolved };
+}
+
+function readerSectionContext(
+  item: Zotero.Item,
+  tabType: string,
+  doc: Document,
+  body: HTMLElement,
+): ReaderSectionContext {
+  const win = Zotero.getMainWindow() as _ZoteroTypes.MainWindow | undefined;
+  const itemDetails = body.closest?.("item-details") as HTMLElement | null;
+  const tabID = itemDetails?.dataset?.tabId || win?.Zotero_Tabs?.selectedID || "";
+  const reader = tabID ? win?.Zotero?.Reader?.getByTabID(tabID) : undefined;
+  return {
+    tabType,
+    isMainWindow: isMainWindowDocument(doc),
+    item,
+    tabID,
+    readerItemID: reader?.itemID,
+    itemByID: (itemID) => Zotero.Items.get(itemID) || undefined,
+  };
 }
 
 function parentMetadata(item: Zotero.Item): {
@@ -75,11 +148,10 @@ async function register(): Promise<void> {
     onInit: ({ body }) => {
       applyNoCollapse(body);
     },
-    onItemChange: ({ item, tabType, doc, setEnabled }) => {
-      const enabled =
-        tabType === "reader" &&
-        isMainWindowDocument(doc) &&
-        isPdfAttachment(item);
+    onItemChange: ({ item, tabType, doc, body, setEnabled }) => {
+      const { enabled } = resolveSectionAttachment(
+        readerSectionContext(item, tabType, doc, body),
+      );
       setEnabled(enabled);
       return true;
     },
@@ -87,19 +159,18 @@ async function register(): Promise<void> {
       applyNoCollapse(body);
       handles.get(body)?.dispose();
       handles.delete(body);
-      if (
-        tabType !== "reader" ||
-        !isMainWindowDocument(doc) ||
-        !isPdfAttachment(item)
-      ) {
+      const { enabled, attachment } = resolveSectionAttachment(
+        readerSectionContext(item, tabType, doc, body),
+      );
+      if (!enabled || !attachment) {
         body.replaceChildren();
         return;
       }
       const metadata = parentMetadata(item);
       void mountPanel({
         body,
-        attachmentKey: item.key,
-        libraryID: item.libraryID,
+        attachmentKey: attachment.key,
+        libraryID: attachment.libraryID,
         title: metadata.title,
         abstract: metadata.abstract,
         setHeaderTitle: (title: string) => {
