@@ -4,6 +4,7 @@ import type {
 } from "../conversation/schema";
 import { attachmentDebugMetadata } from "../conversation/attachmentKey";
 import {
+  applyAiTitle,
   ask,
   newConversation,
   rename,
@@ -527,6 +528,23 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     void persist();
   }
 
+  function settleAiTitle(conversationId: string, content: string | null): void {
+    const applied = applyAiTitle({
+      document: session.document,
+      conversationId,
+      content: content ?? "",
+    });
+    if (!applied) {
+      return;
+    }
+    session.document = applied.document;
+    if (applied.conversation.id === session.conversation.id) {
+      session.conversation = applied.conversation;
+    }
+    render();
+    void persist();
+  }
+
   function moveToTrash(conversationId: string): void {
     const starting = resolveModel(session.profiles);
     const next = trashConversation({
@@ -703,6 +721,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         },
       });
       session.conversation = result.conversation;
+      if (result.titleTask) {
+        void result.titleTask.then((content) =>
+          settleAiTitle(result.conversation.id, content),
+        );
+      }
       const fullTextHash = result.question.context.fullTextHash;
       if (fullTextHash) {
         session.document = registerFullTextReference(
