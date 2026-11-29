@@ -3,14 +3,24 @@ import type {
   ConversationDocument,
 } from "../conversation/schema";
 import { attachmentDebugMetadata } from "../conversation/attachmentKey";
-import { ask } from "../conversation/service";
+import {
+  ask,
+  newConversation,
+  rename,
+  switchActive,
+  trashConversation,
+} from "../conversation/service";
 import {
   createConversationRecord,
   emptyConversationDocument,
   loadConversationDocument,
   writeConversationDocument,
 } from "../conversation/store";
-import { logError } from "../pipeline/errors";
+import {
+  KEY_DECRYPT_SUMMARY,
+  logError,
+  logKeyDecryptFailure,
+} from "../pipeline/errors";
 import {
   selectionQuestionContext,
   takeDraftSelection,
@@ -18,8 +28,17 @@ import {
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { decryptKey } from "../profiles/secrets";
-import { readProfiles } from "../profiles/store";
-import { createComposer } from "./composer";
+import {
+  readLastProfileId,
+  readProfiles,
+  writeLastProfileId,
+} from "../profiles/store";
+import { createComposer, parseComposerCommand } from "./composer";
+import {
+  createConversationList,
+  type ConversationListItem,
+} from "./conversationList";
+import { createModelMenu, openPreferencesPane } from "./modelMenu";
 import type { Notice, PanelState } from "./state";
 import { derivePanelState } from "./state";
 import { createThread } from "./thread";
@@ -53,6 +72,28 @@ export interface PanelHandle {
   dispose(): void;
 }
 
+/** section header、划选入口与命令复用的面板入口；面板卸载后为 null。 */
+export interface PanelActivation {
+  focusComposer(): void;
+  startNewConversation(): void;
+  openConversationList(): void;
+}
+
+const activations = new WeakMap<HTMLElement, PanelActivation>();
+
+export function panelFor(body: HTMLElement): PanelActivation | null {
+  return activations.get(body) ?? null;
+}
+
+function headerLabel(body: HTMLElement): HTMLElement | null {
+  const host = body.closest("item-pane-custom-section");
+  return (
+    host?.querySelector<HTMLElement>("collapsible-section .head .label") ??
+    host?.querySelector<HTMLElement>("collapsible-section .label") ??
+    null
+  );
+}
+
 export function ensurePanelStyles(doc: Document): void {
   const rootElement = doc.documentElement;
   if (!rootElement || rootElement.querySelector("link[data-zah-style]")) {
@@ -84,6 +125,16 @@ interface Session {
   controller: AbortController | null;
   noticeTimer: ReturnType<typeof setTimeout> | null;
   saveFailureNotified: boolean;
+  /** 正在进行的提问；新建对话前先等它结束，保证停止后的半截回答落盘。 */
+  askTask: Promise<void> | null;
+}
+
+function lastProfileIdPref(): string {
+  try {
+    return readLastProfileId();
+  } catch {
+    return "";
+  }
 }
 
 function activeConversationOf(
@@ -120,8 +171,18 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     context.attachmentKey,
     context.libraryID,
   );
-  const document =
+  const storedDocument =
     stored.document ?? emptyConversationDocument(context.libraryID);
+  const document =
+    storedDocument.activeConversationId &&
+    storedDocument.conversations.length > 0
+      ? switchActive({
+          document: storedDocument,
+          profiles,
+          conversationId: storedDocument.activeConversationId,
+          lastProfileId: lastProfileIdPref(),
+        })
+      : storedDocument;
   const conversation = activeConversationOf(
     document,
     resolved?.profile.id ?? "",
@@ -143,6 +204,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     controller: null,
     noticeTimer: null,
     saveFailureNotified: false,
+    askTask: null,
   };
 
   const setNotice = (text: string, kind: Notice["kind"]) => {
@@ -170,6 +232,8 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       images: session.document.images,
     });
 
+  const win = (context.body.ownerDocument as Document)
+    .defaultView as unknown as Window;
   /** 文档里的图片条目 + 尚未入文档的草稿条目。 */
   const imageIndex = () => ({
     images: {
@@ -192,6 +256,16 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
   };
 
   const thread = createThread(threadRoot, { imageThumbnail });
+
+  const conversationList = createConversationList(win, {
+    onSwitch: (conversationId) => switchConversation(conversationId),
+    onRename: (conversationId, title) => renameConversation(conversationId, title),
+    onTrash: (conversationId) => moveToTrash(conversationId),
+  });
+  const modelMenu = createModelMenu(win, {
+    onSelect: (selection) => applyModelSelection(selection),
+    onOpenPreferences: () => openPreferencesPane(),
+  });
   const composer = createComposer(composerRoot, {
     onDraft: (text: string) => {
       session.draft = text;
@@ -199,10 +273,20 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       render();
     },
     onSend: () => {
-      void send();
+      session.askTask = send();
+      void session.askTask;
     },
     onStop: () => {
       session.controller?.abort();
+    },
+    onOpenModelMenu: (anchor: HTMLElement) => {
+      modelMenu.open(anchor, session.profiles, {
+        profileId: session.conversation.currentProfileId,
+        modelId:
+          session.conversation.modelByProfile[
+            session.conversation.currentProfileId
+          ],
+      });
     },
     addImageFiles: (files: File[]) => {
       void addDraftImages(files);
@@ -267,6 +351,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
   }
 
   let headerTitle = "";
+  let headerAnchor: HTMLElement | null = null;
+  const onHeaderClick = (event: Event) => {
+    event.stopPropagation();
+    openConversationList();
+  };
 
   function render(): void {
     const state = currentState();
@@ -275,18 +364,167 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     if (state.conversation.title !== headerTitle) {
       headerTitle = state.conversation.title;
       context.setHeaderTitle(headerTitle);
+      syncHeaderAnchor();
     }
   }
 
+  /** 宿主更新 section 标题后可能替换 label 节点，因此每次标题变化都重挂监听。 */
+  function syncHeaderAnchor(): HTMLElement | null {
+    const label = headerLabel(context.body);
+    if (label === headerAnchor) {
+      return headerAnchor;
+    }
+    headerAnchor?.removeEventListener("click", onHeaderClick);
+    headerAnchor = label;
+    if (label) {
+      label.tabIndex = -1;
+      label.addEventListener("click", onHeaderClick);
+    }
+    return headerAnchor;
+  }
+
+  function focusComposer(): void {
+    composerRoot?.querySelector<HTMLElement>("textarea")?.focus();
+  }
+
+  function openConversationList(): void {
+    const anchor = syncHeaderAnchor();
+    if (!anchor) {
+      return;
+    }
+    const items: ConversationListItem[] = session.document.conversations
+      .filter((item) => !item.deletedAt)
+      .sort((left, right) => right.updatedAt - left.updatedAt)
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        updatedAt: item.updatedAt,
+        current: item.id === session.conversation.id,
+        trashable: true,
+      }));
+    conversationList.open(anchor, {
+      items,
+      trashCount: session.document.conversations.filter(
+        (item) => item.deletedAt,
+      ).length,
+    });
+  }
+
+  function startNewConversation(): void {
+    void (async () => {
+      conversationList.close();
+      if (session.streaming && session.controller) {
+        session.controller.abort();
+        await session.askTask;
+      }
+      const starting = resolveModel(session.profiles);
+      const result = newConversation({
+        document: session.document,
+        conversation: session.conversation,
+        profileId: starting?.profile.id ?? "",
+        modelId: starting?.model.id ?? "",
+      });
+      if (!result.created) {
+        return;
+      }
+      session.document = result.document;
+      session.conversation = result.conversation;
+      session.draft = "";
+      session.draftImages = [];
+      session.draftImageEntries = [];
+      session.unknownCommand = null;
+      session.pending = { content: "", reasoning: "" };
+      render();
+      focusComposer();
+    })();
+  }
+
+  function switchConversation(conversationId: string): void {
+    const next = switchActive({
+      document: session.document,
+      profiles: session.profiles,
+      conversationId,
+      lastProfileId: lastProfileIdPref(),
+    });
+    if (next === session.document) {
+      return;
+    }
+    session.document = next;
+    session.conversation =
+      next.conversations.find(
+        (item) => item.id === next.activeConversationId,
+      ) ?? session.conversation;
+    session.unknownCommand = null;
+    session.pending = { content: "", reasoning: "" };
+    render();
+    void persist();
+  }
+
+  function renameConversation(conversationId: string, title: string): void {
+    const next = rename({
+      document: session.document,
+      conversationId,
+      title,
+    });
+    if (next === session.document) {
+      return;
+    }
+    session.document = next;
+    session.conversation =
+      next.conversations.find((item) => item.id === conversationId) ??
+      session.conversation;
+    render();
+    void persist();
+  }
+
+  function moveToTrash(conversationId: string): void {
+    const starting = resolveModel(session.profiles);
+    const next = trashConversation({
+      document: session.document,
+      conversationId,
+      profileId: starting?.profile.id ?? "",
+      modelId: starting?.model.id ?? "",
+    });
+    if (next === session.document) {
+      return;
+    }
+    session.document = next;
+    session.conversation =
+      next.conversations.find(
+        (item) => item.id === next.activeConversationId,
+      ) ?? session.conversation;
+    session.pending = { content: "", reasoning: "" };
+    render();
+    void persist();
+  }
+
+  function applyModelSelection(selection: {
+    profileId: string;
+    modelId: string;
+  }): void {
+    session.conversation = {
+      ...session.conversation,
+      currentProfileId: selection.profileId,
+      modelByProfile: {
+        ...session.conversation.modelByProfile,
+        [selection.profileId]: selection.modelId,
+      },
+    };
+    writeLastProfileId(selection.profileId);
+    render();
+    void persist();
+  }
+
   async function persist(): Promise<void> {
-    const conversations = session.document.conversations.filter(
-      (item) => item.id !== session.conversation.id,
-    );
+    const conversations = session.document.conversations
+      .filter((item) => item.id !== session.conversation.id)
+      .concat(session.conversation)
+      .filter((item) => item.turns.length > 0);
     const next: ConversationDocument = {
       ...session.document,
       ...debugMetadata,
       activeConversationId: session.conversation.id,
-      conversations: [...conversations, session.conversation],
+      conversations,
     };
     session.document = next;
     try {
@@ -301,6 +539,19 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
   }
 
   async function send(): Promise<void> {
+    const command = parseComposerCommand(session.draft);
+    if (command.kind === "unknown") {
+      session.unknownCommand = command.command;
+      render();
+      return;
+    }
+    if (command.kind === "new") {
+      session.draft = "";
+      session.unknownCommand = null;
+      render();
+      startNewConversation();
+      return;
+    }
     if (session.streaming) {
       return;
     }
@@ -323,8 +574,9 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     let apiKey: string;
     try {
       apiKey = await decryptKey(resolvedModel.profile.keyCipher);
-    } catch {
-      setNotice("密钥无法解密，请在偏好设置中重新输入", "danger");
+    } catch (error) {
+      logKeyDecryptFailure(error);
+      setNotice(KEY_DECRYPT_SUMMARY, "danger");
       render();
       return;
     }
@@ -418,12 +670,24 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     render();
   }
 
+  activations.set(context.body, {
+    focusComposer,
+    startNewConversation,
+    openConversationList,
+  });
+
+  syncHeaderAnchor();
+
   return {
     dispose() {
       session.controller?.abort();
       if (session.noticeTimer) {
         clearTimeout(session.noticeTimer);
       }
+      activations.delete(context.body);
+      headerAnchor?.removeEventListener("click", onHeaderClick);
+      conversationList.close();
+      modelMenu.close();
       threadRoot.replaceChildren();
       composerRoot.replaceChildren();
     },

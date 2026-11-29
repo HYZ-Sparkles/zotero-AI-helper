@@ -1,5 +1,5 @@
 import { getLocaleID } from "../../utils/locale";
-import { mountPanel, type PanelHandle } from "../ui/panel";
+import { mountPanel, panelFor, type PanelHandle } from "../ui/panel";
 
 const PANE_ID = "aipanel";
 
@@ -62,6 +62,16 @@ async function register(): Promise<void> {
       icon: `chrome://${addon.data.config.addonRef}/content/icons/favicon.png`,
     },
     bodyXHTML: String(template),
+    sectionButtons: [
+      {
+        type: "newConversation",
+        icon: "chrome://zotero/skin/16/universal/plus.svg",
+        l10nID: getLocaleID("aipanel-new-conversation"),
+        onClick: ({ body }) => {
+          panelFor(body)?.startNewConversation();
+        },
+      },
+    ],
     onInit: ({ body }) => {
       applyNoCollapse(body);
     },

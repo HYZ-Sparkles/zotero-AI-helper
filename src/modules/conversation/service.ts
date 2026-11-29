@@ -1,6 +1,8 @@
-import type { Model, Profile } from "../profiles/schema";
 import type { PageTexts } from "../context/materials";
 import { registerImageReferences } from "../images/store";
+import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
+import { findProfile } from "../profiles/schema";
+import { resolveModel } from "../profiles/resolve";
 import { streamChat } from "../pipeline/chat";
 import type { ImageRef } from "../pipeline/requestBuilder";
 import {
@@ -17,6 +19,7 @@ import type {
   QuestionContext,
   QuestionTurn,
 } from "./schema";
+import { createConversationRecord } from "./store";
 import { tempTitle } from "./schema";
 
 export interface AskProgress {
@@ -99,6 +102,189 @@ export function appendTerminalTurn(input: TerminalTurnInput): Conversation {
   };
 }
 
+export interface NewConversationInput {
+  document: ConversationDocument;
+  /** 当前显示的对话，可能尚未落盘。 */
+  conversation: Conversation;
+  /** 新对话的起点：全局上次使用配置及其默认模型。 */
+  profileId: string;
+  modelId: string;
+  now?: () => number;
+}
+
+export interface NewConversationResult {
+  created: boolean;
+  conversation: Conversation;
+  /** 旧对话原样保留；新对话在首条提问前不单独写盘，空对话不落盘由写盘侧过滤。 */
+  document: ConversationDocument;
+}
+
+/** 新建对话：当前对话为空时无操作。 */
+export function newConversation(
+  input: NewConversationInput,
+): NewConversationResult {
+  if (input.conversation.turns.length === 0) {
+    return {
+      created: false,
+      conversation: input.conversation,
+      document: input.document,
+    };
+  }
+  const conversation = createConversationRecord({
+    profileId: input.profileId,
+    modelId: input.modelId,
+    now: (input.now ?? Date.now)(),
+  });
+  return {
+    created: true,
+    conversation,
+    document: {
+      ...input.document,
+      activeConversationId: conversation.id,
+      conversations: [...input.document.conversations, conversation],
+    },
+  };
+}
+
+export interface RenameInput {
+  document: ConversationDocument;
+  conversationId: string;
+  title: string;
+  now?: () => number;
+}
+
+/** 手动改名：空白标题不生效，来源标记为 manual，晚到的 AI 标题不再覆盖。 */
+export function rename(input: RenameInput): ConversationDocument {
+  const title = input.title.trim();
+  if (!title) {
+    return input.document;
+  }
+  const now = (input.now ?? Date.now)();
+  return {
+    ...input.document,
+    conversations: input.document.conversations.map((conversation) =>
+      conversation.id === input.conversationId
+        ? { ...conversation, title, titleSource: "manual", updatedAt: now }
+        : conversation,
+    ),
+  };
+}
+
+export interface SwitchActiveInput {
+  document: ConversationDocument;
+  profiles: ProfilesDocument;
+  conversationId: string;
+  /** 全局上次使用配置；对话记住的配置被删除时用它回退。 */
+  lastProfileId?: string;
+}
+
+/**
+ * 切回对话用过的配置时恢复当时模型，未用过则用该配置的默认模型；
+ * 配置或模型失效时静默回退，记住的失效配置映射同时丢弃。
+ */
+export function switchActive(
+  input: SwitchActiveInput,
+): ConversationDocument {
+  const target = input.document.conversations.find(
+    (conversation) => conversation.id === input.conversationId,
+  );
+  if (!target) {
+    return input.document;
+  }
+  const conversation = restoreModelMemory(
+    target,
+    input.profiles,
+    input.lastProfileId ?? "",
+  );
+  return {
+    ...input.document,
+    activeConversationId: conversation.id,
+    conversations: input.document.conversations.map((item) =>
+      item.id === conversation.id ? conversation : item,
+    ),
+  };
+}
+
+function restoreModelMemory(
+  conversation: Conversation,
+  profiles: ProfilesDocument,
+  lastProfileId: string,
+): Conversation {
+  const modelByProfile: Record<string, string> = {};
+  for (const [profileId, modelId] of Object.entries(
+    conversation.modelByProfile,
+  )) {
+    if (findProfile(profiles, profileId)) {
+      modelByProfile[profileId] = modelId;
+    }
+  }
+  const resolved = resolveModel(
+    profiles,
+    conversation.currentProfileId,
+    modelByProfile[conversation.currentProfileId],
+    lastProfileId,
+  );
+  if (!resolved) {
+    return { ...conversation, currentProfileId: "", modelByProfile };
+  }
+  return {
+    ...conversation,
+    currentProfileId: resolved.profile.id,
+    modelByProfile: {
+      ...modelByProfile,
+      [resolved.profile.id]: resolved.model.id,
+    },
+  };
+}
+
+export interface TrashConversationInput {
+  document: ConversationDocument;
+  conversationId: string;
+  /** 当前对话被删且没有其他未删对话时，用它新建空对话。 */
+  profileId: string;
+  modelId: string;
+  now?: () => number;
+}
+
+/**
+ * 移入回收站：只写删除时间并隐藏，不能继续提问。当前对话被删后切到最近更新的
+ * 未删对话，没有则新建空对话。
+ */
+export function trashConversation(
+  input: TrashConversationInput,
+): ConversationDocument {
+  const target = input.document.conversations.find(
+    (conversation) => conversation.id === input.conversationId,
+  );
+  if (!target || target.deletedAt) {
+    return input.document;
+  }
+  const now = (input.now ?? Date.now)();
+  let conversations = input.document.conversations.map((conversation) =>
+    conversation.id === target.id
+      ? { ...conversation, deletedAt: now }
+      : conversation,
+  );
+  let activeConversationId = input.document.activeConversationId;
+  if (activeConversationId === target.id) {
+    const mostRecent = conversations
+      .filter((conversation) => !conversation.deletedAt)
+      .sort((left, right) => right.updatedAt - left.updatedAt)[0];
+    if (mostRecent) {
+      activeConversationId = mostRecent.id;
+    } else {
+      const created = createConversationRecord({
+        profileId: input.profileId,
+        modelId: input.modelId,
+        now,
+      });
+      conversations = [...conversations, created];
+      activeConversationId = created.id;
+    }
+  }
+  return { ...input.document, activeConversationId, conversations };
+}
+
 export interface AddImageRefsInput {
   document: ConversationDocument;
   entries: ImageEntry[];
@@ -126,7 +312,6 @@ export function addImageRefs(input: AddImageRefsInput): AddImageRefsResult {
     hashes: [...unique.keys()],
   };
 }
-
 /**
  * 提问用例：装配 system 与历史 → 发送流式请求 → 以提问/回答两条 turn 落回对话。
  * 终态写盘由调用方负责，流式 delta 不写盘。
@@ -191,7 +376,14 @@ export async function ask(input: AskInput): Promise<AskResult> {
 
   return {
     conversation: appendTerminalTurn({
-      conversation,
+      conversation: {
+        ...conversation,
+        currentProfileId: question.profileId,
+        modelByProfile: {
+          ...conversation.modelByProfile,
+          [question.profileId]: question.modelId,
+        },
+      },
       question,
       answer,
       now,

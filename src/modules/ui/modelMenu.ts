@@ -86,7 +86,7 @@ function checkIcon(doc: Document): Element {
   return svg;
 }
 
-function openPreferencesPane(): void {
+export function openPreferencesPane(): void {
   const internal = (
     globalThis as {
       Zotero?: { Utilities?: { Internal?: Record<string, any> } };
