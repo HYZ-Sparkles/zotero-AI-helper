@@ -1,4 +1,5 @@
 import type { Model, Profile } from "../profiles/schema";
+import type { PageTexts } from "../context/materials";
 import { registerImageReferences } from "../images/store";
 import { streamChat } from "../pipeline/chat";
 import type { ImageRef } from "../pipeline/requestBuilder";
@@ -30,6 +31,8 @@ export interface AskInput {
   apiKey: string;
   question: string;
   context?: QuestionContext;
+  /** 涉及页的全文，只在本次请求携带，不随提问存档。 */
+  pageTexts?: PageTexts;
   attachment: DocumentContext;
   images?: ImageRef[];
   transport?: Transport;
@@ -154,6 +157,7 @@ export async function ask(input: AskInput): Promise<AskResult> {
     history: conversation.turns,
     question,
     images: input.images,
+    pageTexts: input.pageTexts,
   });
 
   const outcome = await streamChat({

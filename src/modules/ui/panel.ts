@@ -11,6 +11,10 @@ import {
   writeConversationDocument,
 } from "../conversation/store";
 import { logError } from "../pipeline/errors";
+import {
+  selectionQuestionContext,
+  takeDraftSelection,
+} from "../context/materials";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { decryptKey } from "../profiles/secrets";
@@ -351,6 +355,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     session.draftImageEntries = [];
     session.unknownCommand = null;
     session.notice = null;
+    const selection = takeDraftSelection(context.body);
     render();
 
     try {
@@ -360,11 +365,18 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         model: resolvedModel.model,
         apiKey,
         question: text,
+        pageTexts: selection?.pageTexts,
         attachment: {
           title: context.title,
           abstract: context.abstract,
         },
         context: {
+          ...(selection
+            ? selectionQuestionContext(
+                selection,
+                session.conversation.carryFullText,
+              )
+            : {}),
           imageHashes,
           carryFullText: session.conversation.carryFullText,
         },

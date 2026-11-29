@@ -1,4 +1,5 @@
 import { createIcon } from "./icons";
+import { createSelectionChipRow } from "./selectionChip";
 import { createImageChips } from "./imageChips";
 import type { PanelState, UsageStatus } from "./state";
 
@@ -85,6 +86,7 @@ export function createComposer(
   footer.append(status, modelButton);
 
   root.append(notice, chipsRoot, unknown, toolbar, textarea, footer);
+  root.insertBefore(createSelectionChipRow(root), toolbar);
 
   let composing = false;
   textarea.addEventListener("compositionstart", () => {
