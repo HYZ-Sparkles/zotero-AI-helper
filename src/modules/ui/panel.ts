@@ -8,6 +8,7 @@ import {
   ask,
   newConversation,
   rename,
+  setCarryFullText,
   switchActive,
   trashConversation,
 } from "../conversation/service";
@@ -26,6 +27,13 @@ import {
   selectionQuestionContext,
   takeDraftSelection,
 } from "../context/materials";
+import {
+  cacheFullText,
+  conversationFullText,
+  extractReaderFullText,
+  registerFullTextReference,
+  type FullTextMaterial,
+} from "../context/fullTextCache";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { decryptKey } from "../profiles/secrets";
@@ -59,6 +67,8 @@ const STYLE_SHEETS = [
 ];
 
 const NOTICE_TIMEOUT_MS = 4000;
+const SCANNED_FULL_TEXT_NOTICE =
+  "扫描版 PDF 没有可提取的文字，可截图后作为图片提问";
 
 export interface PanelContext {
   body: HTMLElement;
@@ -280,6 +290,9 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     onStop: () => {
       session.controller?.abort();
     },
+    setCarryFullText: (next: boolean) => {
+      void applyCarryFullText(next);
+    },
     onOpenModelMenu: (anchor: HTMLElement) => {
       modelMenu.open(anchor, session.profiles, {
         profileId: session.conversation.currentProfileId,
@@ -349,6 +362,43 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       setNotice(notice, "warning");
     }
     render();
+  }
+
+  /**
+   * 对话要用的整篇文本：先用文档里已缓存的版本，没有才向 Reader 提取一次并缓存；
+   * 扫描版或无文本层返回 null，由调用方拒绝打开开关。
+   */
+  async function resolveFullText(): Promise<FullTextMaterial | null> {
+    const cached = conversationFullText(session.document, session.conversation);
+    if (cached) {
+      return cached;
+    }
+    const extracted = await extractReaderFullText(win);
+    if (!extracted) {
+      return null;
+    }
+    Zotero.debug("zotero-ai-helper: 整篇全文提取");
+    session.document = cacheFullText(session.document, extracted);
+    return extracted;
+  }
+
+  async function applyCarryFullText(next: boolean): Promise<void> {
+    const fullText = next ? await resolveFullText() : null;
+    if (next && !fullText) {
+      setNotice(SCANNED_FULL_TEXT_NOTICE, "warning");
+      render();
+      return;
+    }
+    const applied = setCarryFullText({
+      document: session.document,
+      conversation: session.conversation,
+      carryFullText: next,
+      ...(fullText ? { fullText } : {}),
+    });
+    session.document = applied.document;
+    session.conversation = applied.conversation;
+    render();
+    await persist();
   }
 
   let headerTitle = "";
@@ -615,6 +665,14 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       ...historyHashes,
       ...imageHashes,
     ]);
+    const fullText = session.conversation.carryFullText
+      ? await resolveFullText()
+      : null;
+    if (session.conversation.carryFullText && !fullText) {
+      setNotice(SCANNED_FULL_TEXT_NOTICE, "warning");
+      render();
+      return;
+    }
 
     const controller = new AbortController();
     session.controller = controller;
@@ -639,6 +697,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         attachment: {
           title: context.title,
           abstract: context.abstract,
+          ...(fullText ? { fullText: fullText.text } : {}),
         },
         context: {
           ...(selection
@@ -649,6 +708,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
             : {}),
           imageHashes,
           carryFullText: session.conversation.carryFullText,
+          ...(fullText ? { fullTextHash: fullText.hash } : {}),
         },
         images,
         signal: controller.signal,
@@ -664,6 +724,13 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       if (result.titleTask) {
         void result.titleTask.then((content) =>
           settleAiTitle(result.conversation.id, content),
+        );
+      }
+      const fullTextHash = result.question.context.fullTextHash;
+      if (fullTextHash) {
+        session.document = registerFullTextReference(
+          session.document,
+          fullTextHash,
         );
       }
       if (imageEntries.length) {

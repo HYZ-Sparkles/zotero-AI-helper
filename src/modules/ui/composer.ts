@@ -7,6 +7,8 @@ export interface ComposerHandlers {
   onDraft(text: string): void;
   onSend(): void;
   onStop(): void;
+  /** 对话级携带全文开关；不提供时开关置灰。 */
+  setCarryFullText?(next: boolean): void;
   onOpenModelMenu?(anchor: HTMLElement): void;
   /** 粘贴或文件选择得到的图片，交给输入层的格式 / 数量 / 压缩流程。 */
   addImageFiles?(files: File[]): void;
@@ -176,6 +178,25 @@ export function createComposer(
   toolbar.prepend(imageButton);
   root.append(fileInput);
 
+  let carryFullText = false;
+  const fullTextToggle = doc.createElement("button");
+  fullTextToggle.type = "button";
+  fullTextToggle.className = "zah-fulltext-toggle";
+  fullTextToggle.title = "携带全文";
+  fullTextToggle.setAttribute("role", "switch");
+  const fullTextLabel = doc.createElement("span");
+  fullTextLabel.textContent = "携带全文";
+  const fullTextTrack = doc.createElement("span");
+  fullTextTrack.className = "zah-fulltext-track";
+  const fullTextKnob = doc.createElement("span");
+  fullTextKnob.className = "zah-fulltext-knob";
+  fullTextTrack.append(fullTextKnob);
+  fullTextToggle.append(fullTextLabel, fullTextTrack);
+  fullTextToggle.addEventListener("click", () => {
+    handlers.setCarryFullText?.(!carryFullText);
+  });
+  toolbar.prepend(fullTextToggle);
+
   textarea.addEventListener("paste", (event: ClipboardEvent) => {
     const files = Array.from(event.clipboardData?.files ?? []).filter((file) =>
       file.type.startsWith("image/"),
@@ -228,5 +249,9 @@ export function createComposer(
     status.textContent = usageText(state.usage);
     modelButton.textContent = modelText(state);
     modelButton.disabled = !handlers.onOpenModelMenu;
+
+    carryFullText = state.conversation.carryFullText;
+    fullTextToggle.setAttribute("aria-checked", String(carryFullText));
+    fullTextToggle.disabled = !handlers.setCarryFullText || composer.streaming;
   };
 }
