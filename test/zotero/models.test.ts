@@ -243,11 +243,26 @@ describe("模型拉取与连接测试（Seam 2a）", function () {
 
     const hints = probe.host.textContent ?? "";
     expect(hints).to.contain("Seam2 Echo");
-    expect(hints).to.contain("上下文 8192");
-    expect(hints).to.contain("支持图片输入");
-    expect(hints).to.contain("可用思考档位 low/medium/high（不自动填写）");
-    expect(hints).to.contain("接口模型名 bare-model");
-    expect(hints).to.contain("接口只返回 id，其余使用默认值");
+    expect(hints).to.contain("seam2-echo");
+    expect(hints).to.contain("8K");
+    expect(hints).to.contain("图片");
+    expect(hints).to.contain("思考");
+    expect(hints).to.contain("仅 ID · 能力未知");
+    expect(hints).not.to.contain("（不自动填写）");
+    expect(hints).not.to.contain("不支持图片");
+    expect(hints).not.to.contain("无思考");
+
+    const rows = Array.from(
+      probe.host.querySelectorAll<HTMLElement>(".zah-model-row"),
+    );
+    const hovers = rows.map((row) => row.title);
+    expect(hovers[0]).to.contain("接口模型名 seam2-echo");
+    expect(hovers[0]).to.contain("上下文窗口 8192 tokens");
+    expect(hovers[0]).to.contain("支持图片输入");
+    expect(hovers[0]).to.contain("可用思考档位 low / medium / high");
+    expect(hovers[2]).to.contain("接口模型名 bare-model");
+    expect(hovers[2]).to.contain("接口只返回 ID，能力按默认值处理");
+    expect(hovers.join(" ")).not.to.contain("（不自动填写）");
   });
 
   it("勾选添加后填入元数据、不预填思考参数，重复拉取不再重复创建", async function () {
