@@ -117,6 +117,14 @@ interface Session {
   askTask: Promise<void> | null;
 }
 
+function lastProfileIdPref(): string {
+  try {
+    return readLastProfileId();
+  } catch {
+    return "";
+  }
+}
+
 function activeConversationOf(
   document: ConversationDocument,
   profileId: string,
@@ -151,8 +159,18 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     context.attachmentKey,
     context.libraryID,
   );
-  const document =
+  const storedDocument =
     stored.document ?? emptyConversationDocument(context.libraryID);
+  const document =
+    storedDocument.activeConversationId &&
+    storedDocument.conversations.length > 0
+      ? switchActive({
+          document: storedDocument,
+          profiles,
+          conversationId: storedDocument.activeConversationId,
+          lastProfileId: lastProfileIdPref(),
+        })
+      : storedDocument;
   const conversation = activeConversationOf(
     document,
     resolved?.profile.id ?? "",
@@ -257,14 +275,6 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     composerRoot?.querySelector<HTMLElement>("textarea")?.focus();
   }
 
-  function lastProfileId(): string {
-    try {
-      return readLastProfileId();
-    } catch {
-      return "";
-    }
-  }
-
   function openConversationList(): void {
     const anchor = headerLabel(context.body);
     if (!anchor) {
@@ -320,7 +330,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       document: session.document,
       profiles: session.profiles,
       conversationId,
-      lastProfileId: lastProfileId(),
+      lastProfileId: lastProfileIdPref(),
     });
     if (next === session.document) {
       return;
