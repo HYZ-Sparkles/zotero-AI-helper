@@ -143,7 +143,7 @@
 - 结构：`[16px section 图标] <对话标题> ……… [plus]`。对话标题并入 section header 的标题槽（`section.label`），不再有单独的「AI Helper」行 + 对话标题行；section 身份靠图标与 sidenav tooltip。
 - 对话标题：`--fs-body` 600 `--text`，超长 ellipsis；整块可点，hover / focus-visible 时 `--bg-subtle` 背景 + 末尾显露 12px `chevron-down`（`--text-tertiary`）；无 hover 时无背景、无 chevron。
 - 右：sectionButtons 只放 `plus`（新建对话，§3.12），**全界面唯一的新建入口**。不放「…」菜单——偏好设置走 Zotero 自己的入口。
-- 不折叠：section 设 `no-collapse`，无 twisty、无 `.summary` 槽、无折叠态。理由：AI Helper 占满右侧面板，折叠没有意义；收起面板是宿主（`ZoteroContextPane.collapsed`）的事。若将来改为与 Info / Notes 堆叠共存，再恢复 Zotero 默认 twisty。
+- 不折叠：section 设 `no-collapse`，无 twisty、无 `.summary` 槽、无折叠态。理由：AI Helper 占满右侧面板，折叠没有意义；收起面板是宿主（`ZoteroContextPane.collapsed`）的事。#12 决议 1 已定：AI Helper 独占右侧面板、不与 Info / Notes 堆叠、不提供「占满高度」切换，twisty 不恢复。
 - 临时标题（首条提问前 30 字）与 AI 标题样式相同，不做区分。
 - 点击标题 → 打开对话列表（§3.2）。
 
@@ -234,7 +234,7 @@
 ### 3.9 划选弹窗「问 AI」
 
 - 左侧模拟 PDF 页：划选 → 浮动弹窗（Zotero 官方 `renderTextSelectionPopup` 风格：白底、hairline、`--shadow-popover`、`--r-md`、内含 28px 高按钮），其中「问 AI」为 accent 文字按钮 + `text-select` 图标。
-- 点击：宿主面板若收起则先展开（`reader.setContextPaneOpen(true)`）；chip `选中文字 · 第 N 页` 就位；textarea 聚焦。
+- 点击：宿主面板若收起则先展开（#12 决议 2：通过主窗口 `ZoteroContextPane.collapsed / togglePane()`，不用 `reader.setContextPaneOpen`）；chip `选中文字 · 第 N 页` 就位；textarea 聚焦。
 
 ### 3.10 滚动与自动跟随
 
@@ -290,7 +290,7 @@
 ## 5. 布局与响应
 
 - 三段：header 固定；线程 `flex: 1; min-height: 0`；输入区 `flex-shrink: 0` 固定底部。
-- 宽度档：320（底线）/ 372（默认）/ 620（最大）。
+- 宽度档：320（底线）/ 372（原型与验收档）/ 620（最大）。插件不设默认宽度，沿用宿主当前宽度（#12 决议 4）。
   - `<360px`：header 右侧只留图标；提问块 `max-width: 90%`。
   - `≥400px`：面板 padding 16px；提问块 80%。
   - `≥520px`：代码块 / 表格 padding 加 4px。
@@ -356,5 +356,5 @@ README 里逐组件列出已实现的状态；缺一个就写明缺哪个。
   2. 组件 CSS 无硬编码颜色（§2 grep）。
   3. 交互全通：流式 / 停止 / 出错 + `/retry` / `/new` / 未知命令 / 划选「问 AI」/ 携带全文 + 扫描版拒绝 / 非多模态拒图与「未发送」遮罩 / 对话列表增删改 + 回收站 / 模型切换 / 输入法 Enter 不误发。
   4. console 无报错。
-  5. 截图 ≥ 8 张：{372 默认, 320, 620, 流式中, 出错或停止, 对话列表, 模型选择, 标题 hover}，本地生成、不入库。
+  5. 截图 ≥ 8 张：{372, 320, 620, 流式中, 出错或停止, 对话列表, 模型选择, 标题 hover}，本地生成、不入库。
 - Commit：Conventional Commits，中文 subject，scope `prototype`。

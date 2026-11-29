@@ -83,7 +83,7 @@ prototype/sidebar.html
 | 状态行 | `default` `empty`（首次回答前空白但 20px 高度恒定）、单行截断 | 其余九个 | 无 |
 | 通知 / 未知命令行 | `default`（warning）`error`（danger，`对话记录读取失败，已从空开始`）`empty`（4s 后淡出消失） | `hover` `focus-visible` `pressed` `disabled` `streaming` `stopped` `loading` | 无 |
 | 空状态 | `empty`（`就这篇文献提问` / 居中提示两行） | 其余九个 | 无 |
-| 划选弹窗「问 AI」 | `default` `hover` `focus-visible` `pressed`（白底 hairline + popover 阴影 + 28px 按钮） | `disabled` `streaming` `error` `stopped` `empty` `loading` | **不原型化宿主的面板收起**：那是 Reader 右侧面板自带的切换（`ZoteroContextPane.collapsed`），不属于本面板状态；真实实现里「问 AI」需先 `reader.setContextPaneOpen(true)` |
+| 划选弹窗「问 AI」 | `default` `hover` `focus-visible` `pressed`（白底 hairline + popover 阴影 + 28px 按钮） | `disabled` `streaming` `error` `stopped` `empty` `loading` | **不原型化宿主的面板收起**：那是 Reader 右侧面板自带的切换（`ZoteroContextPane.collapsed`），不属于本面板状态；真实实现里「问 AI」需先展开宿主面板（#12 决议 2：主窗口 `ZoteroContextPane.collapsed / togglePane()`，不用 `reader.setContextPaneOpen`） |
 | 「回到最新」 | `default`（露出）`empty`（贴底时隐藏，首次加载 / 切对话 / `/new` / `/retry` / 提交后刚打开即隐藏）`hover` `focus-visible` `pressed`；只有用户主动上翻才停跟、点击平滑回到底 | `disabled` `streaming` `error` `stopped` `loading` | 无 |
 | 图标按钮 / popover / tooltip | `default` `hover`（tooltip 400ms）`focus-visible` `pressed` `disabled`；popover 出现 / 消失过渡、Esc 与点击外部关闭、焦点回到触发元素 | `streaming` `error` `stopped` `empty` `loading` | 无 |
 | 底部 switcher | `default` `hover` `pressed`（active）`focus-visible`；仅宽度 / 场景 / 重置，静态 variant 标签 | `disabled` `streaming` `error` `stopped` `empty` `loading` | 无 |
@@ -106,7 +106,7 @@ prototype/sidebar.html
 
 | 文件 | 内容 |
 | --- | --- |
-| `A-372-default.png` | 372 默认，打开即贴底（`delta=0`、无「回到最新」），单行 header |
+| `A-372-default.png` | 372（原型与验收档，插件不设默认宽度，见 #12 决议 4），打开即贴底（`delta=0`、无「回到最新」），单行 header |
 | `A-320.png` | 320 底线宽度，空 textarea 无竖滚动条 |
 | `A-620.png` | 620 最大宽度 |
 | `A-title-hover.png` | 标题 hover：`--bg-subtle` 背景 + 末尾 12px chevron |
