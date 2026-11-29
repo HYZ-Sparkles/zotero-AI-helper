@@ -2,8 +2,14 @@
 // https://searchfox.org/mozilla-central/source/dom/chrome-webidl/IOUtils.webidl
 declare const IOUtils: {
   exists(path: string): Promise<boolean>;
+  read(path: string): Promise<Uint8Array>;
   readUTF8(path: string): Promise<string>;
+  write(path: string, data: Uint8Array): Promise<number>;
   writeUTF8(path: string, data: string): Promise<number>;
+  computeHexDigest(
+    path: string,
+    method: "sha256" | "sha384" | "sha512",
+  ): Promise<string>;
   makeDirectory(
     path: string,
     options?: { createAncestors?: boolean; ignoreExisting?: boolean },

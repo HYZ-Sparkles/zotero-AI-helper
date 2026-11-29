@@ -1,3 +1,4 @@
+import { registerImageReferences } from "../images/store";
 import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
 import { findProfile } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
@@ -13,6 +14,7 @@ import type {
   AnswerTurn,
   Conversation,
   ConversationDocument,
+  ImageEntry,
   QuestionContext,
   QuestionTurn,
 } from "./schema";
@@ -280,6 +282,33 @@ export function trashConversation(
   return { ...input.document, activeConversationId, conversations };
 }
 
+export interface AddImageRefsInput {
+  document: ConversationDocument;
+  entries: ImageEntry[];
+}
+
+export interface AddImageRefsResult {
+  document: ConversationDocument;
+  /** 去重后的内容 hash，按首次出现顺序，写回提问的 imageHashes。 */
+  hashes: string[];
+}
+
+/**
+ * 提问携带的图片先按内容 hash 去重、再各记一次引用；同一张图在一次提问里
+ * 重复出现不会重复计数。引用归零后的清理留给彻底删除对话时执行。
+ */
+export function addImageRefs(input: AddImageRefsInput): AddImageRefsResult {
+  const unique = new Map<string, ImageEntry>();
+  for (const entry of input.entries) {
+    if (!unique.has(entry.hash)) {
+      unique.set(entry.hash, entry);
+    }
+  }
+  return {
+    document: registerImageReferences(input.document, [...unique.values()]),
+    hashes: [...unique.keys()],
+  };
+}
 /**
  * 提问用例：装配 system 与历史 → 发送流式请求 → 以提问/回答两条 turn 落回对话。
  * 终态写盘由调用方负责，流式 delta 不写盘。
