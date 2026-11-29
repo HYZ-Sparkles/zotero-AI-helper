@@ -22,9 +22,13 @@ const MAX_HEIGHT_PX = 160;
 export type ComposerCommand =
   | { kind: "text" }
   | { kind: "new" }
+  | { kind: "retry" }
   | { kind: "unknown"; command: string };
 
-/** `/new` 与未知斜杠命令的识别：命令本身不发送、不进入线程，也不做自动补全。 */
+/**
+ * `/new`、`/retry` 与未知斜杠命令的识别：命令本身不发送、不进入线程，
+ * 也不做自动补全。
+ */
 export function parseComposerCommand(text: string): ComposerCommand {
   const trimmed = text.trim();
   if (!trimmed.startsWith("/")) {
@@ -33,6 +37,9 @@ export function parseComposerCommand(text: string): ComposerCommand {
   const command = trimmed.split(/\s+/)[0] ?? trimmed;
   if (command === "/new") {
     return { kind: "new" };
+  }
+  if (command === "/retry") {
+    return { kind: "retry" };
   }
   return { kind: "unknown", command };
 }

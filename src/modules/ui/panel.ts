@@ -8,6 +8,7 @@ import {
   ask,
   newConversation,
   rename,
+  retractLastTurn,
   setCarryFullText,
   switchActive,
   trashConversation,
@@ -29,7 +30,9 @@ import {
   logKeyDecryptFailure,
 } from "../pipeline/errors";
 import {
+  createSelectionMaterial,
   selectionQuestionContext,
+  setDraftSelection,
   takeDraftSelection,
 } from "../context/materials";
 import {
@@ -499,6 +502,49 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     })();
   }
 
+  /**
+   * `/retry`：撤回最后一轮并把可见材料回填输入区，只回填、不自动发送；
+   * 没有可撤回的一轮时内联提示，不发请求也不改对话。
+   */
+  function retryLastTurn(): void {
+    void (async () => {
+      if (session.streaming && session.controller) {
+        session.controller.abort();
+        await session.askTask;
+      }
+      const retracted = retractLastTurn({ conversation: session.conversation });
+      if (!retracted.draft) {
+        setNotice("没有可重试的轮次", "info");
+        render();
+        return;
+      }
+      const images = retracted.draft.imageHashes
+        .map((hash) => session.document.images?.[hash])
+        .filter((entry): entry is ImageEntry => Boolean(entry));
+      session.conversation = retracted.conversation;
+      session.draft = retracted.draft.text;
+      session.draftImageEntries = images;
+      session.draftImages = images.map((entry) => ({
+        hash: entry.hash,
+        byteLength: entry.byteLength,
+      }));
+      setDraftSelection(
+        context.body,
+        retracted.draft.selection
+          ? createSelectionMaterial(
+              retracted.draft.selection.text,
+              retracted.draft.selection.pageLabels,
+            )
+          : null,
+      );
+      session.unknownCommand = null;
+      session.pending = { content: "", reasoning: "" };
+      render();
+      focusComposer();
+      await persist();
+    })();
+  }
+
   function switchConversation(conversationId: string): void {
     const next = switchActive({
       document: session.document,
@@ -648,6 +694,13 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       session.unknownCommand = null;
       render();
       startNewConversation();
+      return;
+    }
+    if (command.kind === "retry") {
+      session.draft = "";
+      session.unknownCommand = null;
+      render();
+      retryLastTurn();
       return;
     }
     if (session.streaming) {

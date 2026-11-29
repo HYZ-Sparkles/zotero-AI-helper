@@ -5,6 +5,7 @@ import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
 import { findProfile } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { streamChat } from "../pipeline/chat";
+import { retryDraft, type RetryDraft } from "../pipeline/history";
 import type { ImageRef } from "../pipeline/requestBuilder";
 import {
   buildRequestBody,
@@ -103,6 +104,48 @@ export function appendTerminalTurn(input: TerminalTurnInput): Conversation {
     title,
     updatedAt: (input.now ?? Date.now)(),
     turns: [...conversation.turns, input.question, input.answer],
+  };
+}
+
+export interface RetractLastTurnInput {
+  conversation: Conversation;
+  now?: () => number;
+}
+
+export interface RetractLastTurnResult {
+  /** 没有成对的提问与回答时为 false，对话原样返回。 */
+  retracted: boolean;
+  conversation: Conversation;
+  draft: RetryDraft | null;
+}
+
+/**
+ * `/retry`：原子撤回最后一轮的提问与回答，把线程里可见的材料交回输入区，
+ * 只回填不重发。首轮被撤回且标题不是手动来源时恢复临时标题，
+ * 新的首轮正常完成后可以再次生成。
+ */
+export function retractLastTurn(
+  input: RetractLastTurnInput,
+): RetractLastTurnResult {
+  const conversation = input.conversation;
+  const answer = conversation.turns[conversation.turns.length - 1];
+  const question = conversation.turns[conversation.turns.length - 2];
+  if (question?.kind !== "question" || answer?.kind !== "answer") {
+    return { retracted: false, conversation, draft: null };
+  }
+  const turns = conversation.turns.slice(0, -2);
+  const backToTemp =
+    turns.length === 0 && conversation.titleSource !== "manual";
+  return {
+    retracted: true,
+    conversation: {
+      ...conversation,
+      title: backToTemp ? tempTitle(question.text) : conversation.title,
+      titleSource: backToTemp ? "temp" : conversation.titleSource,
+      updatedAt: (input.now ?? Date.now)(),
+      turns,
+    },
+    draft: retryDraft(question),
   };
 }
 
