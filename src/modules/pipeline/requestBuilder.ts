@@ -55,10 +55,14 @@ export function mergeParams(
   model: Model,
   core: ChatCoreParams,
 ): Record<string, unknown> {
+  const objectOrEmpty = (params: unknown): Record<string, unknown> =>
+    params && typeof params === "object" && !Array.isArray(params)
+      ? (params as Record<string, unknown>)
+      : {};
   return {
     ...definedAdvanced(profile.advanced),
-    ...profile.extraParams,
-    ...model.reasoningParams,
+    ...objectOrEmpty(profile.extraParams),
+    ...objectOrEmpty(model.reasoningParams),
     ...core,
   };
 }

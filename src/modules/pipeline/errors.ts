@@ -26,8 +26,9 @@ const CONTEXT_LIMIT_HINTS = [
 ];
 
 const KEY_SHAPE = /\b(sk|oskv)[-_][A-Za-z0-9_\-.:]{6,}/g;
+const CIPHER_SHAPE = /oskv1:[A-Za-z0-9+/=_-]+/g;
 
-/** 先脱敏再落日志：已知密钥原文与任何形似密钥的串都不出现在输出里。 */
+/** 先脱敏再落日志：已知密钥原文、形似密钥的串与完整密文都不出现在输出里。 */
 export function redact(text: string, secrets: readonly string[] = []): string {
   let output = text;
   for (const secret of secrets) {
@@ -37,7 +38,19 @@ export function redact(text: string, secrets: readonly string[] = []): string {
     }
     output = output.split(value).join("***");
   }
-  return output.replace(KEY_SHAPE, "***");
+  return output.replace(CIPHER_SHAPE, "***").replace(KEY_SHAPE, "***");
+}
+
+export const KEY_DECRYPT_SUMMARY =
+  "无法解密已保存的密钥，请在偏好设置中重新输入";
+
+/** 解密失败归一化：只保留错误类型，绝不回放接口返回的内容。 */
+export function describeKeyDecryptFailure(error: unknown): ErrorDescription {
+  const name = (error as { name?: string } | null)?.name ?? "Error";
+  return {
+    summary: KEY_DECRYPT_SUMMARY,
+    detail: `${name}: key decrypt failed`,
+  };
 }
 
 export function describeHttpStatus(
@@ -101,6 +114,11 @@ export function describeError(error: unknown): ErrorDescription {
     return { summary: "请求失败", detail: `${error.name}: ${error.message}` };
   }
   return { summary: "请求失败", detail: String(error) };
+}
+
+export function logKeyDecryptFailure(error: unknown): void {
+  const described = describeKeyDecryptFailure(error);
+  logError(new PipelineError(described.summary, described.detail));
 }
 
 export function logError(
