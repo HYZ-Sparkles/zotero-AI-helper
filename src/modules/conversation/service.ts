@@ -67,6 +67,32 @@ function buildContext(
   return built;
 }
 
+export interface TerminalTurnInput {
+  conversation: Conversation;
+  question: QuestionTurn;
+  answer: AnswerTurn;
+  now?: () => number;
+}
+
+/**
+ * 一轮提问的终态落回对话：首轮临时标题取提问前 30 字，
+ * 已有标题（手动或 AI）不被覆盖。
+ */
+export function appendTerminalTurn(input: TerminalTurnInput): Conversation {
+  const conversation = input.conversation;
+  const isFirstQuestion = conversation.turns.length === 0;
+  const title =
+    isFirstQuestion && conversation.titleSource === "temp"
+      ? tempTitle(input.question.text)
+      : conversation.title;
+  return {
+    ...conversation,
+    title,
+    updatedAt: (input.now ?? Date.now)(),
+    turns: [...conversation.turns, input.question, input.answer],
+  };
+}
+
 /**
  * 提问用例：装配 system 与历史 → 发送流式请求 → 以提问/回答两条 turn 落回对话。
  * 终态写盘由调用方负责，流式 delta 不写盘。
@@ -128,19 +154,13 @@ export async function ask(input: AskInput): Promise<AskResult> {
     answer.errorText = outcome.errorText;
   }
 
-  const isFirstQuestion = conversation.turns.length === 0;
-  const title =
-    isFirstQuestion && conversation.titleSource === "temp"
-      ? tempTitle(input.question)
-      : conversation.title;
-
   return {
-    conversation: {
-      ...conversation,
-      title,
-      updatedAt: now(),
-      turns: [...conversation.turns, question, answer],
-    },
+    conversation: appendTerminalTurn({
+      conversation,
+      question,
+      answer,
+      now,
+    }),
     question,
     answer,
   };
