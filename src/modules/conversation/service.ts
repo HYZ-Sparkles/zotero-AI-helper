@@ -11,6 +11,7 @@ import {
   chatCompletionsURL,
 } from "../pipeline/requestBuilder";
 import { buildSystem, type DocumentContext } from "../pipeline/systemPrompt";
+import { acceptedAiTitle, requestTitle } from "../pipeline/title";
 import type { Transport } from "../pipeline/transport";
 import type {
   AnswerTurn,
@@ -50,6 +51,8 @@ export interface AskResult {
   conversation: Conversation;
   question: QuestionTurn;
   answer: AnswerTurn;
+  /** 首轮正常完成时发起的一次性标题请求，成功为 AI 标题正文；其余情况为 null。 */
+  titleTask: Promise<string | null> | null;
 }
 
 function defaultId(): string {
@@ -168,6 +171,53 @@ export function rename(input: RenameInput): ConversationDocument {
         ? { ...conversation, title, titleSource: "manual", updatedAt: now }
         : conversation,
     ),
+  };
+}
+
+export interface ApplyAiTitleInput {
+  document: ConversationDocument;
+  conversationId: string;
+  /** 标题请求返回的正文；空正文按未接受处理。 */
+  content: string;
+  now?: () => number;
+}
+
+export interface ApplyAiTitleResult {
+  document: ConversationDocument;
+  conversation: Conversation;
+}
+
+/**
+ * AI 标题到达：手动标题优先，晚到的结果直接丢弃；否则写入标题并把来源标记为 ai。
+ * 返回 null 表示未接受，调用方不写盘。
+ */
+export function applyAiTitle(
+  input: ApplyAiTitleInput,
+): ApplyAiTitleResult | null {
+  const target = input.document.conversations.find(
+    (conversation) => conversation.id === input.conversationId,
+  );
+  if (!target) {
+    return null;
+  }
+  const title = acceptedAiTitle(target, input.content);
+  if (!title) {
+    return null;
+  }
+  const conversation: Conversation = {
+    ...target,
+    title,
+    titleSource: "ai",
+    updatedAt: (input.now ?? Date.now)(),
+  };
+  return {
+    conversation,
+    document: {
+      ...input.document,
+      conversations: input.document.conversations.map((item) =>
+        item.id === conversation.id ? conversation : item,
+      ),
+    },
   };
 }
 
@@ -372,6 +422,8 @@ export async function ask(input: AskInput): Promise<AskResult> {
     modelId: input.model.id,
   };
 
+  const isFirstTurn = conversation.turns.length === 0;
+
   const system = buildSystem(input.attachment, {
     carryFullText: context.carryFullText,
   });
@@ -414,6 +466,18 @@ export async function ask(input: AskInput): Promise<AskResult> {
     answer.errorText = outcome.errorText;
   }
 
+  const titleTask =
+    isFirstTurn && answer.status === "ok"
+      ? requestTitle({
+          profile: input.profile,
+          model: input.model,
+          apiKey: input.apiKey,
+          question: question.text,
+          answer: answer.content,
+          transport: input.transport,
+        }).then((outcome) => (outcome.status === "ok" ? outcome.content : null))
+      : null;
+
   return {
     conversation: appendTerminalTurn({
       conversation: {
@@ -430,5 +494,6 @@ export async function ask(input: AskInput): Promise<AskResult> {
     }),
     question,
     answer,
+    titleTask,
   };
 }
