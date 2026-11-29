@@ -10,6 +10,13 @@ const PATHS = {
     "M12 16.5v.5",
     "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
   ],
+  x: ["M18 6 6 18", "m6 6 12 12"],
+  image: [
+    "M4 5h16v14H4z",
+    "M4 15l4.5-4.5 4 4",
+    "M13 13.5l2.5-2.5 4.5 4.5",
+    "M9.5 9.5v.5",
+  ],
 } as const;
 
 export type IconName = keyof typeof PATHS;
