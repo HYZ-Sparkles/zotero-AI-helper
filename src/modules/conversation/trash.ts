@@ -17,7 +17,7 @@ import {
   listConversationAttachmentKeys,
   removeConversationDocument,
   writeConversationDocument,
-} from "./store";
+} from "./documentFile";
 
 export const TRASH_RETENTION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -44,7 +44,6 @@ export interface TrashEntry {
   deletedAt: number;
 }
 
-/** 回收站视图的数据来源：只有已删除的对话，最近删除的排最前。 */
 export function trashedConversations(
   document: ConversationDocument,
 ): TrashEntry[] {
@@ -290,10 +289,11 @@ export async function applyExpiryPrune(
  */
 export async function sweepExpiredTrash(now = Date.now()): Promise<void> {
   for (const attachmentKey of await listConversationAttachmentKeys()) {
-    const path = conversationFilePath(attachmentKey);
-    let parsed: ConversationDocument | null = null;
+    let parsed: ConversationDocument | null;
     try {
-      parsed = await readJSONFile<ConversationDocument>(path);
+      parsed = await readJSONFile<ConversationDocument>(
+        conversationFilePath(attachmentKey),
+      );
     } catch {
       continue;
     }

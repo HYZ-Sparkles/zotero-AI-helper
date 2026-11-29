@@ -12,10 +12,7 @@ export interface AttachmentDebugMetadata {
   debugPath?: string;
 }
 
-/**
- * 身份只用附件 key（对话文件名）；库 ID、文献标题与附件路径只作冗余落盘，
- * 仅用于按 key 反查附件与调试，不参与归属判断。
- */
+/** 冗余落盘字段只用于按 key 反查与调试，不参与归属判断。 */
 export async function attachmentDebugMetadata(
   attachmentKey: string,
   libraryID: number,

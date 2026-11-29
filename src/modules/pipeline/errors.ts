@@ -53,6 +53,9 @@ export function describeKeyDecryptFailure(error: unknown): ErrorDescription {
   };
 }
 
+export const CONTEXT_LIMIT_SUMMARY =
+  "超过模型上下文上限，建议关闭携带全文或新建对话后重试";
+
 export function describeHttpStatus(
   status: number,
   providerMessage = "",
@@ -62,7 +65,7 @@ export function describeHttpStatus(
   );
   if (hasContextHint) {
     return {
-      summary: "超过模型上下文上限",
+      summary: CONTEXT_LIMIT_SUMMARY,
       detail: `HTTP ${status}: ${providerMessage}`,
     };
   }

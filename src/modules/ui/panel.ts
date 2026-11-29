@@ -63,7 +63,6 @@ import { addImageRefs } from "../conversation/service";
 import type { ImageEntry } from "../conversation/schema";
 import { intakeImages, noticeText } from "../images/process";
 import { loadImageDataURL, loadImageRefs, saveImage } from "../images/store";
-import type { ImageChip } from "./state";
 
 const STYLE_SHEETS = [
   "tokens.css",
@@ -99,6 +98,15 @@ export interface PanelActivation {
 }
 
 const activations = new WeakMap<HTMLElement, PanelActivation>();
+
+const panelResets = new Set<() => void>();
+
+/** 清空全部对话后让已挂载的面板丢掉旧文档，否则下一次写盘会把已删对话写回。 */
+export function resetPanelsAfterClearAll(): void {
+  for (const reset of panelResets) {
+    reset();
+  }
+}
 
 export function panelFor(body: HTMLElement): PanelActivation | null {
   return activations.get(body) ?? null;
@@ -139,8 +147,7 @@ interface Session {
   notice: Notice | null;
   unknownCommand: string | null;
   /** 输入区草稿图片；发送时才计入引用计数。 */
-  draftImages: Array<Omit<ImageChip, "sent">>;
-  draftImageEntries: ImageEntry[];
+  draftImages: ImageEntry[];
   controller: AbortController | null;
   noticeTimer: ReturnType<typeof setTimeout> | null;
   saveFailureNotified: boolean;
@@ -219,7 +226,6 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     notice: null,
     unknownCommand: null,
     draftImages: [],
-    draftImageEntries: [],
     controller: null,
     noticeTimer: null,
     saveFailureNotified: false,
@@ -247,7 +253,10 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       notice: session.notice,
       unknownCommand: session.unknownCommand,
       pending: session.pending,
-      draftImages: session.draftImages,
+      draftImages: session.draftImages.map((entry) => ({
+        hash: entry.hash,
+        byteLength: entry.byteLength,
+      })),
       images: session.document.images,
     });
 
@@ -258,7 +267,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     images: {
       ...(session.document.images ?? {}),
       ...Object.fromEntries(
-        session.draftImageEntries.map((entry) => [entry.hash, entry]),
+        session.draftImages.map((entry) => [entry.hash, entry]),
       ),
     },
   });
@@ -318,9 +327,6 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     },
     removeImage: (hash: string) => {
       session.draftImages = session.draftImages.filter(
-        (chip) => chip.hash !== hash,
-      );
-      session.draftImageEntries = session.draftImageEntries.filter(
         (entry) => entry.hash !== hash,
       );
       render();
@@ -350,7 +356,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       acceptedCount: session.draftImages.length,
       win,
     });
-    const known = new Set(session.draftImages.map((chip) => chip.hash));
+    const known = new Set(session.draftImages.map((entry) => entry.hash));
     for (const image of intake.images) {
       try {
         const entry = await saveImage(image);
@@ -358,11 +364,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
           continue;
         }
         known.add(entry.hash);
-        session.draftImageEntries = [...session.draftImageEntries, entry];
-        session.draftImages = [
-          ...session.draftImages,
-          { hash: entry.hash, byteLength: entry.byteLength },
-        ];
+        session.draftImages = [...session.draftImages, entry];
       } catch (error) {
         logError(error);
         intake.notices.push("图片保存失败，详情见日志");
@@ -494,7 +496,6 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       session.conversation = result.conversation;
       session.draft = "";
       session.draftImages = [];
-      session.draftImageEntries = [];
       session.unknownCommand = null;
       session.pending = { content: "", reasoning: "" };
       render();
@@ -523,11 +524,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         .filter((entry): entry is ImageEntry => Boolean(entry));
       session.conversation = retracted.conversation;
       session.draft = retracted.draft.text;
-      session.draftImageEntries = images;
-      session.draftImages = images.map((entry) => ({
-        hash: entry.hash,
-        byteLength: entry.byteLength,
-      }));
+      session.draftImages = images;
       setDraftSelection(
         context.body,
         retracted.draft.selection
@@ -545,16 +542,8 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     })();
   }
 
-  function switchConversation(conversationId: string): void {
-    const next = switchActive({
-      document: session.document,
-      profiles: session.profiles,
-      conversationId,
-      lastProfileId: lastProfileIdPref(),
-    });
-    if (next === session.document) {
-      return;
-    }
+  /** 写回文档、按文档的活动指针重取当前对话、重渲染并落盘。 */
+  function commitDocument(next: ConversationDocument): void {
     session.document = next;
     session.conversation =
       next.conversations.find(
@@ -566,6 +555,19 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     void persist();
   }
 
+  function switchConversation(conversationId: string): void {
+    const next = switchActive({
+      document: session.document,
+      profiles: session.profiles,
+      conversationId,
+      lastProfileId: lastProfileIdPref(),
+    });
+    if (next === session.document) {
+      return;
+    }
+    commitDocument(next);
+  }
+
   function renameConversation(conversationId: string, title: string): void {
     const next = rename({
       document: session.document,
@@ -575,12 +577,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     if (next === session.document) {
       return;
     }
-    session.document = next;
-    session.conversation =
-      next.conversations.find((item) => item.id === conversationId) ??
-      session.conversation;
-    render();
-    void persist();
+    commitDocument(next);
   }
 
   function settleAiTitle(conversationId: string, content: string | null): void {
@@ -592,12 +589,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     if (!applied) {
       return;
     }
-    session.document = applied.document;
-    if (applied.conversation.id === session.conversation.id) {
-      session.conversation = applied.conversation;
-    }
-    render();
-    void persist();
+    commitDocument(applied.document);
   }
 
   function moveToTrash(conversationId: string): void {
@@ -611,23 +603,16 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     if (next === session.document) {
       return;
     }
-    session.document = next;
-    session.conversation =
-      next.conversations.find(
-        (item) => item.id === next.activeConversationId,
-      ) ?? session.conversation;
-    session.pending = { content: "", reasoning: "" };
-    render();
-    void persist();
+    commitDocument(next);
   }
 
   function restoreTrashed(conversationId: string): void {
-    session.document = restoreConversation({
-      document: session.document,
-      conversationId,
-    });
-    render();
-    void persist();
+    commitDocument(
+      restoreConversation({
+        document: session.document,
+        conversationId,
+      }),
+    );
   }
 
   function purgeTrashed(conversationId: string): void {
@@ -635,11 +620,22 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       attachmentKey: context.attachmentKey,
       document: session.document,
       conversationId,
-    }).then((outcome) => {
-      session.document = outcome.document;
-      render();
-      return persist();
+    }).then((outcome) => commitDocument(outcome.document));
+  }
+
+  /** 清空全部对话后回到空对话；空对话首条提问前不落盘，所以这里只重渲染。 */
+  function resetAfterClearAll(): void {
+    const starting = resolveModel(session.profiles);
+    session.document = emptyConversationDocument(context.libraryID);
+    session.conversation = createConversationRecord({
+      profileId: starting?.profile.id ?? "",
+      modelId: starting?.model.id ?? "",
     });
+    session.draft = "";
+    session.draftImages = [];
+    session.unknownCommand = null;
+    session.pending = { content: "", reasoning: "" };
+    render();
   }
 
   function applyModelSelection(selection: {
@@ -737,10 +733,8 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       return;
     }
 
-    const imageHashes = session.draftImages.map((chip) => chip.hash);
-    const imageEntries = session.draftImageEntries.filter((entry) =>
-      imageHashes.includes(entry.hash),
-    );
+    const imageHashes = session.draftImages.map((entry) => entry.hash);
+    const imageEntries = session.draftImages;
     const historyHashes = session.conversation.turns.flatMap((turn) =>
       turn.kind === "question" ? turn.context.imageHashes : [],
     );
@@ -763,7 +757,6 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     session.pending = { content: "", reasoning: "" };
     session.draft = "";
     session.draftImages = [];
-    session.draftImageEntries = [];
     session.unknownCommand = null;
     session.notice = null;
     const selection = takeDraftSelection(context.body);
@@ -848,6 +841,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     startNewConversation,
     openConversationList,
   });
+  panelResets.add(resetAfterClearAll);
 
   syncHeaderAnchor();
 
@@ -858,6 +852,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         clearTimeout(session.noticeTimer);
       }
       activations.delete(context.body);
+      panelResets.delete(resetAfterClearAll);
       headerAnchor?.removeEventListener("click", onHeaderClick);
       conversationList.close();
       modelMenu.close();

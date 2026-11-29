@@ -180,7 +180,7 @@ export function newConversation(
   const conversation = createConversationRecord({
     profileId: input.profileId,
     modelId: input.modelId,
-    now: (input.now ?? Date.now)(),
+    now: input.now,
   });
   return {
     created: true,
@@ -368,7 +368,7 @@ export function trashConversation(
       const created = createConversationRecord({
         profileId: input.profileId,
         modelId: input.modelId,
-        now,
+        now: input.now,
       });
       conversations = [...conversations, created];
       activeConversationId = created.id;

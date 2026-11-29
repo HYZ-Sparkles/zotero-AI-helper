@@ -25,6 +25,7 @@ import {
   readProfiles,
   writeProfiles,
 } from "../profiles/store";
+import { resetPanelsAfterClearAll } from "../ui/panel";
 
 export const DIAGNOSTICS_GUIDANCE =
   "尚未配置模型：请先新增配置、填写接口地址并添加模型";
@@ -414,6 +415,7 @@ export function mountClearConversations(win: Window): void {
       button.disabled = true;
       try {
         const result = await clearAllConversations();
+        resetPanelsAfterClearAll();
         report(
           result.attachments
             ? `已清空 ${result.attachments} 个附件的对话，模型配置保留`

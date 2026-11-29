@@ -1,21 +1,17 @@
 import { logError } from "../pipeline/errors";
-import {
-  isolateCorruptFile,
-  pluginDataPath,
-  readJSONFile,
-  writeJSONFileAtomic,
-} from "../storage/file";
+import { isolateCorruptFile, readJSONFile } from "../storage/file";
 import { applyExpiryPrune } from "./trash";
 import type { Conversation, ConversationDocument } from "./schema";
 import { CONVERSATION_SCHEMA_VERSION } from "./schema";
+import { conversationFilePath } from "./documentFile";
 
-export function conversationsDir(): string {
-  return pluginDataPath("conversations");
-}
-
-export function conversationFilePath(attachmentKey: string): string {
-  return pluginDataPath("conversations", `${attachmentKey}.json`);
-}
+export {
+  conversationFilePath,
+  conversationsDir,
+  listConversationAttachmentKeys,
+  removeConversationDocument,
+  writeConversationDocument,
+} from "./documentFile";
 
 export function emptyConversationDocument(
   libraryID: number,
@@ -31,9 +27,9 @@ export function emptyConversationDocument(
 export function createConversationRecord(options: {
   profileId: string;
   modelId: string;
-  now?: number;
+  now?: () => number;
 }): Conversation {
-  const now = options.now ?? Date.now();
+  const now = (options.now ?? Date.now)();
   return {
     id: crypto.randomUUID(),
     title: "新对话",
@@ -88,38 +84,4 @@ export async function loadConversationDocument(
       ...parsed,
     }),
   };
-}
-
-export async function writeConversationDocument(
-  attachmentKey: string,
-  document: ConversationDocument,
-): Promise<void> {
-  await writeJSONFileAtomic(conversationFilePath(attachmentKey), {
-    ...document,
-    schemaVersion: CONVERSATION_SCHEMA_VERSION,
-  });
-}
-
-export async function removeConversationDocument(
-  attachmentKey: string,
-): Promise<void> {
-  await IOUtils.remove(conversationFilePath(attachmentKey), {
-    ignoreAbsent: true,
-  });
-}
-
-/** 已存在对话文件的附件 key 列表；隔离后的 `*.corrupt-*` 不在其中。 */
-export async function listConversationAttachmentKeys(): Promise<string[]> {
-  const dir = conversationsDir();
-  if (!(await IOUtils.exists(dir))) {
-    return [];
-  }
-  const suffix = ".json";
-  const keys: string[] = [];
-  await Zotero.File.iterateDirectory(dir, (entry) => {
-    if (!entry.isDir && entry.name.endsWith(suffix)) {
-      keys.push(entry.name.slice(0, -suffix.length));
-    }
-  });
-  return keys;
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CONTEXT_LIMIT_SUMMARY } from "../../src/modules/pipeline/errors";
 import {
   answerChunk,
   abortableSSE,
@@ -224,7 +225,7 @@ describe("停止与出错", () => {
     );
     const first = await runAsk({ transport: recorded.transport });
     expect(first.answer.status).toBe("error");
-    expect(first.answer.errorText).toBe("超过模型上下文上限");
+    expect(first.answer.errorText).toBe(CONTEXT_LIMIT_SUMMARY);
     expect(first.answer.content).toBe("");
     expect(recorded.requests).toHaveLength(1);
 
@@ -239,7 +240,7 @@ describe("停止与出错", () => {
     const messages = second.requests[0].body.messages;
     expect(messages[2]).toEqual({
       role: "assistant",
-      content: "超过模型上下文上限",
+      content: CONTEXT_LIMIT_SUMMARY,
     });
   });
 

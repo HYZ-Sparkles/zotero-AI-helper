@@ -114,6 +114,12 @@ function renderQuestion(
         options.imageThumbnail?.(hash) ?? Promise.resolve(null),
     })(turn.images);
   }
+  if (turn.carryFullText) {
+    const carried = doc.createElement("div");
+    carried.className = "zah-materials-note";
+    carried.textContent = "携带全文";
+    block.append(carried);
+  }
   return block;
 }
 
@@ -208,7 +214,12 @@ function renderAnswer(
   if (turn.status === "error") {
     const row = doc.createElement("div");
     row.className = "zah-error";
-    row.textContent = `回答失败：${turn.errorText ?? "请求失败"}`;
+    const summary = doc.createElement("div");
+    summary.textContent = `回答失败：${turn.errorText ?? "请求失败"}`;
+    const hint = doc.createElement("div");
+    hint.className = "zah-error-hint";
+    hint.textContent = "输入 /retry 可撤回这一轮重发";
+    row.append(summary, hint);
     block.append(row);
     return block;
   }

@@ -138,10 +138,7 @@ function materialOf(entry: FullTextEntry | undefined): FullTextMaterial | null {
   return entry ? { hash: entry.hash, text: entry.text } : null;
 }
 
-/**
- * 对话要用的全文：优先最近一次携带全文的提问记录的内容 hash，未提问过时
- * 退回文档里唯一的那份——PDF 原地替换不在 MVP 内检测，一份附件只有一版全文。
- */
+/** 取用顺序与「一份附件只有一版全文」见 docs/adr/0001-mvp-implementation-decisions.md。 */
 export function conversationFullText(
   document: ConversationDocument,
   conversation: Conversation,

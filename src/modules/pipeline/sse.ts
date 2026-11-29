@@ -1,8 +1,3 @@
-/**
- * 增量 SSE 解析：按字节 chunk 读取并累积 UTF-8 解码结果，因此
- * 多字节字符、JSON、data 行与事件边界可以在任意位置被切断。
- * 兼容 CRLF、空行分帧、`:` 注释/keep-alive、多行 data 与 `data: [DONE]`。
- */
 interface ByteReader {
   read(): Promise<{ value: Uint8Array | undefined; done: boolean }>;
   cancel(reason?: unknown): Promise<void>;
