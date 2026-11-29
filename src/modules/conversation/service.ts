@@ -1,0 +1,147 @@
+import type { Model, Profile } from "../profiles/schema";
+import { streamChat } from "../pipeline/chat";
+import type { ImageRef } from "../pipeline/requestBuilder";
+import {
+  buildRequestBody,
+  chatCompletionsURL,
+} from "../pipeline/requestBuilder";
+import { buildSystem, type DocumentContext } from "../pipeline/systemPrompt";
+import type { Transport } from "../pipeline/transport";
+import type {
+  AnswerTurn,
+  Conversation,
+  QuestionContext,
+  QuestionTurn,
+} from "./schema";
+import { tempTitle } from "./schema";
+
+export interface AskProgress {
+  content: string;
+  reasoning: string;
+}
+
+export interface AskInput {
+  conversation: Conversation;
+  profile: Profile;
+  model: Model;
+  apiKey: string;
+  question: string;
+  context?: QuestionContext;
+  attachment: DocumentContext;
+  images?: ImageRef[];
+  transport?: Transport;
+  signal?: AbortSignal;
+  onUpdate?: (progress: AskProgress) => void;
+  now?: () => number;
+  newId?: () => string;
+}
+
+export interface AskResult {
+  conversation: Conversation;
+  question: QuestionTurn;
+  answer: AnswerTurn;
+}
+
+function defaultId(): string {
+  const crypto = globalThis.crypto;
+  if (crypto?.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return Math.random().toString(36).slice(2);
+}
+
+function buildContext(
+  conversation: Conversation,
+  context?: QuestionContext,
+): QuestionContext {
+  const built: QuestionContext = {
+    imageHashes: context?.imageHashes ?? [],
+    carryFullText: context?.carryFullText ?? conversation.carryFullText,
+  };
+  if (context?.selection) {
+    built.selection = context.selection;
+  }
+  if (context?.fullTextHash) {
+    built.fullTextHash = context.fullTextHash;
+  }
+  return built;
+}
+
+/**
+ * 提问用例：装配 system 与历史 → 发送流式请求 → 以提问/回答两条 turn 落回对话。
+ * 终态写盘由调用方负责，流式 delta 不写盘。
+ */
+export async function ask(input: AskInput): Promise<AskResult> {
+  const now = input.now ?? (() => Date.now());
+  const newId = input.newId ?? defaultId;
+  const conversation = input.conversation;
+  const context = buildContext(conversation, input.context);
+
+  const question: QuestionTurn = {
+    kind: "question",
+    id: newId(),
+    text: input.question,
+    createdAt: now(),
+    context,
+    profileId: input.profile.id,
+    modelId: input.model.id,
+  };
+
+  const system = buildSystem(input.attachment, {
+    carryFullText: context.carryFullText,
+  });
+  const body = buildRequestBody({
+    profile: input.profile,
+    model: input.model,
+    system,
+    history: conversation.turns,
+    question,
+    images: input.images,
+  });
+
+  const outcome = await streamChat({
+    url: chatCompletionsURL(input.profile),
+    apiKey: input.apiKey,
+    body,
+    transport: input.transport,
+    signal: input.signal,
+    onDelta: input.onUpdate,
+  });
+
+  const answer: AnswerTurn = {
+    kind: "answer",
+    id: newId(),
+    content: outcome.content,
+    status: outcome.status,
+  };
+  if (outcome.reasoning) {
+    answer.reasoning = outcome.reasoning;
+  }
+  if (outcome.usage) {
+    const usage = { ...outcome.usage };
+    if (typeof input.model.contextWindow === "number") {
+      usage.contextWindow = input.model.contextWindow;
+    }
+    answer.usage = usage;
+  }
+  if (outcome.status === "error") {
+    answer.errorText = outcome.errorText;
+  }
+
+  const isFirstQuestion = conversation.turns.length === 0;
+  const title =
+    isFirstQuestion && conversation.titleSource === "temp"
+      ? tempTitle(input.question)
+      : conversation.title;
+
+  return {
+    conversation: {
+      ...conversation,
+      title,
+      updatedAt: now(),
+      turns: [...conversation.turns, question, answer],
+    },
+    question,
+    answer,
+  };
+}

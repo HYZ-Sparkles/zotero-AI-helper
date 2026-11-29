@@ -1,0 +1,13 @@
+.zah-answer-body {
+  min-width: 0;
+  font-size: var(--zah-fs-reading);
+  line-height: 1.65;
+  color: var(--zah-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.zah-answer-body :is(pre, table, .katex-display) {
+  max-width: 100%;
+  overflow-x: auto;
+}

@@ -1,0 +1,100 @@
+.zah-question {
+  align-self: flex-end;
+  max-width: 85%;
+  min-width: 0;
+  padding: var(--zah-sp-2) var(--zah-sp-3);
+  border-radius: var(--zah-r-lg);
+  background: var(--zah-question-bg);
+  font-size: var(--zah-fs-body);
+  line-height: 1.5;
+  color: var(--zah-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (min-width: 480px) {
+  .zah-question {
+    max-width: 75%;
+  }
+}
+
+@media (max-width: 359px) {
+  .zah-question {
+    max-width: 90%;
+  }
+}
+
+.zah-answer {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--zah-sp-2);
+  overflow-wrap: anywhere;
+}
+
+.zah-stopped {
+  font-size: var(--zah-fs-micro);
+  line-height: 1.4;
+  color: var(--zah-text-tertiary);
+}
+
+.zah-error {
+  padding: 6px var(--zah-sp-2);
+  border: 1px solid rgb(179 55 43 / 40%);
+  border-radius: var(--zah-r-sm);
+  background: var(--zah-danger-bg);
+  font-size: var(--zah-fs-small);
+  line-height: 1.5;
+  color: var(--zah-danger);
+  overflow-wrap: anywhere;
+}
+
+.zah-reasoning {
+  display: flex;
+  flex-direction: column;
+  gap: var(--zah-sp-1);
+  padding: var(--zah-sp-1) var(--zah-sp-2);
+  border: 1px solid var(--zah-border-hairline);
+  border-radius: var(--zah-r-sm);
+  background: var(--zah-bg-subtle);
+}
+
+.zah-reasoning-label {
+  font-size: var(--zah-fs-small);
+  line-height: 1.4;
+  color: var(--zah-text-secondary);
+}
+
+.zah-reasoning-body {
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: var(--zah-fs-small);
+  line-height: 1.6;
+  color: var(--zah-text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.zah-reasoning-live {
+  border-left: 2px solid var(--zah-accent);
+}
+
+.zah-empty {
+  margin: auto;
+  padding-block: var(--zah-sp-8);
+  text-align: center;
+}
+
+.zah-empty-title {
+  font-size: var(--zah-fs-body);
+  line-height: 1.4;
+  color: var(--zah-text-secondary);
+}
+
+.zah-empty-hint {
+  max-width: 240px;
+  margin: var(--zah-sp-1) auto 0;
+  font-size: var(--zah-fs-small);
+  line-height: 1.5;
+  color: var(--zah-text-tertiary);
+}

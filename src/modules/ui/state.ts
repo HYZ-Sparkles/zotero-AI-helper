@@ -1,0 +1,237 @@
+import type {
+  AnswerStatus,
+  Conversation,
+  QuestionTurn,
+  Turn,
+} from "../conversation/schema";
+import type { ProfilesDocument } from "../profiles/schema";
+import { resolveModel } from "../profiles/resolve";
+
+export type NoticeKind = "info" | "warning" | "danger";
+
+export interface Notice {
+  text: string;
+  kind: NoticeKind;
+}
+
+export interface SelectionChip {
+  text: string;
+  pageLabels: number[];
+}
+
+export interface ImageChip {
+  hash: string;
+  byteLength: number;
+  /** false 表示当前模型非多模态，缩略图显示「未发送」遮罩。 */
+  sent: boolean;
+}
+
+export interface ReasoningView {
+  text: string;
+  state: "streaming" | "done" | "stopped";
+}
+
+export type TurnView =
+  | {
+      kind: "question";
+      id: string;
+      text: string;
+      selection: SelectionChip | null;
+      images: ImageChip[];
+      carryFullText: boolean;
+    }
+  | {
+      kind: "answer";
+      id: string;
+      content: string;
+      status: AnswerStatus;
+      errorText: string | null;
+      reasoning: ReasoningView | null;
+    };
+
+export interface ModelChoice {
+  profileId: string;
+  profileName: string;
+  modelId: string;
+  modelName: string;
+}
+
+export interface UsageStatus {
+  hasUsage: boolean;
+  cachedPercent: number | null;
+  contextPercent: number | null;
+  tokensText: string;
+}
+
+export interface ComposerState {
+  draft: string;
+  selection: SelectionChip | null;
+  images: ImageChip[];
+  streaming: boolean;
+  sendEnabled: boolean;
+  unknownCommand: string | null;
+}
+
+export interface PanelState {
+  conversation: { id: string; title: string; carryFullText: boolean };
+  turns: TurnView[];
+  composer: ComposerState;
+  models: { current: ModelChoice | null; configured: boolean };
+  notice: Notice | null;
+  usage: UsageStatus;
+  needsProfileSetup: boolean;
+}
+
+export interface ViewInput {
+  conversation: Conversation;
+  profiles: ProfilesDocument;
+  draft: string;
+  streaming: boolean;
+  notice: Notice | null;
+  unknownCommand?: string | null;
+  /** 流式期间尚未落回对话的正文与思考。 */
+  pending?: { content: string; reasoning: string };
+}
+
+function questionView(turn: QuestionTurn): TurnView {
+  return {
+    kind: "question",
+    id: turn.id,
+    text: turn.text,
+    selection: turn.context.selection
+      ? {
+          text: turn.context.selection.text,
+          pageLabels: [...turn.context.selection.pageLabels],
+        }
+      : null,
+    images: turn.context.imageHashes.map((hash) => ({
+      hash,
+      byteLength: 0,
+      sent: true,
+    })),
+    carryFullText: turn.context.carryFullText,
+  };
+}
+
+function turnView(turn: Turn): TurnView {
+  if (turn.kind === "question") {
+    return questionView(turn);
+  }
+  return {
+    kind: "answer",
+    id: turn.id,
+    content: turn.content,
+    status: turn.status,
+    errorText: turn.errorText ?? null,
+    reasoning: turn.reasoning
+      ? {
+          text: turn.reasoning,
+          state: turn.status === "stopped" ? "stopped" : "done",
+        }
+      : null,
+  };
+}
+
+function formatTokens(value: number): string {
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1)}M`;
+  }
+  if (value >= 1000) {
+    return `${Math.round(value / 1000)}K`;
+  }
+  return String(value);
+}
+
+function usageStatus(turns: Turn[]): UsageStatus {
+  const empty: UsageStatus = {
+    hasUsage: false,
+    cachedPercent: null,
+    contextPercent: null,
+    tokensText: "",
+  };
+  const lastUsage = [...turns]
+    .reverse()
+    .find((turn) => turn.kind === "answer" && turn.usage) as
+    Extract<Turn, { kind: "answer" }> | undefined;
+  if (!lastUsage?.usage) {
+    return empty;
+  }
+  const usage = lastUsage.usage;
+  const status: UsageStatus = {
+    hasUsage: true,
+    cachedPercent:
+      typeof usage.cached === "number" && usage.prompt > 0
+        ? Math.round((usage.cached / usage.prompt) * 100)
+        : null,
+    contextPercent: null,
+    tokensText: `${formatTokens(usage.prompt + usage.completion)}/${usage.contextWindow ? formatTokens(usage.contextWindow) : "?"}`,
+  };
+  if (usage.contextWindow) {
+    status.contextPercent =
+      Math.round(
+        ((usage.prompt + usage.completion) / usage.contextWindow) * 1000,
+      ) / 10;
+  }
+  return status;
+}
+
+function modelChoice(
+  profiles: ProfilesDocument,
+  conversation: Conversation,
+): ModelChoice | null {
+  const resolved = resolveModel(
+    profiles,
+    conversation.currentProfileId,
+    conversation.modelByProfile[conversation.currentProfileId],
+  );
+  if (!resolved) {
+    return null;
+  }
+  return {
+    profileId: resolved.profile.id,
+    profileName: resolved.profile.name,
+    modelId: resolved.model.id,
+    modelName: resolved.model.displayName || resolved.model.modelName,
+  };
+}
+
+/** 视图状态的唯一入口：面板骨架只按本函数的输出渲染。 */
+export function derivePanelState(input: ViewInput): PanelState {
+  const { conversation, profiles } = input;
+  const turns = conversation.turns.map(turnView);
+  if (input.streaming && input.pending) {
+    turns.push({
+      kind: "answer",
+      id: "pending-answer",
+      content: input.pending.content,
+      status: "ok",
+      errorText: null,
+      reasoning: input.pending.reasoning
+        ? { text: input.pending.reasoning, state: "streaming" }
+        : null,
+    });
+  }
+  const current = modelChoice(profiles, conversation);
+  const needsProfileSetup = current === null;
+  return {
+    conversation: {
+      id: conversation.id,
+      title: conversation.title,
+      carryFullText: conversation.carryFullText,
+    },
+    turns,
+    composer: {
+      draft: input.draft,
+      selection: null,
+      images: [],
+      streaming: input.streaming,
+      sendEnabled:
+        !input.streaming && !needsProfileSetup && input.draft.trim().length > 0,
+      unknownCommand: input.unknownCommand ?? null,
+    },
+    models: { current, configured: profiles.profiles.length > 0 },
+    notice: input.notice,
+    usage: usageStatus(conversation.turns),
+    needsProfileSetup,
+  };
+}

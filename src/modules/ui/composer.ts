@@ -1,0 +1,153 @@
+import { createIcon } from "./icons";
+import type { PanelState, UsageStatus } from "./state";
+
+export interface ComposerHandlers {
+  onDraft(text: string): void;
+  onSend(): void;
+  onStop(): void;
+}
+
+const MIN_HEIGHT_PX = 44;
+const MAX_HEIGHT_PX = 160;
+
+function usageText(usage: UsageStatus): string {
+  if (!usage.hasUsage) {
+    return "";
+  }
+  const parts: string[] = [];
+  if (usage.cachedPercent !== null) {
+    parts.push(`缓存命中 ${usage.cachedPercent}%`);
+  }
+  if (usage.contextPercent !== null) {
+    parts.push(`上下文 ${usage.contextPercent}%`);
+  }
+  if (usage.tokensText) {
+    parts.push(usage.tokensText);
+  }
+  return parts.join(" · ");
+}
+
+function modelText(state: PanelState): string {
+  const current = state.models.current;
+  if (!current) {
+    return "尚未配置模型 · 打开偏好设置";
+  }
+  return `${current.profileName} · ${current.modelName}`;
+}
+
+/**
+ * 输入区渲染 = f(state)：DOM 骨架只建一次，之后每次只同步文本、图标与
+ * 可用态，避免每次流式增量重建 textarea 造成光标丢失。
+ */
+export function createComposer(
+  root: HTMLElement,
+  handlers: ComposerHandlers,
+): (state: PanelState) => void {
+  const doc = root.ownerDocument as Document;
+  root.classList.add("zah-composer");
+
+  const notice = doc.createElement("div");
+  notice.className = "zah-notice";
+  notice.hidden = true;
+
+  const unknown = doc.createElement("div");
+  unknown.className = "zah-unknown-command";
+  unknown.hidden = true;
+
+  const toolbar = doc.createElement("div");
+  toolbar.className = "zah-toolbar";
+
+  const textarea = doc.createElement("textarea");
+  textarea.className = "zah-textarea";
+  textarea.rows = 2;
+  textarea.placeholder = "提问，或 /new 新建对话 · /retry 撤回上一条";
+
+  const footer = doc.createElement("div");
+  footer.className = "zah-footer";
+  const status = doc.createElement("div");
+  status.className = "zah-status";
+  const modelButton = doc.createElement("button");
+  modelButton.type = "button";
+  modelButton.className = "zah-model-button";
+  footer.append(status, modelButton);
+
+  root.append(notice, unknown, toolbar, textarea, footer);
+
+  let composing = false;
+  textarea.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  textarea.addEventListener("compositionend", () => {
+    composing = false;
+  });
+  textarea.addEventListener("input", () => {
+    handlers.onDraft(textarea.value);
+  });
+  textarea.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || event.shiftKey) {
+      return;
+    }
+    if (composing || event.isComposing) {
+      return;
+    }
+    event.preventDefault();
+    if (textarea.value.trim()) {
+      handlers.onSend();
+    }
+  });
+  const stopButton = doc.createElement("button");
+  stopButton.type = "button";
+  stopButton.className = "zah-icon-button zah-stop";
+  stopButton.title = "停止";
+  stopButton.append(createIcon(doc, "square"));
+  stopButton.addEventListener("click", () => handlers.onStop());
+
+  const sendButton = doc.createElement("button");
+  sendButton.type = "button";
+  sendButton.className = "zah-icon-button zah-send";
+  sendButton.title = "发送";
+  sendButton.append(createIcon(doc, "arrow-up"));
+  sendButton.addEventListener("click", () => handlers.onSend());
+  toolbar.append(sendButton, stopButton);
+
+  let lastValue = "";
+
+  const resize = () => {
+    textarea.style.height = "auto";
+    const next = Math.min(
+      Math.max(textarea.scrollHeight, MIN_HEIGHT_PX),
+      MAX_HEIGHT_PX,
+    );
+    textarea.style.height = `${next}px`;
+  };
+
+  return (state: PanelState) => {
+    const composer = state.composer;
+
+    notice.hidden = !state.notice;
+    if (state.notice) {
+      notice.textContent = state.notice.text;
+      notice.dataset.kind = state.notice.kind;
+    }
+
+    unknown.hidden = !composer.unknownCommand;
+    if (composer.unknownCommand) {
+      unknown.textContent = `未知命令 ${composer.unknownCommand}`;
+    }
+
+    stopButton.hidden = !composer.streaming;
+    sendButton.hidden = composer.streaming;
+    sendButton.disabled = !composer.sendEnabled;
+
+    if (textarea.value !== composer.draft || lastValue !== composer.draft) {
+      textarea.value = composer.draft;
+      lastValue = composer.draft;
+      resize();
+    }
+    textarea.disabled = false;
+
+    status.textContent = usageText(state.usage);
+    modelButton.textContent = modelText(state);
+    modelButton.disabled = true;
+  };
+}
