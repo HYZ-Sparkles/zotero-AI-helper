@@ -39,7 +39,8 @@ docs(agents): 新增 Agent skills 配置
 
 ## 仓库 guardrails
 
-- 二进制不入库：`.githooks/pre-commit` 拒绝图片 / 媒体 / 可执行文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
+- 提交检查：`.githooks/pre-commit` 拒绝冲突标记、空白错误和未列入白名单的二进制文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
+- PR 检查：GitHub Actions 运行 `lint:check`、`test:seam1` 和 `build`；真实 Zotero 验收仍以 `docs/agents/seam2-runbook.md` 的证据为准。
 
 ## 子代理委派
 

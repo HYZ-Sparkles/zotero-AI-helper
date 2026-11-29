@@ -3,6 +3,11 @@
 # 需要放行时：把路径前缀加进 ALLOWED；一次性绕过用 git commit --no-verify，并在 body 写明理由。
 ALLOWED='^(docs/images/|addon/content/icons/)'
 
+if ! git diff --cached --check; then
+  echo "pre-commit: 暂存内容包含冲突标记或空白错误；修复后重新 git add。" >&2
+  exit 1
+fi
+
 staged=$(git diff --cached --name-only --diff-filter=ACMR -z | tr '\0' '\n')
 bad=$(printf '%s\n' "$staged" | grep -iE '\.(png|jpe?g|gif|webp|bmp|ico|mp4|mov|mkv|zip|7z|exe|dll)$' | grep -vE "$ALLOWED" | grep -v '^$')
 
