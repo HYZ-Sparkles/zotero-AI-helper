@@ -95,6 +95,9 @@ export function createComposer(
       handlers.onSend();
     }
   });
+  const sendSlot = doc.createElement("div");
+  sendSlot.className = "zah-send-slot";
+
   const stopButton = doc.createElement("button");
   stopButton.type = "button";
   stopButton.className = "zah-icon-button zah-stop";
@@ -108,18 +111,18 @@ export function createComposer(
   sendButton.title = "发送";
   sendButton.append(createIcon(doc, "arrow-up"));
   sendButton.addEventListener("click", () => handlers.onSend());
-  toolbar.append(sendButton, stopButton);
 
-  let lastValue = "";
+  sendSlot.append(sendButton, stopButton);
+  toolbar.append(sendSlot);
 
   const resize = () => {
     textarea.style.height = "auto";
-    const next = Math.min(
-      Math.max(textarea.scrollHeight, MIN_HEIGHT_PX),
-      MAX_HEIGHT_PX,
-    );
+    const content = textarea.scrollHeight;
+    const next = Math.min(Math.max(content, MIN_HEIGHT_PX), MAX_HEIGHT_PX);
     textarea.style.height = `${next}px`;
+    textarea.classList.toggle("zah-textarea-at-max", content > MAX_HEIGHT_PX);
   };
+  resize();
 
   return (state: PanelState) => {
     const composer = state.composer;
@@ -135,13 +138,15 @@ export function createComposer(
       unknown.textContent = `未知命令 ${composer.unknownCommand}`;
     }
 
-    stopButton.hidden = !composer.streaming;
-    sendButton.hidden = composer.streaming;
+    sendSlot.dataset.streaming = String(composer.streaming);
     sendButton.disabled = !composer.sendEnabled;
+    sendButton.tabIndex = composer.streaming ? -1 : 0;
+    sendButton.setAttribute("aria-hidden", String(composer.streaming));
+    stopButton.tabIndex = composer.streaming ? 0 : -1;
+    stopButton.setAttribute("aria-hidden", String(!composer.streaming));
 
-    if (textarea.value !== composer.draft || lastValue !== composer.draft) {
+    if (textarea.value !== composer.draft) {
       textarea.value = composer.draft;
-      lastValue = composer.draft;
       resize();
     }
     textarea.disabled = false;

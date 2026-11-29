@@ -24,6 +24,49 @@
   }
 }
 
+.zah-question-text {
+  min-width: 0;
+}
+
+.zah-back-to-latest {
+  position: absolute;
+  left: 50%;
+  bottom: var(--zah-sp-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--zah-sp-1);
+  height: 28px;
+  padding: 0 var(--zah-sp-2);
+  border: 1px solid var(--zah-border-hairline);
+  border-radius: var(--zah-r-md);
+  background: var(--zah-bg-overlay);
+  box-shadow: var(--zah-shadow-popover);
+  font-family: var(--zah-font-ui);
+  font-size: var(--zah-fs-small);
+  line-height: 1.4;
+  color: var(--zah-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition:
+    background-color var(--zah-dur-fast) var(--zah-ease),
+    color var(--zah-dur-fast) var(--zah-ease);
+}
+
+.zah-back-to-latest:hover {
+  background: var(--zah-bg-subtle);
+  color: var(--zah-text);
+}
+
+.zah-back-to-latest[hidden] {
+  display: none;
+}
+
+.zah-back-to-latest svg {
+  width: 14px;
+  height: 14px;
+}
+
 .zah-answer {
   min-width: 0;
   display: flex;
