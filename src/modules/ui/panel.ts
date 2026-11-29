@@ -365,18 +365,18 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         model: resolvedModel.model,
         apiKey,
         question: text,
-        context: selection
-          ? selectionQuestionContext(
-              selection,
-              session.conversation.carryFullText,
-            )
-          : undefined,
         pageTexts: selection?.pageTexts,
         attachment: {
           title: context.title,
           abstract: context.abstract,
         },
         context: {
+          ...(selection
+            ? selectionQuestionContext(
+                selection,
+                session.conversation.carryFullText,
+              )
+            : {}),
           imageHashes,
           carryFullText: session.conversation.carryFullText,
         },
