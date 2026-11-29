@@ -434,7 +434,7 @@ export function mountProfilesEditor(win: Window): void {
     endpointInput.value = baseURLValue;
     const preset = presetForBaseURL(baseURLValue);
     endpointSelect.value = preset?.baseURL ?? "";
-    setEndpointMode(!preset);
+    setEndpointMode(!!baseURLValue.trim() && !preset);
     updateEndpointHint();
     keyInput.value = "";
     keyInput.type = "password";
