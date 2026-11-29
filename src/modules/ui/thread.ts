@@ -1,6 +1,7 @@
 import { createIcon } from "./icons";
+import { pageLabelText } from "../context/materials";
 import { createHtmlSanitizer, renderAnswerHtml } from "./markdown";
-import type { PanelState, TurnView } from "./state";
+import type { PanelState, SelectionChip, TurnView } from "./state";
 
 export const FOLLOW_THRESHOLD_PX = 48;
 
@@ -54,6 +55,35 @@ function replaceWithHtml(doc: Document, target: Element, html: string): void {
   target.replaceChildren(fragment);
 }
 
+/** 材料条：提问固定携带的选中文字可在这里核对，展开后才显示原文。 */
+function renderSelectionMaterial(
+  doc: Document,
+  selection: SelectionChip,
+): Element {
+  const block = doc.createElement("div");
+  block.className = "zah-materials";
+  const toggle = doc.createElement("button");
+  toggle.type = "button";
+  toggle.className = "zah-materials-toggle";
+  toggle.setAttribute("aria-expanded", "false");
+  const label = doc.createElement("span");
+  label.className = "zah-materials-label";
+  const pages = pageLabelText(selection.pageLabels);
+  label.textContent = pages ? `选中文字 · ${pages}` : "选中文字";
+  toggle.append(createIcon(doc, "chevron-down"), label);
+  const text = doc.createElement("div");
+  text.className = "zah-materials-text";
+  text.textContent = selection.text;
+  text.hidden = true;
+  toggle.addEventListener("click", () => {
+    const open = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", String(!open));
+    text.hidden = open;
+  });
+  block.append(toggle, text);
+  return block;
+}
+
 function renderQuestion(
   doc: Document,
   turn: Extract<TurnView, { kind: "question" }>,
@@ -65,6 +95,9 @@ function renderQuestion(
   text.className = "zah-question-text";
   text.textContent = turn.text;
   block.append(text);
+  if (turn.selection) {
+    block.append(renderSelectionMaterial(doc, turn.selection));
+  }
   return block;
 }
 
