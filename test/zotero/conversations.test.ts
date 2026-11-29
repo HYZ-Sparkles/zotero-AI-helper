@@ -390,7 +390,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       });
     });
 
-    it("两种新建入口走同一用例：旧对话保留，当前空对话时无操作", function () {
+    it("新建用例：旧对话保留、新对话为空、当前空对话时无操作", function () {
       const asked = conversation("conversation-asked");
       const document = {
         ...emptyConversationDocument(1),

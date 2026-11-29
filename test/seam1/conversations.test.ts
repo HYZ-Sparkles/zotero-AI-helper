@@ -86,7 +86,7 @@ const alphaDefaultId = alphaDefault.id;
 const alphaTurboId = alphaTurbo.id;
 const betaDefaultId = betaDefault.id;
 
-export const profiles: ProfilesDocument = (() => {
+const profiles: ProfilesDocument = (() => {
   let document = upsertProfile(emptyProfilesDocument(), alpha);
   document = upsertProfile(document, beta);
   document = upsertModel(document, alphaId, alphaDefault);

@@ -260,6 +260,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
   });
 
   let headerTitle = "";
+  let headerAnchor: HTMLElement | null = null;
+  const onHeaderClick = (event: Event) => {
+    event.stopPropagation();
+    openConversationList();
+  };
 
   function render(): void {
     const state = currentState();
@@ -268,7 +273,23 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     if (state.conversation.title !== headerTitle) {
       headerTitle = state.conversation.title;
       context.setHeaderTitle(headerTitle);
+      syncHeaderAnchor();
     }
+  }
+
+  /** 宿主更新 section 标题后可能替换 label 节点，因此每次标题变化都重挂监听。 */
+  function syncHeaderAnchor(): HTMLElement | null {
+    const label = headerLabel(context.body);
+    if (label === headerAnchor) {
+      return headerAnchor;
+    }
+    headerAnchor?.removeEventListener("click", onHeaderClick);
+    headerAnchor = label;
+    if (label) {
+      label.tabIndex = -1;
+      label.addEventListener("click", onHeaderClick);
+    }
+    return headerAnchor;
   }
 
   function focusComposer(): void {
@@ -276,7 +297,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
   }
 
   function openConversationList(): void {
-    const anchor = headerLabel(context.body);
+    const anchor = syncHeaderAnchor();
     if (!anchor) {
       return;
     }
@@ -528,15 +549,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     openConversationList,
   });
 
-  const label = headerLabel(context.body);
-  const onHeaderClick = (event: Event) => {
-    event.stopPropagation();
-    openConversationList();
-  };
-  if (label) {
-    label.tabIndex = -1;
-    label.addEventListener("click", onHeaderClick);
-  }
+  syncHeaderAnchor();
 
   return {
     dispose() {
@@ -545,7 +558,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         clearTimeout(session.noticeTimer);
       }
       activations.delete(context.body);
-      label?.removeEventListener("click", onHeaderClick);
+      headerAnchor?.removeEventListener("click", onHeaderClick);
       conversationList.close();
       modelMenu.close();
       threadRoot.replaceChildren();
