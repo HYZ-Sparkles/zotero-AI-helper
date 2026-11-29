@@ -1,2 +1,10 @@
 # 原型截图：本地生成、不入库（需要时用 ego-browser 重新生成）
 prototype/screens/
+
+# 插件构建与本地开发产物
+node_modules/
+.scaffold/
+.env
+*.xpi
+.seam2/
+*.tsbuildinfo
