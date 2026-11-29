@@ -8,3 +8,6 @@ node_modules/
 *.xpi
 .seam2/
 *.tsbuildinfo
+
+# KaTeX 资源由 npm run build 从 node_modules 生成，不入库
+addon/content/vendor/katex/
