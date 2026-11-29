@@ -18,6 +18,11 @@ import {
   writeConversationDocument,
 } from "../conversation/store";
 import {
+  purgeConversationAssets,
+  restoreConversation,
+  trashedConversations,
+} from "../conversation/trash";
+import {
   KEY_DECRYPT_SUMMARY,
   logError,
   logKeyDecryptFailure,
@@ -269,8 +274,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
 
   const conversationList = createConversationList(win, {
     onSwitch: (conversationId) => switchConversation(conversationId),
-    onRename: (conversationId, title) => renameConversation(conversationId, title),
+    onRename: (conversationId, title) =>
+      renameConversation(conversationId, title),
     onTrash: (conversationId) => moveToTrash(conversationId),
+    onRestore: (conversationId) => restoreTrashed(conversationId),
+    onPurge: (conversationId) => purgeTrashed(conversationId),
   });
   const modelMenu = createModelMenu(win, {
     onSelect: (selection) => applyModelSelection(selection),
@@ -457,6 +465,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       trashCount: session.document.conversations.filter(
         (item) => item.deletedAt,
       ).length,
+      trash: trashedConversations(session.document),
     });
   }
 
@@ -546,6 +555,26 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     session.pending = { content: "", reasoning: "" };
     render();
     void persist();
+  }
+
+  function restoreTrashed(conversationId: string): void {
+    session.document = restoreConversation({
+      document: session.document,
+      conversationId,
+    });
+    render();
+    void persist();
+  }
+
+  function purgeTrashed(conversationId: string): void {
+    void purgeConversationAssets({
+      document: session.document,
+      conversationId,
+    }).then((outcome) => {
+      session.document = outcome.document;
+      render();
+      return persist();
+    });
   }
 
   function applyModelSelection(selection: {

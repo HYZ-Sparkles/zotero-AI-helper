@@ -1,4 +1,5 @@
 import { cleanupDeletedAttachmentConversations } from "../conversation/attachmentKey";
+import { sweepExpiredTrash } from "../conversation/trash";
 import { logError } from "../pipeline/errors";
 
 const OBSERVER_ID = "zotero-ai-helper-notifier";
@@ -21,6 +22,8 @@ const notifier = {
       ["item"],
       OBSERVER_ID,
     );
+    // 启动时把所有附件文档过一遍 30 天懒清理；不做定期 GC。
+    void sweepExpiredTrash().catch(logError);
   },
   unregister(): void {
     if (observerID) {
