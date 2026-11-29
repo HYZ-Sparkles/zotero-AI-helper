@@ -3,6 +3,7 @@ import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
 import {
   createModel,
   createProfile,
+  DEFAULT_ADVANCED,
   emptyProfilesDocument,
   modelsOf,
   parseJSONObjectField,
@@ -27,9 +28,17 @@ import {
 } from "../profiles/store";
 import { KEY_DECRYPT_SUMMARY, logKeyDecryptFailure } from "../pipeline/errors";
 import { mountDiagnostics } from "./diagnostics";
+import {
+  CUSTOM_ENDPOINT,
+  ENDPOINT_PRESETS,
+  endpointLabel,
+  presetForBaseURL,
+} from "./endpoints";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
+const CONNECTION_SLOT_ID = "zah-connection-slot";
+const ADVANCED_SLOT_ID = "zah-advanced-slot";
 export const PROFILES_EDITOR_ID = "zah-profiles-editor";
 
 const KEY_STORE_UNAVAILABLE =
@@ -118,10 +127,40 @@ function field(
   return wrapper;
 }
 
-function sectionTitle(doc: Document, text: string): HTMLElement {
-  const heading = htmlElement(doc, "h3", "zah-pref-heading");
-  heading.textContent = text;
-  return heading;
+function selectField(
+  doc: Document,
+  labelText: string,
+  control: HTMLElement,
+): HTMLElement {
+  const wrapper = htmlElement(doc, "div", "zah-connection-field");
+  const label = htmlElement(doc, "label", "zah-pref-label zah-select-label");
+  const text = htmlElement(doc, "span");
+  text.textContent = labelText;
+  label.append(text, control);
+  wrapper.append(label);
+  return wrapper;
+}
+
+function paramField(
+  doc: Document,
+  labelText: string,
+  input: HTMLInputElement,
+  toggle: HTMLElement,
+): HTMLElement {
+  const wrapper = htmlElement(doc, "div", "zah-param-toggle");
+  const label = htmlElement(doc, "label", "zah-pref-label");
+  const text = htmlElement(doc, "span");
+  text.textContent = labelText;
+  label.append(text, input);
+  wrapper.append(label, toggle);
+  return wrapper;
+}
+
+function option(doc: Document, value: string, text: string): HTMLOptionElement {
+  const element = htmlElement(doc, "option");
+  element.value = value;
+  element.textContent = text;
+  return element;
 }
 
 function invalid(target: HTMLElement): void {
@@ -137,10 +176,6 @@ function numberOrUndefined(value: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-function advancedString(value: number | undefined): string {
-  return typeof value === "number" ? String(value) : "";
-}
-
 function jsonString(value: Record<string, unknown>): string {
   return Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
 }
@@ -154,12 +189,18 @@ function modelLabel(model: Model): string {
  * 偏好面板的配置/模型编辑器：表单只按当前选中项填充，保存时整份文档原子写回。
  */
 export function mountProfilesEditor(win: Window): void {
-  const container = win.document.getElementById(PROFILES_EDITOR_ID);
-  if (!container) {
+  const doc = win.document;
+  const legacySlot = doc.getElementById(PROFILES_EDITOR_ID);
+  const connectionRoot = doc.getElementById(CONNECTION_SLOT_ID) ?? legacySlot;
+  if (!connectionRoot) {
     return;
   }
-  const doc = win.document;
-  container.replaceChildren();
+  const advancedRoot =
+    doc.getElementById(ADVANCED_SLOT_ID) ?? legacySlot ?? connectionRoot;
+  connectionRoot.replaceChildren();
+  if (advancedRoot !== connectionRoot) {
+    advancedRoot.replaceChildren();
+  }
 
   const notice = htmlElement(doc, "div", "zah-pref-notice");
   notice.setAttribute("role", "status");
@@ -174,32 +215,46 @@ export function mountProfilesEditor(win: Window): void {
     "删除配置",
     "zah-pref-button zah-pref-danger",
   );
-  const profileSelectRow = htmlElement(doc, "div", "zah-pref-actions");
-  profileSelectRow.append(profileSelect, profileAdd, profileDelete);
+  const profileActions = htmlElement(doc, "div", "zah-pref-actions");
+  profileActions.append(profileAdd, profileDelete);
+  const profileField = selectField(doc, "当前配置", profileSelect);
+  profileField.append(profileActions);
 
   const nameInput = textInput(doc, { placeholder: "例如 Magpie" });
-  const baseURLInput = textInput(doc, {
+  const endpointSelect = htmlElement(doc, "select", "zah-pref-select");
+  endpointSelect.append(
+    option(doc, "", "保留当前地址，或选择预设…"),
+    ...ENDPOINT_PRESETS.map((preset) =>
+      option(doc, preset.baseURL, endpointLabel(preset)),
+    ),
+    option(doc, CUSTOM_ENDPOINT, "自定义…"),
+  );
+  const endpointInput = textInput(doc, {
     placeholder: "https://api.example.com/v1",
   });
+  const endpointHint = htmlElement(doc, "div", "zah-pref-hint");
+  const backToPresets = actionButton(doc, "返回预设", "zah-pref-link");
+  backToPresets.hidden = true;
+  const endpointField = selectField(doc, "接口地址", endpointSelect);
+  endpointField.append(backToPresets, endpointHint);
+
   const keyInput = textInput(doc, {
     type: "password",
     placeholder: "留空表示不修改",
   });
+  const keyToggle = actionButton(doc, "显示", "zah-pref-button");
+  keyToggle.title = "显示 / 隐藏密钥";
+  const keyRow = htmlElement(doc, "div", "zah-pref-actions");
+  keyRow.append(keyInput, keyToggle);
   const keyStatus = htmlElement(doc, "div", "zah-pref-hint");
   keyStatus.setAttribute("role", "status");
-  const temperatureInput = textInput(doc, { placeholder: "留空不发送" });
-  const maxTokensInput = textInput(doc, { placeholder: "留空不发送" });
-  const topPInput = textInput(doc, { placeholder: "留空不发送" });
-  const extraParamsInput = textArea(
-    doc,
-    '额外请求参数 JSON 对象，例如 {"extra_body":{}}；留空不发送',
-  );
-  const advancedRow = htmlElement(doc, "div", "zah-pref-row");
-  advancedRow.append(
-    field(doc, "temperature", temperatureInput),
-    field(doc, "max_tokens", maxTokensInput),
-    field(doc, "top_p", topPInput),
-  );
+  const keyField = selectField(doc, "密钥", keyRow);
+  keyField.append(keyStatus);
+
+  const saveButton = actionButton(doc, "保存连接", "zah-pref-save");
+  saveButton.disabled = true;
+  const saveRow = htmlElement(doc, "div", "zah-pref-actions");
+  saveRow.append(saveButton);
 
   const modelSelect = htmlElement(doc, "select", "zah-pref-select");
   const modelAdd = actionButton(doc, "新增模型");
@@ -209,53 +264,84 @@ export function mountProfilesEditor(win: Window): void {
     "zah-pref-button zah-pref-danger",
   );
   const modelDefault = actionButton(doc, "设为默认");
-  const modelSelectRow = htmlElement(doc, "div", "zah-pref-actions");
-  modelSelectRow.append(modelSelect, modelAdd, modelDelete, modelDefault);
+  const modelActions = htmlElement(doc, "div", "zah-pref-actions");
+  modelActions.append(modelAdd, modelDelete, modelDefault);
+  const modelField = selectField(doc, "当前默认模型", modelSelect);
+  modelField.append(modelActions);
 
-  const modelNameInput = textInput(doc, { placeholder: "例如 glm-4.6" });
+  const temperatureInput = textInput(doc, { placeholder: "推荐 0.2" });
+  const maxTokensInput = textInput(doc, { placeholder: "推荐 4096" });
+  const topPInput = textInput(doc, { placeholder: "推荐 1" });
+  const temperatureToggle = checkbox(doc, "发送此参数");
+  const maxTokensToggle = checkbox(doc, "发送此参数");
+  const topPToggle = checkbox(doc, "发送此参数");
+  const advancedRow = htmlElement(doc, "div", "zah-pref-row");
+  advancedRow.append(
+    paramField(doc, "temperature", temperatureInput, temperatureToggle.wrapper),
+    paramField(doc, "max_tokens", maxTokensInput, maxTokensToggle.wrapper),
+    paramField(doc, "top_p", topPInput, topPToggle.wrapper),
+  );
+  const advancedHint = htmlElement(doc, "div", "zah-pref-hint");
+  advancedHint.textContent =
+    "少数推理模型不接受 temperature / top_p。若接口报错提示参数不支持，取消勾选对应项即可；清空输入框同样等于不发送。";
+
+  const extraParamsInput = textArea(
+    doc,
+    '额外请求参数 JSON 对象，例如 {"extra_body":{}}；留空不发送',
+  );
+  const reasoningParamsInput = textArea(
+    doc,
+    '思考参数 JSON 对象，例如 {"reasoning_effort":"medium"}；留空不发送',
+  );
+  const modelNameInput = textInput(doc, {
+    placeholder: "接口不支持 /models 时可手输，例如 glm-4.6",
+  });
   const displayNameInput = textInput(doc, {
     placeholder: "可选，侧边栏显示用",
   });
   const contextWindowInput = textInput(doc, { placeholder: "可选，token 数" });
   const multimodal = checkbox(doc, "支持图片输入");
   const showReasoning = checkbox(doc, "显示思考过程");
-  const reasoningParamsInput = textArea(
-    doc,
-    '思考参数 JSON 对象，例如 {"reasoning_effort":"medium"}；留空不发送',
-  );
   const modelRow = htmlElement(doc, "div", "zah-pref-row");
   modelRow.append(
-    field(doc, "接口模型名", modelNameInput),
+    field(doc, "接口模型名（兜底）", modelNameInput),
     field(doc, "显示名", displayNameInput),
     field(doc, "上下文窗口", contextWindowInput),
   );
   const toggleRow = htmlElement(doc, "div", "zah-pref-actions");
   toggleRow.append(multimodal.wrapper, showReasoning.wrapper);
 
-  const saveButton = actionButton(doc, "保存", "zah-pref-save");
-
-  container.append(
+  connectionRoot.append(
     notice,
-    sectionTitle(doc, "模型配置"),
-    profileSelectRow,
+    profileField,
     field(doc, "配置名称", nameInput),
-    field(doc, "接口地址", baseURLInput),
-    field(doc, "密钥", keyInput),
-    keyStatus,
+    endpointField,
+    keyField,
+    saveRow,
+    status,
+  );
+  advancedRoot.append(
     advancedRow,
+    advancedHint,
     field(doc, "额外请求参数", extraParamsInput),
-    sectionTitle(doc, "模型"),
-    modelSelectRow,
+    field(doc, "思考参数", reasoningParamsInput),
+    modelField,
     modelRow,
     toggleRow,
-    field(doc, "思考参数", reasoningParamsInput),
-    saveButton,
-    status,
   );
 
   let current: ProfilesDocument = emptyProfilesDocument();
   let profileId = "";
   let modelId = "";
+  let dirty = false;
+  let baseURLValue = "";
+  const advancedInputs: Array<
+    [HTMLInputElement, HTMLInputElement, "temperature" | "max_tokens" | "top_p"]
+  > = [
+    [temperatureInput, temperatureToggle.input, "temperature"],
+    [maxTokensInput, maxTokensToggle.input, "max_tokens"],
+    [topPInput, topPToggle.input, "top_p"],
+  ];
 
   const report = (text: string, kind: FeedbackKind) => {
     status.textContent = text;
@@ -273,6 +359,35 @@ export function mountProfilesEditor(win: Window): void {
     keyStatus.dataset.kind = kind;
   };
 
+  const activeEndpointControl = () =>
+    endpointInput.parentElement ? endpointInput : endpointSelect;
+
+  const setEndpointMode = (custom: boolean) => {
+    if (custom && !endpointInput.parentElement) {
+      endpointSelect.replaceWith(endpointInput);
+    } else if (!custom && !endpointSelect.parentElement) {
+      endpointInput.replaceWith(endpointSelect);
+    }
+    backToPresets.hidden = !custom;
+  };
+
+  const updateEndpointHint = () => {
+    const base = baseURLValue.trim().replace(/\/+$/, "");
+    endpointHint.textContent = base
+      ? `GET ${base}/models`
+      : "选择预设后自动填入接口地址与配置名";
+  };
+
+  const markDirty = () => {
+    dirty = true;
+    saveButton.disabled = !profileId;
+  };
+
+  const setClean = () => {
+    dirty = false;
+    saveButton.disabled = true;
+  };
+
   const selectedProfile = (): Profile | undefined =>
     current.profiles.find((profile) => profile.id === profileId);
   const selectedModel = (): Model | undefined =>
@@ -280,39 +395,58 @@ export function mountProfilesEditor(win: Window): void {
 
   const refreshSelectors = () => {
     profileSelect.replaceChildren();
-    for (const profile of current.profiles) {
-      const option = htmlElement(doc, "option");
-      option.value = profile.id;
-      option.textContent = profile.name || UNNAMED_PROFILE;
-      profileSelect.append(option);
+    if (!current.profiles.length) {
+      profileSelect.append(option(doc, "", "暂无配置，点新增"));
+    } else {
+      for (const profile of current.profiles) {
+        profileSelect.append(
+          option(doc, profile.id, profile.name || UNNAMED_PROFILE),
+        );
+      }
+      profileSelect.value = profileId;
     }
-    profileSelect.value = profileId;
+    profileSelect.disabled = !current.profiles.length;
 
     modelSelect.replaceChildren();
-    for (const model of modelsOf(current, profileId)) {
-      const option = htmlElement(doc, "option");
-      option.value = model.id;
-      option.textContent = modelLabel(model);
-      modelSelect.append(option);
+    const models = modelsOf(current, profileId);
+    if (!models.length) {
+      modelSelect.append(option(doc, "", "暂无模型，先在②区添加"));
+    } else {
+      for (const model of models) {
+        modelSelect.append(option(doc, model.id, modelLabel(model)));
+      }
+      modelSelect.value = modelId;
     }
-    modelSelect.value = modelId;
+    modelSelect.disabled = !models.length;
 
     profileDelete.disabled = !selectedProfile();
     modelAdd.disabled = !profileId;
     modelDelete.disabled = !selectedModel();
     modelDefault.disabled = !selectedModel() || selectedModel()!.isDefault;
-    saveButton.disabled = !profileId;
+    saveButton.disabled = !profileId || !dirty;
   };
 
   const fillForm = () => {
     const profile = selectedProfile();
     const model = selectedModel();
     nameInput.value = profile?.name ?? "";
-    baseURLInput.value = profile?.baseURL ?? "";
+    baseURLValue = profile?.baseURL ?? "";
+    endpointInput.value = baseURLValue;
+    const preset = presetForBaseURL(baseURLValue);
+    endpointSelect.value = preset?.baseURL ?? "";
+    setEndpointMode(!preset);
+    updateEndpointHint();
     keyInput.value = "";
-    temperatureInput.value = advancedString(profile?.advanced.temperature);
-    maxTokensInput.value = advancedString(profile?.advanced.max_tokens);
-    topPInput.value = advancedString(profile?.advanced.top_p);
+    keyInput.type = "password";
+    keyToggle.textContent = "显示";
+    for (const [input, toggle, key] of advancedInputs) {
+      const value = profile?.advanced[key];
+      input.value =
+        typeof value === "number"
+          ? String(value)
+          : String(DEFAULT_ADVANCED[key] ?? "");
+      toggle.checked = typeof value === "number";
+    }
     extraParamsInput.value = profile ? jsonString(profile.extraParams) : "";
     modelNameInput.value = model?.modelName ?? "";
     displayNameInput.value = model?.displayName ?? "";
@@ -345,6 +479,7 @@ export function mountProfilesEditor(win: Window): void {
   };
 
   const render = () => {
+    setClean();
     refreshSelectors();
     fillForm();
     void keyStatusFor(selectedProfile());
@@ -379,6 +514,61 @@ export function mountProfilesEditor(win: Window): void {
     modelId = modelSelect.value;
     render();
   });
+
+  endpointSelect.addEventListener("change", () => {
+    const value = endpointSelect.value;
+    if (value === CUSTOM_ENDPOINT) {
+      setEndpointMode(true);
+      markDirty();
+      return;
+    }
+    const preset = presetForBaseURL(value);
+    if (!preset) {
+      return;
+    }
+    baseURLValue = preset.baseURL;
+    endpointInput.value = preset.baseURL;
+    nameInput.value = preset.suggestedName;
+    updateEndpointHint();
+    markDirty();
+  });
+
+  endpointInput.addEventListener("input", () => {
+    baseURLValue = endpointInput.value;
+    updateEndpointHint();
+    markDirty();
+  });
+
+  backToPresets.addEventListener("click", () => {
+    endpointSelect.value = presetForBaseURL(baseURLValue)?.baseURL ?? "";
+    setEndpointMode(false);
+    updateEndpointHint();
+  });
+
+  keyToggle.addEventListener("click", () => {
+    const visible = keyInput.type === "text";
+    keyInput.type = visible ? "password" : "text";
+    keyToggle.textContent = visible ? "显示" : "隐藏";
+  });
+
+  for (const control of [
+    nameInput,
+    keyInput,
+    modelNameInput,
+    displayNameInput,
+    contextWindowInput,
+    extraParamsInput,
+    reasoningParamsInput,
+  ]) {
+    control.addEventListener("input", markDirty);
+  }
+  for (const [input, toggle] of advancedInputs) {
+    input.addEventListener("input", markDirty);
+    toggle.addEventListener("change", markDirty);
+  }
+  for (const toggle of [multimodal.input, showReasoning.input]) {
+    toggle.addEventListener("change", markDirty);
+  }
 
   profileAdd.addEventListener("click", () => {
     void (async () => {
@@ -465,9 +655,9 @@ export function mountProfilesEditor(win: Window): void {
       }
 
       const name = nameInput.value.trim() || UNNAMED_PROFILE;
-      const baseURL = baseURLInput.value.trim();
+      const baseURL = baseURLValue.trim();
       if (baseURL && !/^https?:\/\//.test(baseURL)) {
-        invalid(baseURLInput);
+        invalid(activeEndpointControl());
         report("接口地址必须是以 http(s):// 开头的地址", "danger");
         return;
       }
@@ -480,14 +670,10 @@ export function mountProfilesEditor(win: Window): void {
       }
 
       const advanced: AdvancedParams = {};
-      const advancedInputs: Array<
-        [HTMLInputElement, "temperature" | "max_tokens" | "top_p"]
-      > = [
-        [temperatureInput, "temperature"],
-        [maxTokensInput, "max_tokens"],
-        [topPInput, "top_p"],
-      ];
-      for (const [input, key] of advancedInputs) {
+      for (const [input, toggle, key] of advancedInputs) {
+        if (!toggle.checked || !input.value.trim()) {
+          continue;
+        }
         const value = numberOrUndefined(input.value);
         if (Number.isNaN(value)) {
           invalid(input);
@@ -501,11 +687,6 @@ export function mountProfilesEditor(win: Window): void {
 
       const model = selectedModel();
       const modelName = modelNameInput.value.trim();
-      if (!modelName) {
-        invalid(modelNameInput);
-        report("请填写接口模型名", "danger");
-        return;
-      }
       const contextWindow = numberOrUndefined(contextWindowInput.value);
       if (Number.isNaN(contextWindow)) {
         invalid(contextWindowInput);
@@ -538,10 +719,9 @@ export function mountProfilesEditor(win: Window): void {
       };
       let next = upsertProfile(current, nextProfile);
 
-      if (model) {
+      const applyModelFields = (target: Model): Model => {
         const nextModel: Model = {
-          ...model,
-          modelName,
+          ...target,
           multimodal: multimodal.input.checked,
           showReasoning: showReasoning.input.checked,
           reasoningParams: reasoningParams.value,
@@ -556,11 +736,30 @@ export function mountProfilesEditor(win: Window): void {
         } else {
           delete nextModel.contextWindow;
         }
-        next = upsertModel(next, profile.id, nextModel);
+        return nextModel;
+      };
+      let newModelId = "";
+      if (model) {
+        next = upsertModel(next, profile.id, {
+          ...applyModelFields(model),
+          modelName: modelName || model.modelName,
+        });
+      } else if (modelName) {
+        const created = createModel({
+          modelName,
+          displayName: displayNameInput.value.trim() || undefined,
+          contextWindow:
+            typeof contextWindow === "number" ? contextWindow : undefined,
+        });
+        next = upsertModel(next, profile.id, applyModelFields(created));
+        newModelId = created.id;
       }
 
       if (!(await persist(next))) {
         return;
+      }
+      if (newModelId) {
+        modelId = newModelId;
       }
       render();
       if (plaintextFallback) {
@@ -568,8 +767,9 @@ export function mountProfilesEditor(win: Window): void {
         report("已保存。密钥以明文保存在插件数据目录", "warning");
       } else {
         showNotice("", "ok");
-        report("已保存", "ok");
+        report("已保存连接，正在自动拉取模型", "ok");
       }
+      win.dispatchEvent(new win.CustomEvent("zah-profiles-saved"));
     })();
   });
 
