@@ -2,13 +2,15 @@ import type {
   Conversation,
   ConversationDocument,
 } from "../conversation/schema";
+import { attachmentDebugMetadata } from "../conversation/attachmentKey";
 import { ask } from "../conversation/service";
 import {
   createConversationRecord,
   emptyConversationDocument,
-  readConversationDocument,
+  loadConversationDocument,
   writeConversationDocument,
 } from "../conversation/store";
+import { logError } from "../pipeline/errors";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { decryptKey } from "../profiles/secrets";
@@ -69,6 +71,7 @@ interface Session {
   unknownCommand: string | null;
   controller: AbortController | null;
   noticeTimer: ReturnType<typeof setTimeout> | null;
+  saveFailureNotified: boolean;
 }
 
 function activeConversationOf(
@@ -100,8 +103,13 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
 
   const profiles = await readProfiles();
   const resolved = resolveModel(profiles);
-  const stored = await readConversationDocument(context.attachmentKey);
-  const document = stored ?? emptyConversationDocument(context.libraryID);
+  const stored = await loadConversationDocument(context.attachmentKey);
+  const debugMetadata = await attachmentDebugMetadata(
+    context.attachmentKey,
+    context.libraryID,
+  );
+  const document =
+    stored.document ?? emptyConversationDocument(context.libraryID);
   const conversation = activeConversationOf(
     document,
     resolved?.profile.id ?? "",
@@ -120,6 +128,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     unknownCommand: null,
     controller: null,
     noticeTimer: null,
+    saveFailureNotified: false,
   };
 
   const setNotice = (text: string, kind: Notice["kind"]) => {
@@ -178,14 +187,19 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     );
     const next: ConversationDocument = {
       ...session.document,
+      ...debugMetadata,
       activeConversationId: session.conversation.id,
       conversations: [...conversations, session.conversation],
     };
     session.document = next;
     try {
       await writeConversationDocument(context.attachmentKey, next);
-    } catch {
-      setNotice("对话保存失败，详情见日志", "danger");
+    } catch (error) {
+      logError(error);
+      if (!session.saveFailureNotified) {
+        session.saveFailureNotified = true;
+        setNotice("对话保存失败，详情见日志", "danger");
+      }
     }
   }
 
@@ -267,6 +281,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
   }
 
   render();
+
+  if (stored.status === "corrupt") {
+    setNotice("对话文件无法读取，已隔离旧文件并从空对话开始", "danger");
+    render();
+  }
 
   return {
     dispose() {
