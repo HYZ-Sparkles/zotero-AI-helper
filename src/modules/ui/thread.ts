@@ -1,6 +1,6 @@
 import { createIcon } from "./icons";
 import { createHtmlSanitizer, renderAnswerHtml } from "./markdown";
-import type { PanelState, TurnView } from "./state";
+import type { PanelState, ReasoningView, TurnView } from "./state";
 
 export const FOLLOW_THRESHOLD_PX = 48;
 
@@ -68,30 +68,93 @@ function renderQuestion(
   return block;
 }
 
+interface ReasoningOverrides {
+  expanded(turnId: string, state: "streaming" | "done" | "stopped"): boolean;
+  set(turnId: string, expanded: boolean): void;
+}
+
+/**
+ * 思考条流式中默认展开、正常完成后自动收起；用户手动点过的展开状态优先。
+ * 被停止的一轮保留用户的观看状态（默认仍展开），只有正常完成才自动收起。
+ */
+function renderReasoning(
+  doc: Document,
+  turnId: string,
+  view: ReasoningView,
+  overrides: ReasoningOverrides,
+): Element {
+  const block = doc.createElement("div");
+  block.className = "zah-reasoning";
+  if (view.state === "streaming") {
+    block.classList.add("zah-reasoning-live");
+  }
+
+  const label = doc.createElement("div");
+  label.className = "zah-reasoning-label";
+  label.setAttribute("role", "button");
+  label.tabIndex = 0;
+  label.style.display = "flex";
+  label.style.alignItems = "center";
+  label.style.gap = "var(--zah-sp-1)";
+  label.style.cursor = "pointer";
+  const chevron = createIcon(doc, "chevron-down");
+  const text = doc.createElement("span");
+  text.textContent =
+    view.state === "streaming"
+      ? "思考中…"
+      : view.state === "stopped"
+        ? "思考过程 · 已停止"
+        : "思考过程";
+  label.append(chevron, text);
+
+  const body = doc.createElement("div");
+  body.className = "zah-reasoning-body";
+  body.textContent = view.text;
+
+  const apply = (expanded: boolean) => {
+    label.setAttribute("aria-expanded", String(expanded));
+    (chevron as unknown as SVGElement).style.transform = expanded
+      ? "rotate(180deg)"
+      : "";
+    body.hidden = !expanded;
+  };
+  const toggle = () => {
+    const next = label.getAttribute("aria-expanded") !== "true";
+    overrides.set(turnId, next);
+    apply(next);
+  };
+  label.addEventListener("click", (event) => {
+    event.preventDefault();
+    toggle();
+  });
+  label.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (event.key !== "Enter" && event.key !== " ") {
+      return;
+    }
+    event.preventDefault();
+    toggle();
+  });
+
+  apply(overrides.expanded(turnId, view.state));
+  block.append(label, body);
+  return block;
+}
+
 function renderAnswer(
   doc: Document,
   turn: Extract<TurnView, { kind: "answer" }>,
   sanitize: ReturnType<typeof createHtmlSanitizer>,
   streaming: boolean,
+  showReasoning: boolean,
+  reasoningOverrides: ReasoningOverrides,
 ): Element {
   const block = doc.createElement("div");
   block.className = "zah-answer";
   block.dataset.turnId = turn.id;
-  if (turn.reasoning) {
-    const reasoning = doc.createElement("div");
-    reasoning.className = "zah-reasoning";
-    if (turn.reasoning.state === "streaming") {
-      reasoning.classList.add("zah-reasoning-live");
-    }
-    const label = doc.createElement("div");
-    label.className = "zah-reasoning-label";
-    label.textContent =
-      turn.reasoning.state === "streaming" ? "思考中…" : "思考过程";
-    const body = doc.createElement("div");
-    body.className = "zah-reasoning-body";
-    body.textContent = turn.reasoning.text;
-    reasoning.append(label, body);
-    block.append(reasoning);
+  if (turn.reasoning && showReasoning) {
+    block.append(
+      renderReasoning(doc, turn.id, turn.reasoning, reasoningOverrides),
+    );
   }
   if (turn.status === "error") {
     const row = doc.createElement("div");
@@ -157,6 +220,20 @@ export function createThread(root: HTMLElement): (state: PanelState) => void {
   let lastTurnCount = -1;
   let userScrolling = false;
 
+  const manualReasoning = new Map<string, boolean>();
+  const reasoningOverrides: ReasoningOverrides = {
+    expanded(turnId, state) {
+      const manual = manualReasoning.get(turnId);
+      if (manual !== undefined) {
+        return manual;
+      }
+      return state !== "done";
+    },
+    set(turnId, expanded) {
+      manualReasoning.set(turnId, expanded);
+    },
+  };
+
   const markGesture = () => {
     userScrolling = true;
   };
@@ -218,6 +295,7 @@ export function createThread(root: HTMLElement): (state: PanelState) => void {
       root.append(renderEmpty(doc));
     } else {
       const lastIndex = state.turns.length - 1;
+      const showReasoning = state.models.current?.showReasoning ?? true;
       state.turns.forEach((turn, index) => {
         root.append(
           turn.kind === "question"
@@ -227,6 +305,8 @@ export function createThread(root: HTMLElement): (state: PanelState) => void {
                 turn,
                 sanitize,
                 state.composer.streaming && index === lastIndex,
+                showReasoning,
+                reasoningOverrides,
               ),
         );
       });
