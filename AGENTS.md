@@ -60,3 +60,7 @@ Issues 存放在 GitHub Issues（`HYZ-Sparkles/zotero-AI-helper`），通过 `gh
 ### Domain docs
 
 Single-context：repo 根目录 `GLOSSARY.md` + `docs/adr/`。条目使用中文术语格式，见 `docs/agents/domain.md`。
+
+### Code style
+
+注释默认稀有，只写代码、类型、测试、git 记录都表达不了的信息。禁止复述代码、变更历史、注释掉的代码、AI 口水，以及 `IMPORTANT` / `do not remove` 类气味注释。「为什么」超出一行进 `docs/adr/` 或 `GLOSSARY.md`，行内只留指针；解释 workaround 的注释先当重构信号处理。完整规则与审查清单见 `docs/agents/code-style.md`，依据见 `docs/notes/ai-code-comments.md`。
