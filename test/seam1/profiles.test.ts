@@ -260,6 +260,14 @@ describe("额外参数与思考参数的 JSON 校验", () => {
     expect(createModel({ modelName: "any" }).showReasoning).toBe(true);
     expect(createProfile({ name: "任意" }).extraParams).toEqual({});
   });
+
+  it("新建配置预填读文献推荐值 0.2 / 4096 / 1", () => {
+    expect(createProfile({ name: "任意" }).advanced).toEqual({
+      temperature: 0.2,
+      max_tokens: 4096,
+      top_p: 1,
+    });
+  });
 });
 
 describe("配置回退", () => {
