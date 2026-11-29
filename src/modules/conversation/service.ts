@@ -1,3 +1,4 @@
+import { cacheFullText, type FullTextMaterial } from "../context/fullTextCache";
 import type { PageTexts } from "../context/materials";
 import { registerImageReferences } from "../images/store";
 import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
@@ -182,9 +183,7 @@ export interface SwitchActiveInput {
  * 切回对话用过的配置时恢复当时模型，未用过则用该配置的默认模型；
  * 配置或模型失效时静默回退，记住的失效配置映射同时丢弃。
  */
-export function switchActive(
-  input: SwitchActiveInput,
-): ConversationDocument {
+export function switchActive(input: SwitchActiveInput): ConversationDocument {
   const target = input.document.conversations.find(
     (conversation) => conversation.id === input.conversationId,
   );
@@ -312,6 +311,47 @@ export function addImageRefs(input: AddImageRefsInput): AddImageRefsResult {
     hashes: [...unique.keys()],
   };
 }
+
+export interface SetCarryFullTextInput {
+  document: ConversationDocument;
+  conversation: Conversation;
+  carryFullText: boolean;
+  /** 首次打开时提取到的整篇文本；关闭时不需要。 */
+  fullText?: FullTextMaterial;
+  now?: () => number;
+}
+
+export interface SetCarryFullTextResult {
+  document: ConversationDocument;
+  conversation: Conversation;
+}
+
+/**
+ * 携带全文按对话保存：开关打开时把整篇文本按内容 hash 缓存进文档，后续提问与
+ * 重启后直接复用。写盘由调用方在开关切换时执行，流式 delta 不写盘。
+ */
+export function setCarryFullText(
+  input: SetCarryFullTextInput,
+): SetCarryFullTextResult {
+  const conversation: Conversation = {
+    ...input.conversation,
+    carryFullText: input.carryFullText,
+    updatedAt: (input.now ?? Date.now)(),
+  };
+  const document = input.fullText
+    ? cacheFullText(input.document, input.fullText)
+    : input.document;
+  return {
+    document: {
+      ...document,
+      conversations: document.conversations.map((item) =>
+        item.id === conversation.id ? conversation : item,
+      ),
+    },
+    conversation,
+  };
+}
+
 /**
  * 提问用例：装配 system 与历史 → 发送流式请求 → 以提问/回答两条 turn 落回对话。
  * 终态写盘由调用方负责，流式 delta 不写盘。
