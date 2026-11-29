@@ -5,10 +5,29 @@ export interface ComposerHandlers {
   onDraft(text: string): void;
   onSend(): void;
   onStop(): void;
+  onOpenModelMenu?(anchor: HTMLElement): void;
 }
 
 const MIN_HEIGHT_PX = 44;
 const MAX_HEIGHT_PX = 160;
+
+export type ComposerCommand =
+  | { kind: "text" }
+  | { kind: "new" }
+  | { kind: "unknown"; command: string };
+
+/** `/new` 与未知斜杠命令的识别：命令本身不发送、不进入线程，也不做自动补全。 */
+export function parseComposerCommand(text: string): ComposerCommand {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("/")) {
+    return { kind: "text" };
+  }
+  const command = trimmed.split(/\s+/)[0] ?? trimmed;
+  if (command === "/new") {
+    return { kind: "new" };
+  }
+  return { kind: "unknown", command };
+}
 
 function usageText(usage: UsageStatus): string {
   if (!usage.hasUsage) {
@@ -69,6 +88,11 @@ export function createComposer(
   const modelButton = doc.createElement("button");
   modelButton.type = "button";
   modelButton.className = "zah-model-button";
+  modelButton.title = "选择模型";
+  modelButton.setAttribute("aria-haspopup", "menu");
+  modelButton.addEventListener("click", () => {
+    handlers.onOpenModelMenu?.(modelButton);
+  });
   footer.append(status, modelButton);
 
   root.append(notice, unknown, toolbar, textarea, footer);
@@ -153,6 +177,6 @@ export function createComposer(
 
     status.textContent = usageText(state.usage);
     modelButton.textContent = modelText(state);
-    modelButton.disabled = true;
+    modelButton.disabled = !handlers.onOpenModelMenu;
   };
 }

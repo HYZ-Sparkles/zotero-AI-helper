@@ -4,6 +4,7 @@
 // @ts-nocheck
 export type FluentMessageId =
   | 'aipanel-head-text'
+  | 'aipanel-new-conversation'
   | 'aipanel-sidenav-tooltip'
   | 'pref-help'
   | 'pref-title'
