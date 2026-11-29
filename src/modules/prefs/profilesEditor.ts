@@ -26,6 +26,7 @@ import {
   writeProfiles,
 } from "../profiles/store";
 import { KEY_DECRYPT_SUMMARY, logKeyDecryptFailure } from "../pipeline/errors";
+import { mountDiagnostics } from "./diagnostics";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -570,6 +571,14 @@ export function mountProfilesEditor(win: Window): void {
         report("已保存", "ok");
       }
     })();
+  });
+
+  mountDiagnostics(win, {
+    profileId: () => profileId,
+    onDocumentChanged: (document) => {
+      current = document;
+      refreshSelectors();
+    },
   });
 
   if (!keyStoreAvailable()) {
