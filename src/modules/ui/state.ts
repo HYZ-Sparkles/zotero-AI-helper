@@ -1,6 +1,7 @@
 import type {
   AnswerStatus,
   Conversation,
+  ImageEntry,
   QuestionTurn,
   Turn,
 } from "../conversation/schema";
@@ -91,9 +92,17 @@ export interface ViewInput {
   unknownCommand?: string | null;
   /** 流式期间尚未落回对话的正文与思考。 */
   pending?: { content: string; reasoning: string };
+  /** 输入区草稿图片；是否可发送由当前模型的多模态能力决定。 */
+  draftImages?: Array<Omit<ImageChip, "sent">>;
+  /** 对话文档里的图片条目，用于显示字节数。 */
+  images?: Record<string, ImageEntry>;
 }
 
-function questionView(turn: QuestionTurn): TurnView {
+function questionView(
+  turn: QuestionTurn,
+  multimodal: boolean,
+  images: Record<string, ImageEntry> | undefined,
+): TurnView {
   return {
     kind: "question",
     id: turn.id,
@@ -106,16 +115,20 @@ function questionView(turn: QuestionTurn): TurnView {
       : null,
     images: turn.context.imageHashes.map((hash) => ({
       hash,
-      byteLength: 0,
-      sent: true,
+      byteLength: images?.[hash]?.byteLength ?? 0,
+      sent: multimodal,
     })),
     carryFullText: turn.context.carryFullText,
   };
 }
 
-function turnView(turn: Turn): TurnView {
+function turnView(
+  turn: Turn,
+  multimodal: boolean,
+  images: Record<string, ImageEntry> | undefined,
+): TurnView {
   if (turn.kind === "question") {
-    return questionView(turn);
+    return questionView(turn, multimodal, images);
   }
   return {
     kind: "answer",
@@ -198,7 +211,15 @@ function modelChoice(
 /** 视图状态的唯一入口：面板骨架只按本函数的输出渲染。 */
 export function derivePanelState(input: ViewInput): PanelState {
   const { conversation, profiles } = input;
-  const turns = conversation.turns.map(turnView);
+  const multimodal =
+    resolveModel(
+      profiles,
+      conversation.currentProfileId,
+      conversation.modelByProfile[conversation.currentProfileId],
+    )?.model.multimodal === true;
+  const turns = conversation.turns.map((turn) =>
+    turnView(turn, multimodal, input.images),
+  );
   if (input.streaming && input.pending) {
     turns.push({
       kind: "answer",
@@ -223,7 +244,10 @@ export function derivePanelState(input: ViewInput): PanelState {
     composer: {
       draft: input.draft,
       selection: null,
-      images: [],
+      images: (input.draftImages ?? []).map((chip) => ({
+        ...chip,
+        sent: multimodal,
+      })),
       streaming: input.streaming,
       sendEnabled:
         !input.streaming && !needsProfileSetup && input.draft.trim().length > 0,

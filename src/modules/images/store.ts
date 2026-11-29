@@ -63,8 +63,11 @@ export async function saveImage(image: PreparedImage): Promise<ImageEntry> {
   };
 }
 
+/** 只按 hash 取条目：对话文档或尚未入文档的草稿条目都满足这个形状。 */
+export type ImageIndex = Pick<ConversationDocument, "images">;
+
 export async function loadImageDataURL(
-  document: ConversationDocument,
+  document: ImageIndex,
   hash: string,
 ): Promise<string | null> {
   const entry = document.images?.[hash];
@@ -81,7 +84,7 @@ export async function loadImageDataURL(
 
 /** 按提问记录的 hash 顺序还原发送用的 data URL；文件缺失的图片被跳过。 */
 export async function loadImageRefs(
-  document: ConversationDocument,
+  document: ImageIndex,
   hashes: string[],
 ): Promise<ImageRef[]> {
   const refs: ImageRef[] = [];

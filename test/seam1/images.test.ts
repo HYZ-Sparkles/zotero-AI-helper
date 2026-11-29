@@ -14,6 +14,8 @@ import type { ImageEntry } from "../../src/modules/conversation/schema";
 import { emptyConversationDocument } from "../../src/modules/conversation/store";
 import { stripImages } from "../../src/modules/pipeline/requestBuilder";
 import { unsentHint } from "../../src/modules/ui/imageChips";
+import { derivePanelState } from "../../src/modules/ui/state";
+import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import type { ImageRef } from "../../src/modules/pipeline/requestBuilder";
 import {
   answerChunk,
@@ -376,5 +378,94 @@ describe("多模态请求", () => {
     ]);
 
     expect(stripped[0].content).toBe("");
+  });
+});
+
+function profilesWith(): ProfilesDocument {
+  return {
+    schemaVersion: 1,
+    profiles: [
+      {
+        id: defaultProfile.id,
+        name: defaultProfile.name,
+        baseURL: defaultProfile.baseURL,
+        keyCipher: defaultProfile.keyCipher,
+        advanced: {},
+        extraParams: {},
+      },
+    ],
+    models: {
+      [defaultProfile.id]: [
+        { ...defaultModel, id: "model-vision", multimodal: true, isDefault: true },
+        { ...defaultModel, id: "model-text", multimodal: false, isDefault: false },
+      ],
+    },
+  };
+}
+
+const imageQuestion: QuestionTurn = {
+  kind: "question",
+  id: "q1",
+  text: "这张图说明了什么？",
+  createdAt: 1,
+  context: { imageHashes: ["hash-a"], carryFullText: false },
+  profileId: defaultProfile.id,
+  modelId: "model-vision",
+};
+
+function viewState(multimodalModelId: string) {
+  return derivePanelState({
+    conversation: emptyConversation({
+      modelByProfile: { [defaultProfile.id]: multimodalModelId },
+      turns: [imageQuestion],
+    }),
+    profiles: profilesWith(),
+    draft: "",
+    streaming: false,
+    notice: null,
+    draftImages: [{ hash: "hash-draft", byteLength: 2048 }],
+    images: {
+      "hash-a": {
+        hash: "hash-a",
+        mimeType: "image/png",
+        width: 10,
+        height: 10,
+        byteLength: 1024,
+        referenceCount: 1,
+      },
+    },
+  });
+}
+
+describe("图片在界面状态里的可发送性", () => {
+  it("多模态模型下草稿与历史图片都可发送，字节数来自图片条目", () => {
+    const state = viewState("model-vision");
+    const question = state.turns[0];
+
+    expect(question.kind).toBe("question");
+    if (question.kind !== "question") {
+      return;
+    }
+    expect(question.images).toEqual([
+      { hash: "hash-a", byteLength: 1024, sent: true },
+    ]);
+    expect(state.composer.images).toEqual([
+      { hash: "hash-draft", byteLength: 2048, sent: true },
+    ]);
+  });
+
+  it("非多模态模型下两者都标为未发送", () => {
+    const state = viewState("model-text");
+    const question = state.turns[0];
+
+    expect(question.kind).toBe("question");
+    if (question.kind !== "question") {
+      return;
+    }
+    expect(question.images[0].sent).toBe(false);
+    expect(state.composer.images[0].sent).toBe(false);
+    expect(unsentHint(question.images)).toBe(
+      "当前模型不支持图片，1 张图片未发送",
+    );
   });
 });
