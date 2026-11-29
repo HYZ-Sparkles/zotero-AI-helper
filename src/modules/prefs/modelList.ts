@@ -64,9 +64,7 @@ export function remoteBadges(remote: RemoteModel): RemoteBadge[] {
   if (remote.showReasoning) {
     badges.push({ text: "思考", muted: false });
   }
-  return badges.length
-    ? badges
-    : [{ text: "仅 ID · 能力未知", muted: true }];
+  return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
 }
 
 /** 完整能力说明只放悬停；不再出现「（不自动填写）」。 */

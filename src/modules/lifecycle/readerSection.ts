@@ -76,7 +76,8 @@ function readerSectionContext(
 ): ReaderSectionContext {
   const win = Zotero.getMainWindow() as _ZoteroTypes.MainWindow | undefined;
   const itemDetails = body.closest?.("item-details") as HTMLElement | null;
-  const tabID = itemDetails?.dataset?.tabId || win?.Zotero_Tabs?.selectedID || "";
+  const tabID =
+    itemDetails?.dataset?.tabId || win?.Zotero_Tabs?.selectedID || "";
   const reader = tabID ? win?.Zotero?.Reader?.getByTabID(tabID) : undefined;
   return {
     tabType,

@@ -84,7 +84,8 @@ async function capture(options: {
     },
   };
   vi.stubGlobal("Zotero", {
-    getMainWindow: () => (options.isMainWindow === false ? undefined : mainWindow),
+    getMainWindow: () =>
+      options.isMainWindow === false ? undefined : mainWindow,
     File: { getResourceAsync: async () => "<html:div/>" },
     ItemPaneManager: {
       registerSection: (value: unknown) => {
@@ -149,10 +150,7 @@ describe("Reader tab 的条目面板传父条目", () => {
   });
 
   it("非 reader tab 与非主窗口都不启用", async () => {
-    for (const options of [
-      { tabType: "library" },
-      { isMainWindow: false },
-    ]) {
+    for (const options of [{ tabType: "library" }, { isMainWindow: false }]) {
       const { args } = await capture({
         readerItemID: PDF_ITEM_ID,
         attachment: pdfAttachmentItem(),
