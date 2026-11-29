@@ -160,11 +160,16 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     },
   });
 
+  let headerTitle = "";
+
   function render(): void {
     const state = currentState();
     thread(state);
     composer(state);
-    context.setHeaderTitle(state.conversation.title);
+    if (state.conversation.title !== headerTitle) {
+      headerTitle = state.conversation.title;
+      context.setHeaderTitle(headerTitle);
+    }
   }
 
   async function persist(): Promise<void> {
@@ -254,7 +259,9 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       session.streaming = false;
       session.controller = null;
       session.pending = { content: "", reasoning: "" };
-      await persist();
+      if (session.conversation.turns.length) {
+        await persist();
+      }
       render();
     }
   }
