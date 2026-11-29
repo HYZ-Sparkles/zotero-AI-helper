@@ -35,6 +35,90 @@ export interface ProfilesDocument {
 
 export const PROFILES_SCHEMA_VERSION = 1;
 
+export type JSONObjectParse =
+  { ok: true; value: Record<string, unknown> } | { ok: false; message: string };
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 额外请求参数与思考参数只接受 JSON 对象；空白文本等价于空对象。 */
+export function parseJSONObjectField(text: string): JSONObjectParse {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return { ok: true, value: {} };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { ok: false, message: "JSON 格式无效" };
+  }
+  if (!isPlainObject(parsed)) {
+    return {
+      ok: false,
+      message: '必须是 JSON 对象，例如 {"reasoning_effort":"medium"}',
+    };
+  }
+  return { ok: true, value: parsed };
+}
+
+function newId(prefix: string): string {
+  const crypto = globalThis.crypto;
+  const suffix = crypto?.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${suffix}`;
+}
+
+/** 稳定 id：随机生成，删除后不被后续创建复用。 */
+export function newProfileId(): string {
+  return newId("profile");
+}
+
+export function newModelId(): string {
+  return newId("model");
+}
+
+export function createProfile(input: {
+  name: string;
+  baseURL?: string;
+  keyCipher?: string;
+}): Profile {
+  return {
+    id: newProfileId(),
+    name: input.name,
+    baseURL: input.baseURL ?? "",
+    keyCipher: input.keyCipher ?? "",
+    advanced: {},
+    extraParams: {},
+  };
+}
+
+export function createModel(input: {
+  modelName: string;
+  displayName?: string;
+  contextWindow?: number;
+  multimodal?: boolean;
+  isDefault?: boolean;
+}): Model {
+  const model: Model = {
+    id: newModelId(),
+    modelName: input.modelName,
+    multimodal: input.multimodal ?? false,
+    showReasoning: true,
+    reasoningParams: {},
+    isDefault: input.isDefault ?? false,
+  };
+  if (input.displayName) {
+    model.displayName = input.displayName;
+  }
+  if (typeof input.contextWindow === "number") {
+    model.contextWindow = input.contextWindow;
+  }
+  return model;
+}
+
 export function emptyProfilesDocument(): ProfilesDocument {
   return { schemaVersion: PROFILES_SCHEMA_VERSION, profiles: [], models: {} };
 }
@@ -46,6 +130,21 @@ export function modelsOf(
   return document.models[profileId] ?? [];
 }
 
+export function findProfile(
+  document: ProfilesDocument,
+  profileId: string,
+): Profile | undefined {
+  return document.profiles.find((profile) => profile.id === profileId);
+}
+
+export function findModel(
+  document: ProfilesDocument,
+  profileId: string,
+  modelId: string,
+): Model | undefined {
+  return modelsOf(document, profileId).find((model) => model.id === modelId);
+}
+
 export function defaultModelOf(
   document: ProfilesDocument,
   profileId: string,
@@ -54,9 +153,177 @@ export function defaultModelOf(
   return models.find((model) => model.isDefault) ?? models[0];
 }
 
-export function findProfile(
+function withSingleDefault(models: Model[], preferredId?: string): Model[] {
+  if (!models.length) {
+    return [];
+  }
+  const preferred =
+    models.find((model) => model.id === preferredId) ??
+    models.find((model) => model.isDefault) ??
+    models[0];
+  return models.map((model) => ({
+    ...model,
+    isDefault: model.id === preferred.id,
+  }));
+}
+
+function withModels(
   document: ProfilesDocument,
   profileId: string,
-): Profile | undefined {
-  return document.profiles.find((profile) => profile.id === profileId);
+  models: Model[],
+): ProfilesDocument {
+  return { ...document, models: { ...document.models, [profileId]: models } };
+}
+
+export function upsertProfile(
+  document: ProfilesDocument,
+  profile: Profile,
+): ProfilesDocument {
+  const exists = document.profiles.some((item) => item.id === profile.id);
+  return {
+    ...document,
+    profiles: exists
+      ? document.profiles.map((item) =>
+          item.id === profile.id ? profile : item,
+        )
+      : [...document.profiles, profile],
+    models: {
+      ...document.models,
+      [profile.id]: modelsOf(document, profile.id),
+    },
+  };
+}
+
+export function removeProfile(
+  document: ProfilesDocument,
+  profileId: string,
+): ProfilesDocument {
+  const models = { ...document.models };
+  delete models[profileId];
+  return {
+    ...document,
+    profiles: document.profiles.filter((profile) => profile.id !== profileId),
+    models,
+  };
+}
+
+export function upsertModel(
+  document: ProfilesDocument,
+  profileId: string,
+  model: Model,
+): ProfilesDocument {
+  const current = modelsOf(document, profileId);
+  const exists = current.some((item) => item.id === model.id);
+  const merged = exists
+    ? current.map((item) => (item.id === model.id ? model : item))
+    : [...current, model];
+  return withModels(
+    document,
+    profileId,
+    withSingleDefault(merged, model.isDefault ? model.id : undefined),
+  );
+}
+
+export function removeModel(
+  document: ProfilesDocument,
+  profileId: string,
+  modelId: string,
+): ProfilesDocument {
+  const remaining = modelsOf(document, profileId).filter(
+    (model) => model.id !== modelId,
+  );
+  return withModels(document, profileId, withSingleDefault(remaining));
+}
+
+export function setDefaultModel(
+  document: ProfilesDocument,
+  profileId: string,
+  modelId: string,
+): ProfilesDocument {
+  return withModels(
+    document,
+    profileId,
+    withSingleDefault(modelsOf(document, profileId), modelId),
+  );
+}
+
+function sanitizeAdvanced(value: unknown): AdvancedParams {
+  const source: Record<string, unknown> = isPlainObject(value) ? value : {};
+  const advanced: AdvancedParams = {};
+  if (typeof source.temperature === "number") {
+    advanced.temperature = source.temperature;
+  }
+  if (typeof source.max_tokens === "number") {
+    advanced.max_tokens = source.max_tokens;
+  }
+  if (typeof source.top_p === "number") {
+    advanced.top_p = source.top_p;
+  }
+  return advanced;
+}
+
+function sanitizeModel(value: Model): Model | null {
+  if (!isPlainObject(value) || typeof value.id !== "string" || !value.id) {
+    return null;
+  }
+  if (typeof value.modelName !== "string") {
+    return null;
+  }
+  const model: Model = {
+    id: value.id,
+    modelName: value.modelName,
+    multimodal: value.multimodal === true,
+    showReasoning: value.showReasoning !== false,
+    reasoningParams: isPlainObject(value.reasoningParams)
+      ? value.reasoningParams
+      : {},
+    isDefault: value.isDefault === true,
+  };
+  if (typeof value.displayName === "string" && value.displayName) {
+    model.displayName = value.displayName;
+  }
+  if (typeof value.contextWindow === "number" && value.contextWindow > 0) {
+    model.contextWindow = value.contextWindow;
+  }
+  return model;
+}
+
+function sanitizeProfile(value: Profile): Profile | null {
+  if (!isPlainObject(value) || typeof value.id !== "string" || !value.id) {
+    return null;
+  }
+  const profile: Profile = {
+    id: value.id,
+    name: typeof value.name === "string" ? value.name : "",
+    baseURL: typeof value.baseURL === "string" ? value.baseURL : "",
+    keyCipher: typeof value.keyCipher === "string" ? value.keyCipher : "",
+    advanced: sanitizeAdvanced(value.advanced),
+    extraParams: isPlainObject(value.extraParams) ? value.extraParams : {},
+  };
+  return profile;
+}
+
+/** 读盘后的整形：补默认模型、丢弃损坏条目，保证「每组配置恰有一个默认模型」。 */
+export function normalizeProfilesDocument(
+  document: ProfilesDocument,
+): ProfilesDocument {
+  const profiles: Profile[] = [];
+  const seen = new Set<string>();
+  for (const raw of Array.isArray(document.profiles) ? document.profiles : []) {
+    const profile = sanitizeProfile(raw);
+    if (!profile || seen.has(profile.id)) {
+      continue;
+    }
+    seen.add(profile.id);
+    profiles.push(profile);
+  }
+  const models: Record<string, Model[]> = {};
+  for (const profile of profiles) {
+    const rawModels = document.models?.[profile.id];
+    const cleaned = (Array.isArray(rawModels) ? rawModels : [])
+      .map(sanitizeModel)
+      .filter((model): model is Model => model !== null);
+    models[profile.id] = withSingleDefault(cleaned);
+  }
+  return { schemaVersion: PROFILES_SCHEMA_VERSION, profiles, models };
 }
