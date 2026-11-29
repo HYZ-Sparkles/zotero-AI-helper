@@ -5,6 +5,7 @@ import {
   readJSONFile,
   writeJSONFileAtomic,
 } from "../storage/file";
+import { applyExpiryPrune } from "./trash";
 import type { Conversation, ConversationDocument } from "./schema";
 import { CONVERSATION_SCHEMA_VERSION } from "./schema";
 
@@ -56,7 +57,7 @@ export interface ConversationLoad {
 
 /**
  * 读不回来（JSON 损坏或 schemaVersion 未知）时把原文件改名隔离而绝不覆盖，
- * 技术细节只进日志，由调用方提示一次。
+ * 技术细节只进日志，由调用方提示一次。读到文档后顺带做 30 天懒清理。
  */
 export async function loadConversationDocument(
   attachmentKey: string,
@@ -82,7 +83,10 @@ export async function loadConversationDocument(
   }
   return {
     status: "loaded",
-    document: { ...emptyConversationDocument(parsed.libraryID), ...parsed },
+    document: await applyExpiryPrune(attachmentKey, {
+      ...emptyConversationDocument(parsed.libraryID),
+      ...parsed,
+    }),
   };
 }
 
