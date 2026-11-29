@@ -23,6 +23,11 @@ import { createComposer } from "./composer";
 import type { Notice, PanelState } from "./state";
 import { derivePanelState } from "./state";
 import { createThread } from "./thread";
+import { addImageRefs } from "../conversation/service";
+import type { ImageEntry } from "../conversation/schema";
+import { intakeImages, noticeText } from "../images/process";
+import { loadImageDataURL, loadImageRefs, saveImage } from "../images/store";
+import type { ImageChip } from "./state";
 
 const STYLE_SHEETS = [
   "tokens.css",
@@ -73,6 +78,9 @@ interface Session {
   pending: { content: string; reasoning: string };
   notice: Notice | null;
   unknownCommand: string | null;
+  /** 输入区草稿图片；发送时才计入引用计数。 */
+  draftImages: Array<Omit<ImageChip, "sent">>;
+  draftImageEntries: ImageEntry[];
   controller: AbortController | null;
   noticeTimer: ReturnType<typeof setTimeout> | null;
   saveFailureNotified: boolean;
@@ -130,6 +138,8 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     pending: { content: "", reasoning: "" },
     notice: null,
     unknownCommand: null,
+    draftImages: [],
+    draftImageEntries: [],
     controller: null,
     noticeTimer: null,
     saveFailureNotified: false,
@@ -156,9 +166,32 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       notice: session.notice,
       unknownCommand: session.unknownCommand,
       pending: session.pending,
+      draftImages: session.draftImages,
+      images: session.document.images,
     });
 
-  const thread = createThread(threadRoot);
+  /** 文档里的图片条目 + 尚未入文档的草稿条目。 */
+  const imageIndex = () => ({
+    images: {
+      ...(session.document.images ?? {}),
+      ...Object.fromEntries(
+        session.draftImageEntries.map((entry) => [entry.hash, entry]),
+      ),
+    },
+  });
+
+  const thumbnailCache = new Map<string, Promise<string | null>>();
+  const imageThumbnail = (hash: string): Promise<string | null> => {
+    const cached = thumbnailCache.get(hash);
+    if (cached) {
+      return cached;
+    }
+    const loading = loadImageDataURL(imageIndex(), hash);
+    thumbnailCache.set(hash, loading);
+    return loading;
+  };
+
+  const thread = createThread(threadRoot, { imageThumbnail });
   const composer = createComposer(composerRoot, {
     onDraft: (text: string) => {
       session.draft = text;
@@ -171,7 +204,67 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     onStop: () => {
       session.controller?.abort();
     },
+    addImageFiles: (files: File[]) => {
+      void addDraftImages(files);
+    },
+    removeImage: (hash: string) => {
+      session.draftImages = session.draftImages.filter(
+        (chip) => chip.hash !== hash,
+      );
+      session.draftImageEntries = session.draftImageEntries.filter(
+        (entry) => entry.hash !== hash,
+      );
+      render();
+    },
+    imageThumbnail,
   });
+
+  async function addDraftImages(files: File[]): Promise<void> {
+    const doc = context.body.ownerDocument as Document;
+    const win = doc.defaultView as Window | null;
+    if (!win) {
+      setNotice("图片未能读取，详情见日志", "danger");
+      render();
+      return;
+    }
+    const multimodal =
+      resolveModel(
+        session.profiles,
+        session.conversation.currentProfileId,
+        session.conversation.modelByProfile[
+          session.conversation.currentProfileId
+        ],
+      )?.model.multimodal === true;
+    const intake = await intakeImages({
+      files,
+      multimodal,
+      acceptedCount: session.draftImages.length,
+      win,
+    });
+    const known = new Set(session.draftImages.map((chip) => chip.hash));
+    for (const image of intake.images) {
+      try {
+        const entry = await saveImage(image);
+        if (known.has(entry.hash)) {
+          continue;
+        }
+        known.add(entry.hash);
+        session.draftImageEntries = [...session.draftImageEntries, entry];
+        session.draftImages = [
+          ...session.draftImages,
+          { hash: entry.hash, byteLength: entry.byteLength },
+        ];
+      } catch (error) {
+        logError(error);
+        intake.notices.push("图片保存失败，详情见日志");
+      }
+    }
+    const notice = noticeText(intake.notices);
+    if (notice) {
+      setNotice(notice, "warning");
+    }
+    render();
+  }
 
   let headerTitle = "";
 
@@ -241,11 +334,25 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       return;
     }
 
+    const imageHashes = session.draftImages.map((chip) => chip.hash);
+    const imageEntries = session.draftImageEntries.filter((entry) =>
+      imageHashes.includes(entry.hash),
+    );
+    const historyHashes = session.conversation.turns.flatMap((turn) =>
+      turn.kind === "question" ? turn.context.imageHashes : [],
+    );
+    const images = await loadImageRefs(imageIndex(), [
+      ...historyHashes,
+      ...imageHashes,
+    ]);
+
     const controller = new AbortController();
     session.controller = controller;
     session.streaming = true;
     session.pending = { content: "", reasoning: "" };
     session.draft = "";
+    session.draftImages = [];
+    session.draftImageEntries = [];
     session.unknownCommand = null;
     session.notice = null;
     const selection = takeDraftSelection(context.body);
@@ -269,6 +376,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
           title: context.title,
           abstract: context.abstract,
         },
+        context: {
+          imageHashes,
+          carryFullText: session.conversation.carryFullText,
+        },
+        images,
         signal: controller.signal,
         onUpdate: (progress) => {
           session.pending = {
@@ -279,6 +391,13 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
         },
       });
       session.conversation = result.conversation;
+      if (imageEntries.length) {
+        const added = addImageRefs({
+          document: session.document,
+          entries: imageEntries,
+        });
+        session.document = added.document;
+      }
     } catch {
       setNotice("请求未能发出，详情见日志", "danger");
     } finally {

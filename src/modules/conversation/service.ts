@@ -1,5 +1,6 @@
 import type { Model, Profile } from "../profiles/schema";
 import type { PageTexts } from "../context/materials";
+import { registerImageReferences } from "../images/store";
 import { streamChat } from "../pipeline/chat";
 import type { ImageRef } from "../pipeline/requestBuilder";
 import {
@@ -11,6 +12,8 @@ import type { Transport } from "../pipeline/transport";
 import type {
   AnswerTurn,
   Conversation,
+  ConversationDocument,
+  ImageEntry,
   QuestionContext,
   QuestionTurn,
 } from "./schema";
@@ -93,6 +96,34 @@ export function appendTerminalTurn(input: TerminalTurnInput): Conversation {
     title,
     updatedAt: (input.now ?? Date.now)(),
     turns: [...conversation.turns, input.question, input.answer],
+  };
+}
+
+export interface AddImageRefsInput {
+  document: ConversationDocument;
+  entries: ImageEntry[];
+}
+
+export interface AddImageRefsResult {
+  document: ConversationDocument;
+  /** 去重后的内容 hash，按首次出现顺序，写回提问的 imageHashes。 */
+  hashes: string[];
+}
+
+/**
+ * 提问携带的图片先按内容 hash 去重、再各记一次引用；同一张图在一次提问里
+ * 重复出现不会重复计数。引用归零后的清理留给彻底删除对话时执行。
+ */
+export function addImageRefs(input: AddImageRefsInput): AddImageRefsResult {
+  const unique = new Map<string, ImageEntry>();
+  for (const entry of input.entries) {
+    if (!unique.has(entry.hash)) {
+      unique.set(entry.hash, entry);
+    }
+  }
+  return {
+    document: registerImageReferences(input.document, [...unique.values()]),
+    hashes: [...unique.keys()],
   };
 }
 

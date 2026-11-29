@@ -1,11 +1,16 @@
 import { createIcon } from "./icons";
 import { createSelectionChipRow } from "./selectionChip";
+import { createImageChips } from "./imageChips";
 import type { PanelState, UsageStatus } from "./state";
 
 export interface ComposerHandlers {
   onDraft(text: string): void;
   onSend(): void;
   onStop(): void;
+  /** 粘贴或文件选择得到的图片，交给输入层的格式 / 数量 / 压缩流程。 */
+  addImageFiles?(files: File[]): void;
+  removeImage?(hash: string): void;
+  imageThumbnail?(hash: string): Promise<string | null>;
 }
 
 const MIN_HEIGHT_PX = 44;
@@ -55,6 +60,14 @@ export function createComposer(
   unknown.className = "zah-unknown-command";
   unknown.hidden = true;
 
+  const chipsRoot = doc.createElement("div");
+  chipsRoot.hidden = true;
+  const renderChips = createImageChips(chipsRoot, {
+    thumbnail: (hash) =>
+      handlers.imageThumbnail?.(hash) ?? Promise.resolve(null),
+    onRemove: (hash) => handlers.removeImage?.(hash),
+  });
+
   const toolbar = doc.createElement("div");
   toolbar.className = "zah-toolbar";
 
@@ -72,7 +85,7 @@ export function createComposer(
   modelButton.className = "zah-model-button";
   footer.append(status, modelButton);
 
-  root.append(notice, unknown, toolbar, textarea, footer);
+  root.append(notice, chipsRoot, unknown, toolbar, textarea, footer);
   root.insertBefore(createSelectionChipRow(root), toolbar);
 
   let composing = false;
@@ -117,6 +130,39 @@ export function createComposer(
   sendSlot.append(sendButton, stopButton);
   toolbar.append(sendSlot);
 
+  const fileInput = doc.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = "image/*";
+  fileInput.multiple = true;
+  fileInput.hidden = true;
+  fileInput.addEventListener("change", () => {
+    const files = Array.from(fileInput.files ?? []);
+    fileInput.value = "";
+    if (files.length) {
+      handlers.addImageFiles?.(files);
+    }
+  });
+
+  const imageButton = doc.createElement("button");
+  imageButton.type = "button";
+  imageButton.className = "zah-icon-button zah-image-button";
+  imageButton.title = "添加图片";
+  imageButton.append(createIcon(doc, "image"));
+  imageButton.addEventListener("click", () => fileInput.click());
+  toolbar.prepend(imageButton);
+  root.append(fileInput);
+
+  textarea.addEventListener("paste", (event: ClipboardEvent) => {
+    const files = Array.from(event.clipboardData?.files ?? []).filter((file) =>
+      file.type.startsWith("image/"),
+    );
+    if (!files.length) {
+      return;
+    }
+    event.preventDefault();
+    handlers.addImageFiles?.(files);
+  });
+
   const resize = () => {
     textarea.style.height = "auto";
     const content = textarea.scrollHeight;
@@ -139,6 +185,8 @@ export function createComposer(
     if (composer.unknownCommand) {
       unknown.textContent = `未知命令 ${composer.unknownCommand}`;
     }
+
+    renderChips(composer.images);
 
     sendSlot.dataset.streaming = String(composer.streaming);
     sendButton.disabled = !composer.sendEnabled;
