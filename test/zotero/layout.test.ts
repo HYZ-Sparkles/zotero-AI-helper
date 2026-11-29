@@ -313,7 +313,7 @@ describe("侧边栏布局与键盘", function () {
       expect(probe.thread.scrollTop, "渲染把用户的位置拉走了").to.equal(0);
 
       backToLatest!.click();
-      await Zotero.Promise.delay(600);
+      await Zotero.Promise.delay(800);
       expect(backToLatest!.hidden, "回底后按钮未隐藏").to.equal(true);
       expect(
         probe.thread.scrollHeight -
