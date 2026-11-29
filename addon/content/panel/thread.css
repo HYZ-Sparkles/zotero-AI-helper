@@ -92,6 +92,13 @@
   overflow-wrap: anywhere;
 }
 
+.zah-error-hint {
+  margin-top: var(--zah-sp-1);
+  font-size: var(--zah-fs-micro);
+  line-height: 1.4;
+  color: var(--zah-text-tertiary);
+}
+
 .zah-reasoning {
   display: flex;
   flex-direction: column;
@@ -186,6 +193,16 @@
 
 .zah-materials-toggle:hover {
   color: var(--zah-text);
+}
+
+.zah-materials-note {
+  margin-top: var(--zah-sp-1);
+  border-top: 1px solid var(--zah-border-hairline);
+  padding-top: var(--zah-sp-1);
+  font-family: var(--zah-font-ui);
+  font-size: var(--zah-fs-micro);
+  line-height: 1.5;
+  color: var(--zah-text-secondary);
 }
 
 .zah-materials-text {

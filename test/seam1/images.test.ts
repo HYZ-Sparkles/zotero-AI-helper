@@ -51,11 +51,19 @@ const PNG = joined(
 );
 const JPEG = joined(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]), ascii("JFIF"));
 const GIF = ascii("GIF89a\u0001\u0000\u0001\u0000");
-const WEBP = joined(ascii("RIFF"), ascii("\u0000\u0000\u0000\u0000"), ascii("WEBPVP8 "));
+const WEBP = joined(
+  ascii("RIFF"),
+  ascii("\u0000\u0000\u0000\u0000"),
+  ascii("WEBPVP8 "),
+);
 const BMP = joined(ascii("BM"), ascii("\u0000\u0000\u0000\u0000"));
 const TIFF_LE = Uint8Array.from([0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0]);
 const TIFF_BE = Uint8Array.from([0x4d, 0x4d, 0x00, 0x2a, 0, 0, 0, 8]);
-const HEIC = joined(ascii("\u0000\u0000\u0000\u0018"), ascii("ftypheic"), ascii("\u0000\u0000\u0000\u0000"));
+const HEIC = joined(
+  ascii("\u0000\u0000\u0000\u0018"),
+  ascii("ftypheic"),
+  ascii("\u0000\u0000\u0000\u0000"),
+);
 const TEXT = ascii("not an image at all");
 
 function blob(bytes: Uint8Array): Blob {
@@ -220,10 +228,11 @@ describe("图片引用计数", () => {
   });
 
   it("引用归零的图片被移出文档并交给调用方清理文件", () => {
-    const registered = registerImageReferences(
-      emptyConversationDocument(1),
-      [entry("hash-a"), entry("hash-a"), entry("hash-b")],
-    );
+    const registered = registerImageReferences(emptyConversationDocument(1), [
+      entry("hash-a"),
+      entry("hash-a"),
+      entry("hash-b"),
+    ]);
     const released = releaseImageReferences(registered, ["hash-a", "hash-b"]);
 
     expect(released.document.images?.["hash-a"]?.referenceCount).toBe(1);
@@ -344,7 +353,10 @@ describe("多模态请求", () => {
     const messages = requests[0].body.messages;
     expect(JSON.stringify(messages)).not.toContain("image_url");
     expect(messages[1]).toEqual({ role: "user", content: "第一问" });
-    expect(messages[3]).toEqual({ role: "user", content: "什么是注意力机制？" });
+    expect(messages[3]).toEqual({
+      role: "user",
+      content: "什么是注意力机制？",
+    });
   });
 
   it("带图片的请求仍遵守参数合并顺序，核心字段不可覆盖", async () => {
@@ -374,7 +386,10 @@ describe("多模态请求", () => {
 
   it("第二道保护：只剩图片的消息剥落后不再是空的 parts 数组", () => {
     const stripped = stripImages([
-      { role: "user", content: [{ type: "image_url", image_url: { url: "data:x" } }] },
+      {
+        role: "user",
+        content: [{ type: "image_url", image_url: { url: "data:x" } }],
+      },
     ]);
 
     expect(stripped[0].content).toBe("");
@@ -396,8 +411,18 @@ function profilesWith(): ProfilesDocument {
     ],
     models: {
       [defaultProfile.id]: [
-        { ...defaultModel, id: "model-vision", multimodal: true, isDefault: true },
-        { ...defaultModel, id: "model-text", multimodal: false, isDefault: false },
+        {
+          ...defaultModel,
+          id: "model-vision",
+          multimodal: true,
+          isDefault: true,
+        },
+        {
+          ...defaultModel,
+          id: "model-text",
+          multimodal: false,
+          isDefault: false,
+        },
       ],
     },
   };

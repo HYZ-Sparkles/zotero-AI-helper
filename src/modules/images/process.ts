@@ -1,18 +1,5 @@
-/**
- * 图片处理规则（spec §8，阈值写死、不设偏好项）：
- * 支持 PNG / JPEG / WebP，GIF 只取首帧转 PNG，拒绝 BMP / TIFF / HEIC；
- * 长边超 2048px 等比缩放，缩放后仍超 2 MB 转 JPEG 0.9，最终仍超 5 MB 拒绝；
- * 每条提问最多 8 张。
- */
 export type ImageFormat =
-  | "png"
-  | "jpeg"
-  | "webp"
-  | "gif"
-  | "bmp"
-  | "tiff"
-  | "heic"
-  | "unknown";
+  "png" | "jpeg" | "webp" | "gif" | "bmp" | "tiff" | "heic" | "unknown";
 
 export type SendMime = "image/png" | "image/jpeg" | "image/webp";
 
@@ -140,9 +127,7 @@ export async function gateImages(input: ImageGateInput): Promise<ImageGate> {
       notices.push(tooManyNotice());
       break;
     }
-    const head = new Uint8Array(
-      await file.slice(0, HEAD_BYTES).arrayBuffer(),
-    );
+    const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
     const notice = unsupportedNotice(sniffImageFormat(head));
     if (notice) {
       notices.push(notice);
@@ -162,10 +147,12 @@ export interface PreparedImage {
 }
 
 export type ImagePrep =
-  | { ok: true; image: PreparedImage }
-  | { ok: false; notice: string };
+  { ok: true; image: PreparedImage } | { ok: false; notice: string };
 
-function scaledSize(width: number, height: number): {
+function scaledSize(
+  width: number,
+  height: number,
+): {
   width: number;
   height: number;
 } {

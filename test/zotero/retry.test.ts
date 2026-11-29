@@ -54,7 +54,10 @@ const model: Model = {
   isDefault: true,
 };
 
-const attachment = { title: "注意力机制综述", abstract: "本文综述注意力机制。" };
+const attachment = {
+  title: "注意力机制综述",
+  abstract: "本文综述注意力机制。",
+};
 
 function emptyConversation(
   overrides: Partial<Conversation> = {},
@@ -305,11 +308,7 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     const retracted = retractLastTurn({
       conversation: {
         ...conversation,
-        turns: [
-          ...conversation.turns,
-          question("第二问"),
-          answer("半截回答"),
-        ],
+        turns: [...conversation.turns, question("第二问"), answer("半截回答")],
       },
       now: () => 1_700_000_400_000,
     });
