@@ -586,6 +586,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
 
   function purgeTrashed(conversationId: string): void {
     void purgeConversationAssets({
+      attachmentKey: context.attachmentKey,
       document: session.document,
       conversationId,
     }).then((outcome) => {

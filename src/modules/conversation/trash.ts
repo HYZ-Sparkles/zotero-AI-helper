@@ -1,8 +1,8 @@
 import { releaseFullTextReferences } from "../context/fullTextCache";
 import {
+  imageFilePath,
   imagesDir,
   releaseImageReferences,
-  removeImageFiles,
 } from "../images/store";
 import { logError } from "../pipeline/errors";
 import { readJSONFile } from "../storage/file";
@@ -36,7 +36,7 @@ export function trashExpiryLabel(now: number, deletedAt: number): string {
   return `还有 ${Math.ceil(remaining / DAY_MS)} 天到期`;
 }
 
-/** 回掶站视图的行数据：删除时间在这里已经是确定值。 */
+/** 回收站视图的行数据：删除时间在这里已经是确定值。 */
 export interface TrashEntry {
   id: string;
   title: string;
@@ -143,6 +143,10 @@ export interface PurgeInput {
   conversationId: string;
 }
 
+export interface PurgeAssetsInput extends PurgeInput {
+  attachmentKey: string;
+}
+
 export type PurgeOutcome = AssetRelease;
 
 /**
@@ -169,14 +173,47 @@ export function purgeConversation(input: PurgeInput): PurgeOutcome {
   };
 }
 
+/**
+ * 图片按内容 hash 全局共用一个文件，因此删文件前要确认没有别的附件还在引用；
+ * 读不回来的文档无法判断，宁可保留文件。
+ */
+async function removeOrphanedImageFiles(
+  attachmentKey: string,
+  hashes: string[],
+): Promise<void> {
+  if (!hashes.length) {
+    return;
+  }
+  const referenced = new Set<string>();
+  for (const key of await listConversationAttachmentKeys()) {
+    if (key === attachmentKey) {
+      continue;
+    }
+    let parsed: ConversationDocument | null;
+    try {
+      parsed = await readJSONFile<ConversationDocument>(
+        conversationFilePath(key),
+      );
+    } catch (error) {
+      logError(error);
+      return;
+    }
+    for (const hash of Object.keys(parsed?.images ?? {})) {
+      referenced.add(hash);
+    }
+  }
+  const removable = hashes.filter((hash) => !referenced.has(hash));
+  for (const hash of removable) {
+    await IOUtils.remove(imageFilePath(hash), { ignoreAbsent: true });
+  }
+}
+
 /** 彻底删除并要求清理无引用图片文件；文档写回由调用方负责。 */
 export async function purgeConversationAssets(
-  input: PurgeInput,
+  input: PurgeAssetsInput,
 ): Promise<PurgeOutcome> {
   const outcome = purgeConversation(input);
-  if (outcome.orphanedImages.length) {
-    await removeImageFiles(outcome.orphanedImages);
-  }
+  await removeOrphanedImageFiles(input.attachmentKey, outcome.orphanedImages);
   return outcome;
 }
 
@@ -225,7 +262,7 @@ export function pruneExpiredConversations(
 }
 
 /**
- * 附件数据加载时的懒清理钩子：有到期对话才写回并删无引用图片；
+ * 附件数据加载时的懒清理钩子：有到期对话才删无引用图片并写回；
  * 写盘失败只进日志，加载本身仍返回可用文档。
  */
 export async function applyExpiryPrune(
@@ -238,7 +275,7 @@ export async function applyExpiryPrune(
     return document;
   }
   try {
-    await removeImageFiles(pruned.orphanedImages);
+    await removeOrphanedImageFiles(attachmentKey, pruned.orphanedImages);
     await writeConversationDocument(attachmentKey, pruned.document);
     return pruned.document;
   } catch (error) {

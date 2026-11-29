@@ -307,6 +307,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
 
     const loaded = await loadConversationDocument(key);
     const outcome = await purgeConversationAssets({
+      attachmentKey: key,
       document: loaded.document,
       conversationId: gone.id,
     });
@@ -322,6 +323,58 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     expect(reloaded.document.fullTexts?.["trash-full-text"]).to.equal(
       undefined,
     );
+  });
+
+  it("图片仍被别的附件引用时只减引用，不删图片文件", async function () {
+    const key = testKey();
+    const otherKey = testKey();
+    const shared = await imageFixture("trash-cross-attachment-image");
+    const entry = {
+      hash: shared,
+      mimeType: "image/png",
+      width: 8,
+      height: 8,
+      byteLength: 8,
+    };
+    await writeConversationDocument(
+      otherKey,
+      documentFixture(
+        [
+          conversationFixture("conversation-other", {
+            turns: [
+              questionFixture("question-other", { imageHashes: [shared] }),
+            ],
+          }),
+        ],
+        { images: { [shared]: { ...entry, referenceCount: 1 } } },
+      ),
+    );
+    await writeConversationDocument(
+      key,
+      documentFixture(
+        [
+          conversationFixture("conversation-gone", {
+            deletedAt: Date.now() - DAY,
+            turns: [questionFixture("question-1", { imageHashes: [shared] })],
+          }),
+        ],
+        {
+          activeConversationId: "",
+          images: { [shared]: { ...entry, referenceCount: 1 } },
+        },
+      ),
+    );
+
+    const loaded = await loadConversationDocument(key);
+    const outcome = await purgeConversationAssets({
+      attachmentKey: key,
+      document: loaded.document,
+      conversationId: "conversation-gone",
+    });
+    await writeConversationDocument(key, outcome.document);
+
+    expect(outcome.orphanedImages).to.eql([shared]);
+    expect(await IOUtils.exists(imageFilePath(shared))).to.equal(true);
   });
 
   it("附件数据加载时懒清理到期对话，未到期的不动", async function () {
