@@ -37,12 +37,6 @@ docs(agents): 新增 Agent skills 配置
 
 纯约定，不引入 commitlint / husky 等工具。
 
-## 分支约定
-
-- `master` 是主干，也是 GitHub 默认分支，只承载仓库约定与决策文档：`AGENTS.md`、`GLOSSARY.md`、`docs/agents/`。这类全局文档直接提交到 master。
-- 按 wayfinder 推进时，`research/<name>` 与 prototype 分支是**一次性资产分支**：从 master 切出，推送但不开 PR、不合并；成果通过 ticket 的 resolution comment 链接到分支文件。不要在 research 分支上再叠另一个 research 分支，也不要把它们合入 master，除非用户明确决定。
-- 决策只认三处：地图 issue 的 Decisions so far、ticket 的 resolution comment、master 上的 `GLOSSARY.md`。调研笔记是证据不是决策；被后续决策取代的建议就地标注「已被 #N 取代」，不改写历史笔记。
-
 ## 仓库 guardrails
 
 - 二进制不入库：`.githooks/pre-commit` 拒绝图片 / 媒体 / 可执行文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
