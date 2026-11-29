@@ -1,0 +1,115 @@
+export interface ErrorDescription {
+  /** 面向对话内出错行的可读摘要，不含技术细节。 */
+  summary: string;
+  /** 仅用于 Zotero 日志的详细信息。 */
+  detail: string;
+}
+
+export class PipelineError extends Error {
+  readonly summary: string;
+  readonly detail: string;
+
+  constructor(summary: string, detail?: string) {
+    super(summary);
+    this.name = "PipelineError";
+    this.summary = summary;
+    this.detail = detail ?? summary;
+  }
+}
+
+const CONTEXT_LIMIT_HINTS = [
+  /context[_ -]?length/i,
+  /maximum context/i,
+  /too many tokens/i,
+  /exceeds? the (maximum )?context/i,
+  /上下文(长度|上限)/,
+];
+
+const KEY_SHAPE = /\b(sk|oskv)[-_][A-Za-z0-9_\-.:]{6,}/g;
+
+/** 先脱敏再落日志：已知密钥原文与任何形似密钥的串都不出现在输出里。 */
+export function redact(text: string, secrets: readonly string[] = []): string {
+  let output = text;
+  for (const secret of secrets) {
+    const value = secret?.trim();
+    if (!value) {
+      continue;
+    }
+    output = output.split(value).join("***");
+  }
+  return output.replace(KEY_SHAPE, "***");
+}
+
+export function describeHttpStatus(
+  status: number,
+  providerMessage = "",
+): ErrorDescription {
+  const hasContextHint = CONTEXT_LIMIT_HINTS.some((hint) =>
+    hint.test(providerMessage),
+  );
+  if (hasContextHint) {
+    return {
+      summary: "超过模型上下文上限",
+      detail: `HTTP ${status}: ${providerMessage}`,
+    };
+  }
+  if (status === 401 || status === 403) {
+    return {
+      summary: "密钥无效或无权限",
+      detail: `HTTP ${status}: ${providerMessage}`,
+    };
+  }
+  if (status === 404) {
+    return {
+      summary: "接口地址不可用",
+      detail: `HTTP ${status}: ${providerMessage}`,
+    };
+  }
+  if (status === 429) {
+    return {
+      summary: "请求过于频繁",
+      detail: `HTTP ${status}: ${providerMessage}`,
+    };
+  }
+  if (status >= 500) {
+    return {
+      summary: `服务端错误 ${status}`,
+      detail: `HTTP ${status}: ${providerMessage}`,
+    };
+  }
+  return {
+    summary: `服务端返回 ${status}`,
+    detail: `HTTP ${status}: ${providerMessage}`,
+  };
+}
+
+export function isAbortError(error: unknown): boolean {
+  return (error as { name?: string } | null)?.name === "AbortError";
+}
+
+export function describeError(error: unknown): ErrorDescription {
+  if (error instanceof PipelineError) {
+    return { summary: error.summary, detail: error.detail };
+  }
+  if (isAbortError(error)) {
+    return { summary: "请求已取消", detail: "aborted" };
+  }
+  if (error instanceof TypeError) {
+    return { summary: "网络请求失败", detail: error.message };
+  }
+  if (error instanceof Error) {
+    return { summary: "请求失败", detail: `${error.name}: ${error.message}` };
+  }
+  return { summary: "请求失败", detail: String(error) };
+}
+
+export function logError(
+  error: unknown,
+  secrets: readonly string[] = [],
+): void {
+  const { summary, detail } = describeError(error);
+  const message = redact(`[zotero-ai-helper] ${summary} | ${detail}`, secrets);
+  const zotero = (globalThis as { Zotero?: { debug?: (msg: string) => void } })
+    .Zotero;
+  zotero?.debug?.(message);
+}
