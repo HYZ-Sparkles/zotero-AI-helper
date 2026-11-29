@@ -1,3 +1,4 @@
+import { logError } from "../pipeline/errors";
 import {
   isolateCorruptFile,
   pluginDataPath,
@@ -6,6 +7,10 @@ import {
 } from "../storage/file";
 import type { Conversation, ConversationDocument } from "./schema";
 import { CONVERSATION_SCHEMA_VERSION } from "./schema";
+
+export function conversationsDir(): string {
+  return pluginDataPath("conversations");
+}
 
 export function conversationFilePath(attachmentKey: string): string {
   return pluginDataPath("conversations", `${attachmentKey}.json`);
@@ -41,26 +46,44 @@ export function createConversationRecord(options: {
   };
 }
 
-/** 读取失败或版本未知时隔离原文件并返回 null，由调用方从空对话开始。 */
-export async function readConversationDocument(
+export type ConversationLoadStatus = "loaded" | "absent" | "corrupt";
+
+export interface ConversationLoad {
+  status: ConversationLoadStatus;
+  /** `absent` 与 `corrupt` 时为 null，由调用方从空对话开始。 */
+  document: ConversationDocument | null;
+}
+
+/**
+ * 读不回来（JSON 损坏或 schemaVersion 未知）时把原文件改名隔离而绝不覆盖，
+ * 技术细节只进日志，由调用方提示一次。
+ */
+export async function loadConversationDocument(
   attachmentKey: string,
-): Promise<ConversationDocument | null> {
+): Promise<ConversationLoad> {
   const path = conversationFilePath(attachmentKey);
   let parsed: ConversationDocument | null;
   try {
     parsed = await readJSONFile<ConversationDocument>(path);
-  } catch {
+  } catch (error) {
+    logError(error);
     await isolateCorruptFile(path);
-    return null;
+    return { status: "corrupt", document: null };
   }
   if (!parsed) {
-    return null;
+    return { status: "absent", document: null };
   }
   if (parsed.schemaVersion !== CONVERSATION_SCHEMA_VERSION) {
+    logError(
+      new Error(`未知的对话 schemaVersion: ${String(parsed.schemaVersion)}`),
+    );
     await isolateCorruptFile(path);
-    return null;
+    return { status: "corrupt", document: null };
   }
-  return { ...emptyConversationDocument(parsed.libraryID), ...parsed };
+  return {
+    status: "loaded",
+    document: { ...emptyConversationDocument(parsed.libraryID), ...parsed },
+  };
 }
 
 export async function writeConversationDocument(
@@ -71,4 +94,28 @@ export async function writeConversationDocument(
     ...document,
     schemaVersion: CONVERSATION_SCHEMA_VERSION,
   });
+}
+
+export async function removeConversationDocument(
+  attachmentKey: string,
+): Promise<void> {
+  await IOUtils.remove(conversationFilePath(attachmentKey), {
+    ignoreAbsent: true,
+  });
+}
+
+/** 已存在对话文件的附件 key 列表；隔离后的 `*.corrupt-*` 不在其中。 */
+export async function listConversationAttachmentKeys(): Promise<string[]> {
+  const dir = conversationsDir();
+  if (!(await IOUtils.exists(dir))) {
+    return [];
+  }
+  const suffix = ".json";
+  const keys: string[] = [];
+  await Zotero.File.iterateDirectory(dir, (entry) => {
+    if (!entry.isDir && entry.name.endsWith(suffix)) {
+      keys.push(entry.name.slice(0, -suffix.length));
+    }
+  });
+  return keys;
 }
