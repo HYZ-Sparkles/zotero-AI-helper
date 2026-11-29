@@ -1,6 +1,7 @@
 import type { AnswerTurn, QuestionTurn, Turn } from "../conversation/schema";
 import type { Model, Profile } from "../profiles/schema";
 import type { AdvancedParams } from "../profiles/schema";
+import { pageTextBlock, type PageTexts } from "../context/materials";
 
 export interface TextContentPart {
   type: "text";
@@ -67,10 +68,11 @@ export function mergeParams(
   };
 }
 
-/** 追加本轮提问的选中文字与页码；携带全文时只附选段，不重复页文本。 */
+/** 追加本轮提问的选中文字、页码与涉及页全文；页文本只在本次请求携带。 */
 export function attachSelection(
   content: string,
   selection: QuestionTurn["context"]["selection"],
+  pageTexts: PageTexts = {},
 ): string {
   const text = selection?.text.trim();
   if (!text || !selection) {
@@ -78,7 +80,13 @@ export function attachSelection(
   }
   const pages = selection.pageLabels.join("、");
   const label = pages ? `第 ${pages} 页选中文字：` : "选中文字：";
-  return `${label}\n${text}\n\n${content}`;
+  const blocks = [`${label}\n${text}`];
+  const pageBlock = pageTextBlock(selection.pageLabels, pageTexts);
+  if (pageBlock) {
+    blocks.push(pageBlock);
+  }
+  blocks.push(content);
+  return blocks.join("\n\n");
 }
 
 export function attachImages(
@@ -131,6 +139,7 @@ export interface BuildMessagesInput {
   question: QuestionTurn;
   multimodal: boolean;
   images?: ImageRef[];
+  pageTexts?: PageTexts;
 }
 
 /**
@@ -140,20 +149,28 @@ export function buildMessages(input: BuildMessagesInput): ChatMessage[] {
   const images = input.images ?? [];
   const messages: ChatMessage[] = [{ role: "system", content: input.system }];
   for (const turn of input.history) {
-    messages.push(turnMessage(turn, images));
+    messages.push(turnMessage(turn, images, input.pageTexts));
   }
-  messages.push(turnMessage(input.question, images));
+  messages.push(turnMessage(input.question, images, input.pageTexts));
   return input.multimodal ? messages : stripImages(messages);
 }
 
-function turnMessage(turn: Turn, images: ImageRef[]): ChatMessage {
+function turnMessage(
+  turn: Turn,
+  images: ImageRef[],
+  pageTexts: PageTexts = {},
+): ChatMessage {
   if (turn.kind === "answer") {
     return { role: "assistant", content: assistantContent(turn) };
   }
   return attachImages(
     {
       role: "user",
-      content: attachSelection(turn.text, turn.context.selection),
+      content: attachSelection(
+        turn.text,
+        turn.context.selection,
+        turn.context.carryFullText ? {} : pageTexts,
+      ),
     },
     imageRefsOf(turn.context.imageHashes, images),
   );
@@ -166,6 +183,7 @@ export interface RequestBodyInput {
   history: Turn[];
   question: QuestionTurn;
   images?: ImageRef[];
+  pageTexts?: PageTexts;
 }
 
 export function buildRequestBody(
@@ -180,6 +198,7 @@ export function buildRequestBody(
       question: input.question,
       multimodal: model.multimodal,
       images: input.images,
+      pageTexts: input.pageTexts,
     }),
     stream: true,
     stream_options: { include_usage: true },
