@@ -420,7 +420,6 @@ export function mountClearConversations(win: Window): void {
 /** 模型拉取、勾选添加与连接测试的内联反馈；不改动 #15 放好的按钮与状态槽。 */
 export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
   mountClearConversations(win);
-  mountClearConversations(win);
   const doc = win.document;
   const fetchButton = doc.getElementById(
     FETCH_MODELS_BUTTON_ID,
