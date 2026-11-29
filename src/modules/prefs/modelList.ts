@@ -67,7 +67,6 @@ export function remoteBadges(remote: RemoteModel): RemoteBadge[] {
   return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
 }
 
-/** 完整能力说明只放悬停；不再出现「（不自动填写）」。 */
 export function remoteHint(remote: RemoteModel): string {
   const parts = [`接口模型名 ${remote.id}`];
   parts.push(
