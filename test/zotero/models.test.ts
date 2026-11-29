@@ -272,6 +272,7 @@ describe("模型拉取与连接测试（Seam 2a）", function () {
 
     for (const box of probe.checkboxes()) {
       box.checked = true;
+      box.dispatchEvent(new win.Event("change"));
     }
     probe.click(ADD_MODELS_ID);
     await until(
@@ -317,6 +318,7 @@ describe("模型拉取与连接测试（Seam 2a）", function () {
 
     for (const box of probe.checkboxes()) {
       box.checked = true;
+      box.dispatchEvent(new win.Event("change"));
     }
     probe.click(ADD_MODELS_ID);
     await until(
