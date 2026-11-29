@@ -28,7 +28,11 @@ import {
 import { resetPanelsAfterClearAll } from "../ui/panel";
 import {
   buildModelPage,
+  clampPage,
+  filterModels,
   formatCount,
+  MODEL_PAGE_SIZE,
+  pageCount,
   remoteBadges,
   remoteHint,
   selectAllFiltered,
@@ -48,6 +52,7 @@ export const CLEAR_CONFIRM_SUMMARY =
   "再次点击确认清空全部对话（含回收站），模型配置会保留";
 const CLEAR_BUTTON_LABEL = "清空全部对话";
 const CLEAR_CONFIRM_LABEL = "确认清空全部对话";
+const MODELS_SLOT_ID = "zah-models-slot";
 const MODEL_PICKER_ID = "zah-model-picker";
 export const ADD_MODELS_ID = "zah-add-models";
 const SELECT_ALL_ID = "zah-select-all";
@@ -439,56 +444,140 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
   }
   status.dataset.zahDiagnostics = "1";
 
-  const picker = htmlElement(doc, "div", "zah-pref-field");
+  const fetchLabel = fetchButton.textContent || "重新拉取";
+  const picker = htmlElement(doc, "div");
   picker.id = MODEL_PICKER_ID;
-  picker.hidden = true;
+  const slot = doc.getElementById(MODELS_SLOT_ID) as HTMLElement | null;
+  if (slot) {
+    slot.append(picker);
+  } else {
+    status.parentElement?.insertBefore(picker, status);
+  }
+
+  const search = htmlElement(doc, "input", "zah-model-search");
+  search.type = "text";
+  search.placeholder = "搜索模型名或 ID";
+  const toolbar = htmlElement(doc, "div", "zah-model-toolbar");
+  const count = htmlElement(doc, "span", "zah-model-count");
+  const selectAllLink = htmlElement(doc, "button", "zah-pref-link");
+  selectAllLink.id = SELECT_ALL_ID;
+  selectAllLink.type = "button";
+  selectAllLink.textContent = "全选当前结果";
+  const clearLink = htmlElement(doc, "button", "zah-pref-link");
+  clearLink.id = CLEAR_SELECTION_ID;
+  clearLink.type = "button";
+  clearLink.textContent = "清空选择";
+  toolbar.append(count, selectAllLink, clearLink);
+
+  const list = htmlElement(doc, "div", "zah-model-list");
+  list.id = MODEL_ITEMS_ID;
+  const pager = htmlElement(doc, "div", "zah-pager");
+  const prevButton = htmlElement(doc, "button");
+  prevButton.type = "button";
+  prevButton.textContent = "上一页";
+  const pageLabel = htmlElement(doc, "span");
+  const nextButton = htmlElement(doc, "button");
+  nextButton.type = "button";
+  nextButton.textContent = "下一页";
+  pager.append(prevButton, pageLabel, nextButton);
+
   const addButton = htmlElement(doc, "button", "zah-pref-button");
   addButton.id = ADD_MODELS_ID;
   addButton.type = "button";
   addButton.textContent = "添加勾选的模型";
-  picker.append(addButton);
-  status.parentElement?.insertBefore(picker, status);
+  picker.append(search, toolbar, list, pager, addButton);
 
   let pending: RemoteModel[] = [];
   let known = new Set<string>();
+  const selected = new Set<string>();
+  let query = "";
+  let page = 0;
   let busy = false;
+  let visibleTotal = 0;
 
   const report = (text: string, kind: FeedbackKind) => {
     status.textContent = text;
     status.dataset.kind = kind;
   };
 
+  const updateCount = () => {
+    count.textContent = formatCount(visibleTotal, selected.size);
+    addButton.disabled = busy || selected.size === 0;
+    clearLink.disabled = busy || selected.size === 0;
+  };
+
   const renderPicker = () => {
-    picker.replaceChildren();
-    picker.hidden = pending.length === 0;
-    if (!pending.length) {
-      return;
+    const filtered = filterModels(pending, query);
+    const total = filtered.length;
+    const pages = pageCount(total);
+    page = clampPage(page, total);
+    const view = buildModelPage({
+      models: pending,
+      known,
+      selected,
+      query,
+      page,
+    });
+    visibleTotal = total;
+    updateCount();
+    list.replaceChildren();
+    if (view.emptyText) {
+      const empty = htmlElement(doc, "div", "zah-model-sub");
+      empty.textContent = view.emptyText;
+      list.append(empty);
+    } else {
+      const start = page * MODEL_PAGE_SIZE;
+      view.rows.forEach((row, index) => {
+        const remote = filtered[start + index];
+        const label = htmlElement(
+          doc,
+          "label",
+          row.added ? "zah-model-row zah-model-row--added" : "zah-model-row",
+        );
+        label.title = remoteHint(remote);
+        const box = htmlElement(doc, "input");
+        box.type = "checkbox";
+        box.value = row.id;
+        box.checked = row.checked;
+        box.disabled = row.added || busy;
+        box.addEventListener("change", () => {
+          if (box.checked) {
+            selected.add(row.id);
+          } else {
+            selected.delete(row.id);
+          }
+          updateCount();
+        });
+        const name = htmlElement(doc, "div", "zah-model-name");
+        name.textContent = row.name;
+        const sub = htmlElement(doc, "div", "zah-model-sub");
+        sub.textContent = row.sub;
+        name.append(sub);
+        label.append(box, name);
+        for (const badge of remoteBadges(remote)) {
+          const tag = htmlElement(
+            doc,
+            "span",
+            badge.muted ? "zah-badge zah-badge--muted" : "zah-badge",
+          );
+          tag.textContent = badge.text;
+          label.append(tag);
+        }
+        list.append(label);
+      });
     }
-    for (const remote of pending) {
-      const item = htmlElement(doc, "div", "zah-pref-field");
-      const row = htmlElement(doc, "label", "zah-pref-checkbox");
-      const box = htmlElement(doc, "input");
-      box.type = "checkbox";
-      box.value = remote.id;
-      box.disabled = known.has(remote.id);
-      const name = htmlElement(doc, "span");
-      name.textContent = known.has(remote.id)
-        ? `${remote.displayName || remote.id}（已添加）`
-        : remote.displayName || remote.id;
-      row.append(box, name);
-      const hint = htmlElement(doc, "div", "zah-pref-hint");
-      hint.textContent = remoteHint(remote);
-      item.append(row, hint);
-      picker.append(item);
-    }
-    picker.append(addButton);
+    pageLabel.textContent = `${page + 1} / ${pages}`;
+    prevButton.disabled = busy || page <= 0;
+    nextButton.disabled = busy || page >= pages - 1;
+    selectAllLink.disabled = busy || total === 0;
+    fetchButton.disabled = busy;
+    testButton.disabled = busy;
+    search.disabled = busy;
   };
 
   const setBusy = (value: boolean) => {
     busy = value;
-    fetchButton.disabled = value;
-    testButton.disabled = value;
-    addButton.disabled = value;
+    renderPicker();
   };
 
   const decryptOf = async (profile: Profile): Promise<string | null> => {
@@ -506,6 +595,7 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
       return;
     }
     setBusy(true);
+    fetchButton.textContent = "拉取中…";
     try {
       const document = await readProfiles();
       const profile = profileForDiagnostics(
@@ -531,12 +621,20 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
       if (result.status === "error") {
         pending = [];
         known = new Set();
+        selected.clear();
         renderPicker();
         report(result.text, "danger");
         return;
       }
       pending = result.models;
       known = new Set(result.existing);
+      const ids = new Set(pending.map((model) => model.id));
+      for (const id of Array.from(selected)) {
+        if (!ids.has(id) || known.has(id)) {
+          selected.delete(id);
+        }
+      }
+      page = 0;
       renderPicker();
       report(
         formatFetchReport(result.models.length, result.existing.length),
@@ -546,21 +644,17 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
       logError(error);
       report(formatFailure("拉取失败", describeError(error).summary), "danger");
     } finally {
+      fetchButton.textContent = fetchLabel;
       setBusy(false);
     }
   };
 
   const runAdd = async () => {
-    if (busy || !pending.length) {
+    if (busy) {
       return;
     }
-    const checked = new Set(
-      Array.from(picker.querySelectorAll("input[type=checkbox]:checked")).map(
-        (input) => (input as HTMLInputElement).value,
-      ),
-    );
-    const selected = pending.filter((remote) => checked.has(remote.id));
-    if (!selected.length) {
+    const chosen = selectedModels(pending, selected);
+    if (!chosen.length) {
       report("请先勾选要添加的模型", "warning");
       return;
     }
@@ -576,7 +670,7 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
         report(DIAGNOSTICS_GUIDANCE, "warning");
         return;
       }
-      const outcome = addRemoteModels(document, profile.id, selected);
+      const outcome = addRemoteModels(document, profile.id, chosen);
       try {
         await writeProfiles(outcome.document);
       } catch (error) {
@@ -584,8 +678,14 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
         report("保存失败，详情见 Zotero 日志", "danger");
         return;
       }
-      pending = [];
-      known = new Set();
+      for (const model of outcome.added) {
+        known.add(model.modelName);
+        selected.delete(model.modelName);
+      }
+      for (const id of outcome.skipped) {
+        known.add(id);
+        selected.delete(id);
+      }
       renderPicker();
       host.onDocumentChanged?.(outcome.document);
       report(
@@ -638,4 +738,38 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
   fetchButton.addEventListener("click", () => void runFetch());
   addButton.addEventListener("click", () => void runAdd());
   testButton.addEventListener("click", () => void runTest());
+  search.addEventListener("input", () => {
+    query = search.value;
+    page = 0;
+    renderPicker();
+  });
+  selectAllLink.addEventListener("click", () => {
+    const next = selectAllFiltered({
+      models: pending,
+      known,
+      selected,
+      query,
+      page,
+    });
+    selected.clear();
+    for (const id of next) {
+      selected.add(id);
+    }
+    renderPicker();
+  });
+  clearLink.addEventListener("click", () => {
+    selected.clear();
+    renderPicker();
+  });
+  prevButton.addEventListener("click", () => {
+    page = clampPage(page - 1, filterModels(pending, query).length);
+    renderPicker();
+  });
+  nextButton.addEventListener("click", () => {
+    page = clampPage(page + 1, filterModels(pending, query).length);
+    renderPicker();
+  });
+  win.addEventListener("zah-profiles-saved", () => void runFetch());
+
+  renderPicker();
 }
