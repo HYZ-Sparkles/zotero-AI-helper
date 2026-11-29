@@ -42,6 +42,7 @@ interface StreamState {
   reasoning: string;
   reasoningField: ReasoningField | null;
   usage?: Usage;
+  events: number;
 }
 
 function toNumber(value: unknown): number | undefined {
@@ -103,6 +104,7 @@ function applyEvent(state: StreamState, payload: string): void {
       `无法解析的 SSE data: ${payload.slice(0, 200)}`,
     );
   }
+  state.events += 1;
   if (chunk?.usage) {
     const usage = normalizeUsage(chunk.usage);
     if (usage) {
@@ -151,6 +153,7 @@ export async function streamChat(
     content: "",
     reasoning: "",
     reasoningField: null,
+    events: 0,
   };
   const emit = () =>
     options.onDelta?.({ content: state.content, reasoning: state.reasoning });
@@ -191,16 +194,29 @@ export async function streamChat(
       throw new PipelineError("响应为空", "响应没有可读的 body");
     }
 
-    for await (const event of readSSEEvents(response.body)) {
-      if (event.trim() === "[DONE]") {
-        break;
+    try {
+      for await (const event of readSSEEvents(response.body)) {
+        if (event.trim() === "[DONE]") {
+          break;
+        }
+        applyEvent(state, event);
+        emit();
       }
-      applyEvent(state, event);
-      emit();
+    } catch (error) {
+      if (options.signal?.aborted || isAbortError(error)) {
+        throw error;
+      }
+      if (error instanceof PipelineError) {
+        throw error;
+      }
+      throw new PipelineError("响应中断", describeError(error).detail);
     }
 
     if (options.signal?.aborted) {
       return { status: "stopped", ...outcome() };
+    }
+    if (!state.events) {
+      throw new PipelineError("响应为空", "流里没有收到任何 SSE 事件");
     }
     return { status: "ok", ...outcome() };
   } catch (error) {
