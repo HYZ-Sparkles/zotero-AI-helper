@@ -426,6 +426,8 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       session.document = result.document;
       session.conversation = result.conversation;
       session.draft = "";
+      session.draftImages = [];
+      session.draftImageEntries = [];
       session.unknownCommand = null;
       session.pending = { content: "", reasoning: "" };
       render();
