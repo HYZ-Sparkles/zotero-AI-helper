@@ -35,18 +35,29 @@ fix(triage): 修复 label 大小写不匹配
 docs(agents): 新增 Agent skills 配置
 ```
 
-纯约定，不引入 commitlint / husky 等工具。
+clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks/commit-msg`，由它校验 type 白名单、subject 非空 / ≤50 字 / 不以句号结尾；语义（中文、动词开头）仍靠 review。
 
 ## 仓库 guardrails
 
 - 提交检查：`.githooks/pre-commit` 拒绝冲突标记、空白错误和未列入白名单的二进制文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
-- PR 检查：GitHub Actions 运行 `lint:check`、`test:seam1` 和 `build`；真实 Zotero 验收仍以 `docs/agents/seam2-runbook.md` 的证据为准。
+- PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。需人工制造条件的验收项仍以 `docs/agents/seam2-runbook.md` 的证据为准。
+- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。
 
 ## 子代理委派
 
 - 一个 worker 只承担一个阶段；阶段之间开新 worker，brief 里给上一阶段的产出路径（分支、文件、README），不 resume（resume 会把上一阶段全部上下文带进来）。
-- brief 写明文件改法：已存在且 >20KB 的文件（如 `prototype/sidebar.html`）只用 `edit` 改，新建文件才用 `write`；整文件重写是 worker 上下文最大的单项消耗。
+- brief 写明文件改法：已存在且 >20KB 的文件（如 `prototype/preferences-redesign.html`）只用 `edit` 改，新建文件才用 `write`；整文件重写是 worker 上下文最大的单项消耗。
+- brief 写要跑的命令与路径，不写「已通过」结论；实测值只放报告（environment 是 source of truth，文档只是 cache）。
 - 验收靠测量：brief 要求读图 ≤ 3 张、其余用 DOM 量，交付必须附测量值；父会话复跑 `prototype/verify.mjs` 后再给用户看。
+
+## 实现导航
+
+- 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/adr/0001-mvp-implementation-decisions.md` 的「Zotero 10 item pane 传父条目」。
+
+## code-review 约定
+
+- 跑 `code-review` 时，除 diff 与 commit list 外，一并导出 `rg` 结果与测试文件清单给 reviewer。
+- Spec 轴若发现完成标准未达成，verdict 必须写 BLOCK，不得 OK with notes。
 
 ## Agent skills
 
