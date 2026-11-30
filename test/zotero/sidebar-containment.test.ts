@@ -116,163 +116,168 @@ function mountProbe(win: any, enableFix: boolean): Probe {
   };
 }
 
-describe("Q1 侧边栏滚动隔离与高度撑满（Seam 2a）", function () {
-  this.timeout(30000);
+describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
+  describe("Q1 侧边栏滚动隔离与高度撑满", function () {
+    this.timeout(30000);
 
-  let win: any;
-  let styleLink: HTMLLinkElement | null = null;
-  let fixed: Probe | null = null;
-  let control: Probe | null = null;
+    let win: any;
+    let styleLink: HTMLLinkElement | null = null;
+    let fixed: Probe | null = null;
+    let control: Probe | null = null;
 
-  before(async function () {
-    win = Zotero.getMainWindow();
-    expect(win, "未取到主窗口").to.exist;
-    styleLink = await loadBaseCss(win.document);
-    fixed = mountProbe(win, true);
-    control = mountProbe(win, false);
-    await Zotero.Promise.delay(50);
-  });
-
-  after(function () {
-    fixed?.remove();
-    control?.remove();
-    styleLink?.remove();
-    fixed = null;
-    control = null;
-    styleLink = null;
-  });
-
-  it("最外层 section 建立受高度约束的 flex 列链并隔离滚动", function () {
-    const style = styleOf(win, fixed!.section);
-    expect(style.display, "section 未成为 flex 容器").to.equal("flex");
-    expect(style.flexDirection, "section 不是纵向 flex").to.equal("column");
-    expect(style.getPropertyValue("overflow-y"), "section 未裁剪溢出").to.equal(
-      "hidden",
-    );
-    expect(containment(win, fixed!.section), "section 未隔离滚动链").to.equal(
-      "contain",
-    );
-    expect(parseFloat(style.height), "section 未撑满宿主高度").to.be.above(500);
-  });
-
-  it("AI Helper section 撑满宿主视口，兄弟 section 不在视口内", function () {
-    const sectionHeight = fixed!.section.getBoundingClientRect().height;
-    const paneHeight = fixed!.pane.clientHeight;
-    expect(paneHeight, "宿主容器高度量测失败").to.be.above(500);
-    expect(
-      Math.abs(sectionHeight - paneHeight),
-      "AI Helper section 未撑满当前视口",
-    ).to.be.at.most(2);
-    expect(
-      fixed!.sibling.getBoundingClientRect().top,
-      "兄弟 section 与 AI Helper 同屏出现",
-    ).to.be.at.least(fixed!.pane.getBoundingClientRect().bottom - 1);
-  });
-
-  it("线程自身可滚动，且滚动链上各处都有 overscroll-behavior:contain", function () {
-    expect(
-      fixed!.thread.scrollHeight,
-      "线程没有可滚动内容，滚轮会外溢到宿主",
-    ).to.be.above(fixed!.thread.clientHeight);
-    const nodes = [
-      fixed!.section.querySelector(".zah-panel"),
-      fixed!.section.querySelector(".zah-thread-wrap"),
-      fixed!.section.querySelector(".zah-thread"),
-      fixed!.section.querySelector(".zah-composer"),
-    ];
-    for (const node of nodes) {
-      expect(node, "滚动链节点缺失").to.exist;
-      expect(
-        containment(win, node as HTMLElement),
-        `${(node as HTMLElement).className} 未隔离滚动链`,
-      ).to.equal("contain");
-    }
-  });
-
-  it("在 AI Helper 内向上翻动后，宿主 contextPane 的 scrollTop 不变", function () {
-    fixed!.pane.scrollTop = 0;
-    fixed!.thread.scrollTop = 0;
-    fixed!.thread.dispatchEvent(
-      new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
-    );
-    fixed!.thread.dispatchEvent(new win.Event("scroll"));
-    expect(fixed!.pane.scrollTop, "滚动外溢到宿主容器").to.equal(0);
-    expect(
-      fixed!.sibling.getBoundingClientRect().top,
-      "上翻后兄弟 section 进入视口",
-    ).to.be.at.least(fixed!.pane.getBoundingClientRect().bottom - 1);
-  });
-
-  it("对照组：规则未生效时 section 不受高度约束也不隔离滚动", function () {
-    const style = styleOf(win, control!.section);
-    // Zotero 自带的 item-pane-custom-section 规则也给 flex 列，对照组只比对 W1
-    // 独有的约束：裁剪溢出、滚动隔离与高度撑满。
-    expect(
-      style.getPropertyValue("overflow-y"),
-      "对照组意外裁剪了溢出",
-    ).not.to.equal("hidden");
-    expect(
-      containment(win, control!.section),
-      "对照组意外也有 containment",
-    ).not.to.equal("contain");
-    const controlHeight = control!.section.getBoundingClientRect().height;
-    const fixedHeight = fixed!.section.getBoundingClientRect().height;
-    expect(
-      Math.abs(controlHeight - fixedHeight),
-      "对照组与修复组高度没有可量测差异",
-    ).to.be.above(2);
-  });
-});
-
-describe("W2 监听器注销配对（Seam 2a 回归）", function () {
-  this.timeout(30000);
-
-  let win: any;
-
-  before(function () {
-    win = Zotero.getMainWindow();
-    expect(win, "未取到主窗口").to.exist;
-  });
-
-  it("createThread 的 dispose 注销全部 root 监听", function () {
-    const doc: Document = win.document;
-    const root = doc.createElement("div");
-    const added: string[] = [];
-    const removed: string[] = [];
-    const origAdd = root.addEventListener.bind(root);
-    const origRemove = root.removeEventListener.bind(root);
-    (root as any).addEventListener = (type: string, ...args: any[]) => {
-      added.push(type);
-      return (origAdd as any)(type, ...args);
-    };
-    (root as any).removeEventListener = (type: string, ...args: any[]) => {
-      removed.push(type);
-      return (origRemove as any)(type, ...args);
-    };
-    const render = createThread(root);
-    expect(typeof render, "渲染函数契约被破坏").to.equal("function");
-    expect(typeof render.dispose).to.equal("function");
-    expect(added.length, "注册的 root 监听不足 5 个").to.be.at.least(5);
-    render.dispose();
-    expect(removed.slice().sort(), "注册与注销未配对").to.deep.equal(
-      added.slice().sort(),
-    );
-  });
-
-  it("createComposer 与 createSelectionChipRow 的 dispose 可安全调用", function () {
-    const doc: Document = win.document;
-    const root = doc.createElement("div");
-    const render = createComposer(root, {
-      onDraft() {},
-      onSend() {},
-      onStop() {},
+    before(async function () {
+      win = Zotero.getMainWindow();
+      expect(win, "未取到主窗口").to.exist;
+      styleLink = await loadBaseCss(win.document);
+      fixed = mountProbe(win, true);
+      control = mountProbe(win, false);
+      await Zotero.Promise.delay(50);
     });
-    expect(typeof render, "渲染函数契约被破坏").to.equal("function");
-    expect(typeof render.dispose).to.equal("function");
-    render.dispose();
 
-    const row = createSelectionChipRow(doc.createElement("div"));
-    expect(typeof row.dispose).to.equal("function");
-    row.dispose();
+    after(function () {
+      fixed?.remove();
+      control?.remove();
+      styleLink?.remove();
+      fixed = null;
+      control = null;
+      styleLink = null;
+    });
+
+    it("最外层 section 建立受高度约束的 flex 列链并隔离滚动", function () {
+      const style = styleOf(win, fixed!.section);
+      expect(style.display, "section 未成为 flex 容器").to.equal("flex");
+      expect(style.flexDirection, "section 不是纵向 flex").to.equal("column");
+      expect(
+        style.getPropertyValue("overflow-y"),
+        "section 未裁剪溢出",
+      ).to.equal("hidden");
+      expect(containment(win, fixed!.section), "section 未隔离滚动链").to.equal(
+        "contain",
+      );
+      expect(parseFloat(style.height), "section 未撑满宿主高度").to.be.above(
+        500,
+      );
+    });
+
+    it("AI Helper section 撑满宿主视口，兄弟 section 不在视口内", function () {
+      const sectionHeight = fixed!.section.getBoundingClientRect().height;
+      const paneHeight = fixed!.pane.clientHeight;
+      expect(paneHeight, "宿主容器高度量测失败").to.be.above(500);
+      expect(
+        Math.abs(sectionHeight - paneHeight),
+        "AI Helper section 未撑满当前视口",
+      ).to.be.at.most(2);
+      expect(
+        fixed!.sibling.getBoundingClientRect().top,
+        "兄弟 section 与 AI Helper 同屏出现",
+      ).to.be.at.least(fixed!.pane.getBoundingClientRect().bottom - 1);
+    });
+
+    it("线程自身可滚动，且滚动链上各处都有 overscroll-behavior:contain", function () {
+      expect(
+        fixed!.thread.scrollHeight,
+        "线程没有可滚动内容，滚轮会外溢到宿主",
+      ).to.be.above(fixed!.thread.clientHeight);
+      const nodes = [
+        fixed!.section.querySelector(".zah-panel"),
+        fixed!.section.querySelector(".zah-thread-wrap"),
+        fixed!.section.querySelector(".zah-thread"),
+        fixed!.section.querySelector(".zah-composer"),
+      ];
+      for (const node of nodes) {
+        expect(node, "滚动链节点缺失").to.exist;
+        expect(
+          containment(win, node as HTMLElement),
+          `${(node as HTMLElement).className} 未隔离滚动链`,
+        ).to.equal("contain");
+      }
+    });
+
+    it("在 AI Helper 内向上翻动后，宿主 contextPane 的 scrollTop 不变", function () {
+      fixed!.pane.scrollTop = 0;
+      fixed!.thread.scrollTop = 0;
+      fixed!.thread.dispatchEvent(
+        new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
+      );
+      fixed!.thread.dispatchEvent(new win.Event("scroll"));
+      expect(fixed!.pane.scrollTop, "滚动外溢到宿主容器").to.equal(0);
+      expect(
+        fixed!.sibling.getBoundingClientRect().top,
+        "上翻后兄弟 section 进入视口",
+      ).to.be.at.least(fixed!.pane.getBoundingClientRect().bottom - 1);
+    });
+
+    it("对照组：规则未生效时 section 不受高度约束也不隔离滚动", function () {
+      const style = styleOf(win, control!.section);
+      // Zotero 自带的 item-pane-custom-section 规则也给 flex 列，对照组只比对 W1
+      // 独有的约束：裁剪溢出、滚动隔离与高度撑满。
+      expect(
+        style.getPropertyValue("overflow-y"),
+        "对照组意外裁剪了溢出",
+      ).not.to.equal("hidden");
+      expect(
+        containment(win, control!.section),
+        "对照组意外也有 containment",
+      ).not.to.equal("contain");
+      const controlHeight = control!.section.getBoundingClientRect().height;
+      const fixedHeight = fixed!.section.getBoundingClientRect().height;
+      expect(
+        Math.abs(controlHeight - fixedHeight),
+        "对照组与修复组高度没有可量测差异",
+      ).to.be.above(2);
+    });
+  });
+
+  describe("W2 监听器注销配对（回归）", function () {
+    this.timeout(30000);
+
+    let win: any;
+
+    before(function () {
+      win = Zotero.getMainWindow();
+      expect(win, "未取到主窗口").to.exist;
+    });
+
+    it("createThread 的 dispose 注销全部 root 监听", function () {
+      const doc: Document = win.document;
+      const root = doc.createElement("div");
+      const added: string[] = [];
+      const removed: string[] = [];
+      const origAdd = root.addEventListener.bind(root);
+      const origRemove = root.removeEventListener.bind(root);
+      (root as any).addEventListener = (type: string, ...args: any[]) => {
+        added.push(type);
+        return (origAdd as any)(type, ...args);
+      };
+      (root as any).removeEventListener = (type: string, ...args: any[]) => {
+        removed.push(type);
+        return (origRemove as any)(type, ...args);
+      };
+      const render = createThread(root);
+      expect(typeof render, "渲染函数契约被破坏").to.equal("function");
+      expect(typeof render.dispose).to.equal("function");
+      expect(added.length, "注册的 root 监听不足 5 个").to.be.at.least(5);
+      render.dispose();
+      expect(removed.slice().sort(), "注册与注销未配对").to.deep.equal(
+        added.slice().sort(),
+      );
+    });
+
+    it("createComposer 与 createSelectionChipRow 的 dispose 可安全调用", function () {
+      const doc: Document = win.document;
+      const root = doc.createElement("div");
+      const render = createComposer(root, {
+        onDraft() {},
+        onSend() {},
+        onStop() {},
+      });
+      expect(typeof render, "渲染函数契约被破坏").to.equal("function");
+      expect(typeof render.dispose).to.equal("function");
+      render.dispose();
+
+      const row = createSelectionChipRow(doc.createElement("div"));
+      expect(typeof row.dispose).to.equal("function");
+      row.dispose();
+    });
   });
 });
