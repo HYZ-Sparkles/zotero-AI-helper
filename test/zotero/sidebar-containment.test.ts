@@ -205,7 +205,12 @@ describe("Q1 侧边栏滚动隔离与高度撑满（Seam 2a）", function () {
 
   it("对照组：规则未生效时 section 不受高度约束也不隔离滚动", function () {
     const style = styleOf(win, control!.section);
-    expect(style.display, "对照组意外仍是 flex").not.to.equal("flex");
+    // Zotero 自带的 item-pane-custom-section 规则也给 flex 列，对照组只比对 W1
+    // 独有的约束：裁剪溢出、滚动隔离与高度撑满。
+    expect(
+      style.getPropertyValue("overflow-y"),
+      "对照组意外裁剪了溢出",
+    ).not.to.equal("hidden");
     expect(
       containment(win, control!.section),
       "对照组意外也有 containment",
