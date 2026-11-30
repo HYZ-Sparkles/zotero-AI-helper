@@ -44,9 +44,15 @@ function owningBody(composer: HTMLElement): Element | null {
  * 草稿选段 chip：一条草稿最多一段选段，新选段替换旧选段，移除后变回通用提问。
  * 草稿归属面板 body，划选入口与输入区因此共用同一条草稿。
  */
-export function createSelectionChipRow(composer: HTMLElement): HTMLElement {
+export type SelectionChipRow = HTMLElement & {
+  dispose: () => void;
+};
+
+export function createSelectionChipRow(composer: HTMLElement): SelectionChipRow {
   const doc = composer.ownerDocument as Document;
-  const row = doc.createElement("div");
+  const row = Object.assign(doc.createElement("div"), {
+    dispose: () => {},
+  });
   row.className = "zah-chips";
   row.hidden = true;
 
@@ -86,6 +92,7 @@ export function createSelectionChipRow(composer: HTMLElement): HTMLElement {
     }
     render();
   });
+  row.dispose = unsubscribe;
   render();
   return row;
 }

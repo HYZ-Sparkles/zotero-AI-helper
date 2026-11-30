@@ -73,10 +73,14 @@ function modelText(state: PanelState): string {
  * 输入区渲染 = f(state)：DOM 骨架只建一次，之后每次只同步文本、图标与
  * 可用态，避免每次流式增量重建 textarea 造成光标丢失。
  */
+export type ComposerRenderer = ((state: PanelState) => void) & {
+  dispose: () => void;
+};
+
 export function createComposer(
   root: HTMLElement,
   handlers: ComposerHandlers,
-): (state: PanelState) => void {
+): ComposerRenderer {
   const doc = root.ownerDocument as Document;
   root.classList.add("zah-composer");
 
@@ -119,7 +123,8 @@ export function createComposer(
   footer.append(status, modelButton);
 
   root.append(notice, chipsRoot, unknown, toolbar, textarea, footer);
-  root.insertBefore(createSelectionChipRow(root), toolbar);
+  const selectionChipRow = createSelectionChipRow(root);
+  root.insertBefore(selectionChipRow, toolbar);
 
   let composing = false;
   textarea.addEventListener("compositionstart", () => {
@@ -224,7 +229,7 @@ export function createComposer(
   };
   resize();
 
-  return (state: PanelState) => {
+  const render = (state: PanelState) => {
     const composer = state.composer;
 
     notice.hidden = !state.notice;
@@ -261,4 +266,10 @@ export function createComposer(
     fullTextToggle.setAttribute("aria-checked", String(carryFullText));
     fullTextToggle.disabled = !handlers.setCarryFullText || composer.streaming;
   };
+
+  const dispose = () => {
+    selectionChipRow.dispose();
+  };
+
+  return Object.assign(render, { dispose });
 }
