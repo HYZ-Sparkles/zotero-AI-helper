@@ -31,6 +31,8 @@ const TEST_KEY = "sk-seam2-seam2-test-key";
 const BASE_URL = "http://127.0.0.1:8787/v1";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
+let win: any;
+
 function modelsPayload(count: number) {
   return {
     object: "list",
@@ -113,15 +115,11 @@ function withText<T extends HTMLElement>(
 ): T | undefined {
   return elements.find((element) => {
     const label = element.closest("label");
-    const row = element.parentElement;
-    const group = row?.parentElement;
     return [
       element.textContent,
       element.getAttribute("placeholder"),
       element.getAttribute("aria-label"),
       label?.textContent,
-      row?.textContent,
-      group?.textContent,
     ].some((value) => (value ?? "").includes(text));
   });
 }
@@ -169,7 +167,6 @@ async function until(check: () => boolean, message: string): Promise<void> {
 describe("偏好面板模型配置流程（Seam 2a）", function () {
   this.timeout(30000);
 
-  let win: any;
   let styleLink: HTMLLinkElement | null = null;
   let probe: Probe | null = null;
   let original: ProfilesDocument;
@@ -357,6 +354,13 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
   });
 
   it("端点预设下拉切换后接口地址随之填入", function () {
+    const back = withText(
+      controls<HTMLButtonElement>(probe!.connection, "button"),
+      "返回预设",
+    );
+    expect(back, "自定义地址模式下缺少返回预设按钮").to.exist;
+    back!.click();
+
     const preset = controls<HTMLSelectElement>(
       probe!.connection,
       "select",
@@ -397,11 +401,6 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       urlOptions[0].value,
     );
 
-    const back = withText(
-      controls<HTMLButtonElement>(probe!.connection, "button"),
-      "返回预设",
-    );
-    expect(back, "自定义模式下缺少返回预设按钮").to.exist;
     back!.click();
 
     setValue(preset!, urlOptions[1].value);
@@ -446,6 +445,12 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     payload = SEARCH_PAYLOAD;
     probe!.click(FETCH_MODELS_BUTTON_ID);
     await until(() => probe!.rows().length === 4, "搜索前渲染 4 行");
+    await until(
+      () =>
+        win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
+        "从接口拉取模型",
+      "模型拉取结束",
+    );
 
     const search =
       withText(controls<HTMLInputElement>(probe!.models, "input"), "搜索") ??
@@ -475,6 +480,12 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     await until(
       () => probe!.rows().length === MODEL_PAGE_SIZE,
       `首屏渲染 ${MODEL_PAGE_SIZE} 行`,
+    );
+    await until(
+      () =>
+        win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
+        "从接口拉取模型",
+      "模型拉取结束",
     );
     expect(MODEL_PAGE_SIZE).to.equal(20);
     expect(probe!.rows(), "首屏行数不等于分页大小").to.have.lengthOf(20);
@@ -566,12 +577,13 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     expect(save!.disabled, "取消发送参数后保存按钮仍不可用").to.equal(false);
     save!.click();
 
-    const connectionStatus = () =>
-      probe!.connection.querySelector(".zah-pref-status")?.textContent ?? "";
     const deadline = Date.now() + 5000;
-    while (!connectionStatus().includes("已保存连接")) {
+    while (!requests.some((request) => request.url.endsWith("/models"))) {
       if (Date.now() > deadline) {
-        throw new Error(`保存连接未完成：${connectionStatus()}`);
+        const status =
+          probe!.connection.querySelector(".zah-pref-status")?.textContent ??
+          "";
+        throw new Error(`保存连接未触发自动拉取：${status}`);
       }
       await Zotero.Promise.delay(20);
     }
