@@ -3,7 +3,7 @@
 Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用场景，外部模型服务由本地假服务替代。
 它分两半，**不要混为一谈**：
 
-- **2a 自动化**：`npm test` 启动真实 Zotero（隔离 profile 与数据目录）跑 `test/zotero/**/*.test.ts`。
+- **2a 自动化**：`npm run test:e2e` 启动真实 Zotero（隔离 profile + `no-remote` + headless）跑 `test/zotero/**/*.test.ts`，按退出码判定；CI 的 `e2e` job 运行同一命令并阻塞 PR。
   能覆盖进程内的注册、请求与落盘断言（`persistence.test.ts` 覆盖对话文档写入后重新读取、
   附件间隔离、损坏与未知版本隔离、永久删除后的对话与无引用图片清理；`selection.test.ts` 覆盖草稿
   选段 chip、新替旧、移除、材料条与提问上下文里只固定选段/页码；`conversations.test.ts`
@@ -25,22 +25,28 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
 
 无法自动化或本 ticket 未自动化的场景在文中显式标注「手工」，不伪装成已覆盖。
 
-## 执行状态（未真机验收）
+## 执行状态与判据
 
-- 下面「四个核心验收场景」（场景 1–4）目前**全部待手工验收，尚未在真实 Zotero 10.0.8 中执行**。
-  本轮实现会话的测试安全约束禁止启动真实 Zotero，因此这四段只有剧本、没有执行记录。
-- 2a 自动化覆盖的是进程内注册、请求体与落盘断言，**不等于**这四个场景已通过。
-- 结论：spec「Further Notes」的完成标准（四个核心场景在真实 Zotero 10.0.8 中通过）**尚未达成**，
-  需要在隔离 profile / 数据目录里按本文跑一遍并把结果记到验收记录里。
-- 本轮修复了 Reader tab 的 sidenav 入口根因（item pane 传入的是父条目，旧判断恒 false 导致 section 被
-  `setEnabled(false)` 隐藏），代码层有 Seam 1 回归测试，但**图标是否真的出现在 Zotero 10.0.8 里仍需真机复核**。
-  偏好面板改为四段式、保存后自动拉取模型、清单搜索分页与高级参数发送开关同样只有构建 / Seam 1 验证，
-  没有真机记录；上面的「四个核心场景真机待验收」状态不因本轮改动而改变。
+- **2a 已自动化、按退出码判定**：`npm run test:e2e` 在隔离 dev 实例（`.scaffold/test/profile` +
+  `no-remote` + headless）里启动真实 Zotero 跑 `test/zotero/**/*.test.ts`，不再依赖人按剧本点一遍。
+  CI 的 `e2e` job 运行同一命令并**阻塞 PR**；结果只以退出码为准，本文档不写具体用例数。
+- **完成判据**：关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；
+  缺 e2e 证据视为未完成。见 `AGENTS.md` 与 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。
+- **隔离边界**：只用隔离 profile + `no-remote` + headless，不读写用户主 profile、主数据目录
+  （`%APPDATA%\Zotero\Profiles\*`、`C:\Users\HYZ\Zotero`）。
+- **仍需手工、不得伪称已自动化**：真实系统粘贴板与文件选择对话框、OSKeyStore / 密钥库故障、
+  真实重启恢复、磁盘满 / 目录只读、reduced-motion、真实点击 header 标题与加号、真实划选与
+  Reader tab 图标、独立 Reader 窗口、扫描版 PDF。这些条件自动化造不出来，文中显式标注「需手工」，
+  结果记入验收记录。
+- 下文「四个核心验收场景」与「手工场景」表里标注「需手工」的项保持手工；2a 的进程内注册 /
+  请求体 / 落盘断言**不等于**这些真机交互已通过。
 
 ## 安全边界
 
 - 只允许使用隔离目录：`.env` 里的 `ZOTERO_PLUGIN_PROFILE_PATH` / `ZOTERO_PLUGIN_DATA_DIR` 必须指向仓库外，
   绝不能指向用户主 profile 或主数据目录。`scripts/seam2/run.mjs` 会先校验 `.env` 存在且三个键齐全。
+- 2a 自动化只用隔离 profile + `no-remote` + headless，不触碰用户主 profile / 主数据目录；
+  `.env` 的三个键只服务于 2b 的 `npm run seam2` 手工侧载。
 - 假服务只监听 `127.0.0.1:8787`，不访问外网。默认测试不使用真实密钥；本文使用测试密钥 `seam2-test-key`。
 - 证据规则：截图只留本地（`.seam2/screens/`，已 gitignore），不入库；断言不做像素比对。
 - 失败时报告：场景名、操作步骤、预期、实际、脱敏请求摘要、日志位置。
@@ -50,7 +56,7 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
 ```bash
 cp .env.example .env      # 填写仓库外的隔离 profile / data 目录与 Zotero 可执行文件
 npm run build             # 产物：.scaffold/build/zotero-ai-helper.xpi
-npm test                  # 2a：真实 Zotero 内跑 test/zotero
+npm run test:e2e          # 2a：隔离 dev 实例内跑 test/zotero，按退出码判定
 npm run seam2             # 2b：假服务 + 构建 + 侧载，人工按本文操作
 ```
 
@@ -78,9 +84,9 @@ npm run seam2             # 2b：假服务 + 构建 + 侧载，人工按本文�
 另有两个触发器：提问里包含 `SEAM2-TRIGGER-HTTP400` 时服务返回 HTTP 400；
 包含 `SEAM2-TRIGGER-SLOW` 时按 260ms/字推流，用来手工测试停止。
 
-## 四个核心验收场景（待手工验收，未执行）
+## 四个核心验收场景（需手工复核）
 
-以下四段剧本都还没有真机执行记录，见「执行状态」。
+以下四段涉及真实 Reader tab、真实点击与真实划选，自动化造不出这些条件；按本文操作后把结果记入验收记录，判据见「执行状态与判据」。
 
 ### 场景 1 · 通用提问
 
