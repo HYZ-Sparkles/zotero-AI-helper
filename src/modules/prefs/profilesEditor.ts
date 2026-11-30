@@ -251,8 +251,10 @@ export function mountProfilesEditor(win: Window): void {
   const endpointHint = htmlElement(doc, "div", "zah-pref-hint");
   const backToPresets = actionButton(doc, "返回预设", "zah-pref-link");
   backToPresets.hidden = true;
+  endpointInput.hidden = true;
+  endpointInput.disabled = true;
   const endpointField = selectField(doc, "接口地址", endpointSelect);
-  endpointField.append(backToPresets, endpointHint);
+  endpointField.append(endpointInput, backToPresets, endpointHint);
 
   const keyInput = textInput(doc, {
     type: "password",
@@ -377,14 +379,15 @@ export function mountProfilesEditor(win: Window): void {
     keyStatus.dataset.kind = kind;
   };
 
-  const activeEndpointControl = () =>
-    endpointInput.parentElement ? endpointInput : endpointSelect;
-
+  /**
+   * 预设下拉与自定义地址输入框都常驻文档：change 只切输入框可见性，
+   * 不摘除下拉节点，否则展开中的原生下拉会被销毁（悬停高亮抖动）。
+   */
   const setEndpointMode = (custom: boolean) => {
-    if (custom && !endpointInput.parentElement) {
-      endpointSelect.replaceWith(endpointInput);
-    } else if (!custom && !endpointSelect.parentElement) {
-      endpointInput.replaceWith(endpointSelect);
+    endpointInput.hidden = !custom;
+    endpointInput.disabled = !custom;
+    if (custom) {
+      endpointSelect.value = CUSTOM_ENDPOINT;
     }
     backToPresets.hidden = !custom;
   };
@@ -405,7 +408,7 @@ export function mountProfilesEditor(win: Window): void {
   const selectedModel = (): Model | undefined =>
     modelsOf(current, profileId).find((model) => model.id === modelId);
 
-  const refreshSelectors = () => {
+  const refreshProfileOptions = () => {
     profileSelect.replaceChildren();
     if (!current.profiles.length) {
       profileSelect.append(option(doc, "", "暂无配置，点新增"));
@@ -418,7 +421,9 @@ export function mountProfilesEditor(win: Window): void {
       profileSelect.value = profileId;
     }
     profileSelect.disabled = !current.profiles.length;
+  };
 
+  const refreshModelOptions = () => {
     modelSelect.replaceChildren();
     const models = modelsOf(current, profileId);
     if (!models.length) {
@@ -430,12 +435,29 @@ export function mountProfilesEditor(win: Window): void {
       modelSelect.value = modelId;
     }
     modelSelect.disabled = !models.length;
+  };
 
+  const refreshActions = () => {
     profileDelete.disabled = !selectedProfile();
     modelAdd.disabled = !profileId;
     modelDelete.disabled = !selectedModel();
     modelDefault.disabled = !selectedModel() || selectedModel()!.isDefault;
     saveButton.disabled = !profileId;
+  };
+
+  const refreshSelectors = () => {
+    refreshProfileOptions();
+    refreshModelOptions();
+    refreshActions();
+  };
+
+  /** 落盘里的默认模型是「当前模型」的唯一来源，UI 指针失效时就回退到它。 */
+  const syncModelSelection = () => {
+    const models = modelsOf(current, profileId);
+    if (models.some((model) => model.id === modelId)) {
+      return;
+    }
+    modelId = (models.find((model) => model.isDefault) ?? models[0])?.id ?? "";
   };
 
   const fillForm = () => {
@@ -510,20 +532,26 @@ export function mountProfilesEditor(win: Window): void {
   const selectFallback = () => {
     const fallback = fallbackProfileId(current, readLastProfileId());
     profileId = fallback || (current.profiles[0]?.id ?? "");
-    const models = modelsOf(current, profileId);
-    modelId = (models.find((model) => model.isDefault) ?? models[0])?.id ?? "";
+    modelId = "";
+    syncModelSelection();
   };
 
+  /** 下拉正在展开时重建它自己的 option 会销毁原生 popup，因此只刷新依赖部分。 */
   profileSelect.addEventListener("change", () => {
     profileId = profileSelect.value;
-    const models = modelsOf(current, profileId);
-    modelId = (models.find((model) => model.isDefault) ?? models[0])?.id ?? "";
-    render();
+    modelId = "";
+    syncModelSelection();
+    refreshModelOptions();
+    refreshActions();
+    fillForm();
+    void keyStatusFor(selectedProfile());
   });
 
   modelSelect.addEventListener("change", () => {
     modelId = modelSelect.value;
-    render();
+    refreshActions();
+    fillForm();
+    void keyStatusFor(selectedProfile());
   });
 
   endpointSelect.addEventListener("change", () => {
@@ -537,6 +565,7 @@ export function mountProfilesEditor(win: Window): void {
     if (!preset) {
       return;
     }
+    setEndpointMode(false);
     baseURLValue = preset.baseURL;
     endpointInput.value = preset.baseURL;
     nameInput.value = preset.suggestedName;
@@ -669,7 +698,7 @@ export function mountProfilesEditor(win: Window): void {
       const name = nameInput.value.trim() || UNNAMED_PROFILE;
       const baseURL = baseURLValue.trim();
       if (baseURL && !/^https?:\/\//.test(baseURL)) {
-        invalid(activeEndpointControl());
+        invalid(endpointInput);
         report("接口地址必须是以 http(s):// 开头的地址", "danger");
         return;
       }
@@ -795,7 +824,8 @@ export function mountProfilesEditor(win: Window): void {
     profileId: () => profileId,
     onDocumentChanged: (document) => {
       current = document;
-      refreshSelectors();
+      syncModelSelection();
+      render();
     },
   });
 
