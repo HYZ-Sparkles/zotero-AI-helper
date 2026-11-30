@@ -1,0 +1,600 @@
+// Seam 2a：偏好面板连接配置、模型清单搜索/分页与高级参数的真机交互。
+// 用主窗口 probe DOM 挂载产品 mountProfilesEditor / mountDiagnostics，不打开真实偏好面板窗口。
+import {
+  ADD_MODELS_ID,
+  DIAGNOSTICS_STATUS_ID,
+  FETCH_MODELS_BUTTON_ID,
+  mountDiagnostics,
+  TEST_CONNECTION_BUTTON_ID,
+} from "../../src/modules/prefs/diagnostics";
+import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
+import { mountProfilesEditor } from "../../src/modules/prefs/profilesEditor";
+import {
+  createModel,
+  createProfile,
+  emptyProfilesDocument,
+  setDefaultModel,
+  upsertModel,
+  upsertProfile,
+} from "../../src/modules/profiles/schema";
+import type { ProfilesDocument } from "../../src/modules/profiles/schema";
+import { encryptKey } from "../../src/modules/profiles/secrets";
+import {
+  readLastProfileId,
+  readProfiles,
+  writeLastProfileId,
+  writeProfiles,
+} from "../../src/modules/profiles/store";
+import type { Transport } from "../../src/modules/pipeline/transport";
+
+const TEST_KEY = "sk-seam2-seam2-test-key";
+const BASE_URL = "http://127.0.0.1:8787/v1";
+const XHTML_NS = "http://www.w3.org/1999/xhtml";
+
+let win: any;
+
+function modelsPayload(count: number) {
+  return {
+    object: "list",
+    data: Array.from({ length: count }, (_, index) => ({
+      id: `flow-model-${index + 1}`,
+      object: "model",
+    })),
+  };
+}
+
+const SEARCH_PAYLOAD = {
+  object: "list",
+  data: [
+    { id: "alpha-echo", object: "model" },
+    { id: "alpha-bold", object: "model" },
+    { id: "beta-calm", object: "model" },
+    { id: "gamma-dawn", object: "model" },
+  ],
+};
+
+function pluginAddonRef(): string {
+  const instance = (Zotero as any).ZoteroAIHelper;
+  expect(instance, "插件实例未挂到 Zotero 全局").to.exist;
+  return instance.data.config.addonRef;
+}
+
+async function loadPrefsCss(doc: Document): Promise<HTMLLinkElement> {
+  const href = `chrome://${pluginAddonRef()}/content/preferences.css`;
+  const cssText = String(await Zotero.File.getResourceAsync(href));
+  const selectRule =
+    cssText.match(
+      /\.zah-pref-input,[\s\S]*?\.zah-pref-select\s*\{[^}]*\}/,
+    )?.[0] ?? "";
+  expect(selectRule, "产品 CSS 缺少 .zah-pref-select 规则").to.contain(
+    ".zah-pref-select",
+  );
+  expect(selectRule, "产品 CSS 缺少宽度规则").to.contain("width: 100%");
+  expect(selectRule, "产品 CSS 缺少最小宽度规则").to.contain("min-width: 0");
+
+  const link = doc.createElement("link") as HTMLLinkElement;
+  link.rel = "stylesheet";
+  link.href = href;
+  link.setAttribute("data-zah-prefs-flow", "1");
+  await new Promise<void>((resolve, reject) => {
+    link.addEventListener("load", () => resolve(), { once: true });
+    link.addEventListener(
+      "error",
+      () => reject(new Error(`产品 CSS 加载失败：${href}`)),
+      { once: true },
+    );
+    doc.documentElement.append(link);
+  });
+  expect(link.sheet, "产品 CSS 未在主窗口生效").to.exist;
+  await Zotero.Promise.delay(100);
+  return link;
+}
+
+interface Probe {
+  host: HTMLElement;
+  connection: HTMLElement;
+  advanced: HTMLElement;
+  models: HTMLElement;
+  status: HTMLElement;
+  rows(): HTMLElement[];
+  boxes(): HTMLInputElement[];
+  click(id: string): void;
+  remove(): void;
+}
+
+function controls<T extends HTMLElement>(
+  root: HTMLElement,
+  selector: string,
+): T[] {
+  return Array.from(root.querySelectorAll<T>(selector));
+}
+
+function withText<T extends HTMLElement>(
+  elements: T[],
+  text: string,
+): T | undefined {
+  return elements.find((element) => {
+    const label = element.closest("label");
+    return [
+      element.textContent,
+      element.getAttribute("placeholder"),
+      element.getAttribute("aria-label"),
+      label?.textContent,
+    ].some((value) => (value ?? "").includes(text));
+  });
+}
+
+function setValue(
+  element: HTMLInputElement | HTMLSelectElement,
+  value: string,
+): void {
+  element.value = value;
+  element.dispatchEvent(new win.Event("input", { bubbles: true }));
+  element.dispatchEvent(new win.Event("change", { bubbles: true }));
+}
+
+function pagerButton(
+  pager: HTMLElement,
+  direction: "prev" | "next",
+): HTMLButtonElement {
+  const buttons = controls<HTMLButtonElement>(pager, "button");
+  const found =
+    (direction === "next"
+      ? (withText(buttons, "下一页") ??
+        withText(buttons, "下页") ??
+        withText(buttons, "›") ??
+        withText(buttons, ">"))
+      : (withText(buttons, "上一页") ??
+        withText(buttons, "上页") ??
+        withText(buttons, "‹") ??
+        withText(buttons, "<"))) ??
+    buttons[direction === "next" ? buttons.length - 1 : 0];
+  expect(found, `分页控件缺少${direction === "next" ? "下一页" : "上一页"}按钮`)
+    .to.exist;
+  return found;
+}
+
+async function until(check: () => boolean, message: string): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (!check()) {
+    if (Date.now() > deadline) {
+      throw new Error(`等待超时：${message}`);
+    }
+    await Zotero.Promise.delay(20);
+  }
+}
+
+describe("偏好面板模型配置流程（Seam 2a）", function () {
+  this.timeout(30000);
+
+  let styleLink: HTMLLinkElement | null = null;
+  let probe: Probe | null = null;
+  let original: ProfilesDocument;
+  let originalLastProfileId = "";
+  let hadAddonGlobal = false;
+  let payload: unknown = null;
+  let requests: Array<{ url: string; body: any }> = [];
+
+  const responder: Transport = async (url, init) => {
+    requests.push({
+      url,
+      body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+    });
+    if (url.endsWith("/models")) {
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (url.endsWith("/chat/completions")) {
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-flow",
+          object: "chat.completion",
+          model: "flow-model-1",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "OK" },
+              finish_reason: "stop",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  };
+
+  const mountProbe = (): Probe => {
+    const doc: Document = win.document;
+    const host = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    host.id = "zah-prefs-flow-probe";
+    host.style.cssText =
+      "position:fixed;top:0;left:-2000px;width:620px;height:800px;";
+
+    const connection = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    connection.id = "zah-connection-slot";
+    const advanced = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    advanced.id = "zah-advanced-slot";
+    const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    models.id = "zah-models-slot";
+
+    const actions = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    actions.className = "zah-pref-actions";
+    const fetchButton = doc.createElementNS(
+      XHTML_NS,
+      "button",
+    ) as HTMLButtonElement;
+    fetchButton.id = FETCH_MODELS_BUTTON_ID;
+    fetchButton.type = "button";
+    fetchButton.textContent = "从接口拉取模型";
+    const testButton = doc.createElementNS(
+      XHTML_NS,
+      "button",
+    ) as HTMLButtonElement;
+    testButton.id = TEST_CONNECTION_BUTTON_ID;
+    testButton.type = "button";
+    testButton.textContent = "测试连接";
+    actions.append(fetchButton, testButton);
+
+    const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    status.id = DIAGNOSTICS_STATUS_ID;
+    status.className = "zah-pref-status";
+    status.setAttribute("role", "status");
+
+    const clearSlot = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    clearSlot.id = "zah-clear-conversations";
+    const clearStatus = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    clearStatus.id = "zah-clear-status";
+
+    host.append(
+      connection,
+      advanced,
+      models,
+      actions,
+      status,
+      clearSlot,
+      clearStatus,
+    );
+    doc.documentElement.append(host);
+
+    expect(styleLink, "产品 preferences.css 未加载").to.exist;
+    // mountDiagnostics 以状态槽 dataset 做幂等保护，必须先注入 responder 再挂编辑器。
+    mountDiagnostics(win as Window, {
+      profileId: () => readLastProfileId(),
+      transport: responder,
+    });
+    mountProfilesEditor(win as Window);
+
+    return {
+      host,
+      connection,
+      advanced,
+      models,
+      status,
+      rows: () => controls<HTMLElement>(models, ".zah-model-row"),
+      boxes: () => controls<HTMLInputElement>(models, "input[type=checkbox]"),
+      click: (id: string) => {
+        const button = doc.getElementById(id) as HTMLButtonElement;
+        expect(button, `probe 缺少按钮 ${id}`).to.exist;
+        button.click();
+      },
+      remove: () => {
+        host.remove();
+        doc.getElementById(ADD_MODELS_ID)?.remove();
+      },
+    };
+  };
+
+  before(async function () {
+    win = Zotero.getMainWindow();
+    expect(win, "未取到主窗口").to.exist;
+    const instance = (Zotero as any).ZoteroAIHelper;
+    expect(instance, "插件实例未挂到 Zotero 全局").to.exist;
+    hadAddonGlobal = Object.prototype.hasOwnProperty.call(globalThis, "addon");
+    if (!hadAddonGlobal) {
+      Object.defineProperty(globalThis, "addon", {
+        value: instance,
+        configurable: true,
+        writable: true,
+      });
+    }
+    styleLink = await loadPrefsCss(win.document);
+    original = await readProfiles();
+    originalLastProfileId = readLastProfileId();
+
+    const profile = createProfile({
+      name: "偏好面板流程探针",
+      baseURL: BASE_URL,
+      keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
+    });
+    const model = createModel({
+      modelName: "flow-seed",
+      displayName: "Flow Seed",
+    });
+    let document = upsertProfile(emptyProfilesDocument(), profile);
+    document = upsertModel(document, profile.id, model);
+    document = setDefaultModel(document, profile.id, model.id);
+    await writeProfiles(document);
+    writeLastProfileId(profile.id);
+  });
+
+  after(async function () {
+    probe?.remove();
+    probe = null;
+    styleLink?.remove();
+    styleLink = null;
+    await writeProfiles(original);
+    writeLastProfileId(originalLastProfileId);
+    if (!hadAddonGlobal) {
+      Reflect.deleteProperty(globalThis, "addon");
+    }
+  });
+
+  beforeEach(async function () {
+    requests = [];
+    payload = modelsPayload(3);
+    probe = mountProbe();
+    await until(
+      () =>
+        controls<HTMLSelectElement>(probe!.connection, "select").some(
+          (select) =>
+            Array.from(select.options).some((option) =>
+              (option.textContent ?? "").includes("偏好面板流程探针"),
+            ),
+        ),
+      "配置表单异步填充",
+    );
+  });
+
+  afterEach(function () {
+    probe?.remove();
+    probe = null;
+  });
+
+  it("端点预设下拉切换后接口地址随之填入", function () {
+    const back = withText(
+      controls<HTMLButtonElement>(probe!.connection, "button"),
+      "返回预设",
+    );
+    expect(back, "自定义地址模式下缺少返回预设按钮").to.exist;
+    back!.click();
+
+    const preset = controls<HTMLSelectElement>(
+      probe!.connection,
+      "select",
+    ).find((select) =>
+      Array.from(select.options).some((option) =>
+        /^https?:\/\//.test(option.value),
+      ),
+    );
+    expect(preset, "连接区缺少端点预设下拉").to.exist;
+    const urlOptions = Array.from(preset!.options).filter((option) =>
+      /^https?:\/\//.test(option.value),
+    );
+    expect(
+      urlOptions,
+      "端点预设缺少带接口地址的选项",
+    ).to.have.length.greaterThan(1);
+    const customOption = Array.from(preset!.options).find((option) =>
+      (option.textContent ?? "").includes("自定义"),
+    );
+    expect(customOption, "端点预设缺少自定义选项").to.exist;
+
+    const addressInput = () =>
+      controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
+        /^https?:\/\//.test(input.value),
+      );
+    const hint = () =>
+      controls<HTMLElement>(probe!.connection, ".zah-pref-hint").find((node) =>
+        (node.textContent ?? "").includes("GET "),
+      );
+
+    setValue(preset!, urlOptions[0].value);
+    expect(
+      hint()?.textContent,
+      "选中第一个预设后未生成接口地址提示",
+    ).to.contain(`GET ${urlOptions[0].value}/models`);
+    setValue(preset!, customOption!.value);
+    expect(addressInput()?.value, "选中第一个预设后接口地址未填入").to.equal(
+      urlOptions[0].value,
+    );
+
+    back!.click();
+
+    setValue(preset!, urlOptions[1].value);
+    expect(
+      hint()?.textContent,
+      "切换到第二个预设后地址提示未跟随变化",
+    ).to.contain(`GET ${urlOptions[1].value}/models`);
+    setValue(preset!, customOption!.value);
+    expect(
+      addressInput()?.value,
+      "切换到第二个预设后接口地址未跟随变化",
+    ).to.equal(urlOptions[1].value);
+  });
+
+  it("保存连接后自动拉取模型并渲染全部模型行", async function () {
+    payload = modelsPayload(3);
+    const keyInput = controls<HTMLInputElement>(
+      probe!.connection,
+      "input[type=password]",
+    )[0];
+    expect(keyInput, "连接区缺少密钥输入框").to.exist;
+    setValue(keyInput, TEST_KEY);
+
+    const save = withText(
+      controls<HTMLButtonElement>(probe!.host, "button"),
+      "保存",
+    );
+    expect(save, "连接区缺少保存连接按钮").to.exist;
+    expect(save!.disabled, "填写密钥后保存连接按钮仍不可用").to.equal(false);
+    save!.click();
+
+    await until(
+      () => requests.some((request) => request.url.endsWith("/models")),
+      "保存后自动拉取模型请求",
+    );
+    await until(() => probe!.rows().length === 3, "保存后模型清单渲染 3 行");
+    expect(probe!.rows(), "模型行数与 payload 不一致").to.have.lengthOf(3);
+    expect(probe!.status.textContent).to.contain("拉取到 3 个模型");
+  });
+
+  it("搜索过滤模型列表且跨搜索保持勾选状态", async function () {
+    payload = SEARCH_PAYLOAD;
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(() => probe!.rows().length === 4, "搜索前渲染 4 行");
+    await until(
+      () =>
+        win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
+        "从接口拉取模型",
+      "模型拉取结束",
+    );
+
+    const search =
+      withText(controls<HTMLInputElement>(probe!.models, "input"), "搜索") ??
+      controls<HTMLInputElement>(probe!.models, "input").find(
+        (input) => input.type === "search",
+      );
+    expect(search, "模型区缺少搜索输入框").to.exist;
+
+    setValue(search!, "alpha");
+    await until(() => probe!.rows().length === 2, "搜索 alpha 后过滤为 2 行");
+    expect(probe!.rows(), "搜索结果行数不为 2").to.have.lengthOf(2);
+
+    const alphaBox = probe!.boxes().find((box) => box.value === "alpha-echo");
+    expect(alphaBox, "搜索结果缺少 alpha-echo 勾选项").to.exist;
+    alphaBox!.checked = true;
+    alphaBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
+
+    setValue(search!, "");
+    await until(() => probe!.rows().length === 4, "清空搜索后恢复 4 行");
+    const kept = probe!.boxes().find((box) => box.value === "alpha-echo");
+    expect(kept?.checked, "跨搜索后 alpha-echo 勾选状态丢失").to.equal(true);
+  });
+
+  it("模型清单首屏 20 行、可翻页且跨页保持勾选状态", async function () {
+    payload = modelsPayload(23);
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.rows().length === MODEL_PAGE_SIZE,
+      `首屏渲染 ${MODEL_PAGE_SIZE} 行`,
+    );
+    await until(
+      () =>
+        win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
+        "从接口拉取模型",
+      "模型拉取结束",
+    );
+    expect(MODEL_PAGE_SIZE).to.equal(20);
+    expect(probe!.rows(), "首屏行数不等于分页大小").to.have.lengthOf(20);
+    expect(
+      probe!.models.querySelector(".zah-model-count")?.textContent,
+    ).to.contain("共 23 个");
+    const pager = probe!.models.querySelector<HTMLElement>(".zah-pager");
+    expect(pager, "模型清单缺少分页控件").to.exist;
+    expect(pager!.querySelector("span")?.textContent).to.equal("1 / 2");
+
+    const firstBox = probe!.boxes().find((box) => box.value === "flow-model-1");
+    expect(firstBox, "首页缺少 flow-model-1 勾选项").to.exist;
+    firstBox!.checked = true;
+    firstBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
+
+    pagerButton(pager!, "next").click();
+    await until(() => probe!.rows().length === 3, "第二页渲染 3 行");
+    expect(pager!.querySelector("span")?.textContent).to.equal("2 / 2");
+
+    const secondBox = probe!
+      .boxes()
+      .find((box) => box.value === "flow-model-21");
+    expect(secondBox, "第二页缺少 flow-model-21 勾选项").to.exist;
+    secondBox!.checked = true;
+    secondBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
+
+    pagerButton(pager!, "prev").click();
+    await until(
+      () => probe!.boxes().some((box) => box.value === "flow-model-1"),
+      "返回首页",
+    );
+    expect(
+      probe!.boxes().find((box) => box.value === "flow-model-1")?.checked,
+      "跨页返回后首页勾选状态丢失",
+    ).to.equal(true);
+
+    pagerButton(pager!, "next").click();
+    await until(
+      () => probe!.boxes().some((box) => box.value === "flow-model-21"),
+      "再次进入第二页",
+    );
+    expect(
+      probe!.boxes().find((box) => box.value === "flow-model-21")?.checked,
+      "跨页往返后第二页勾选状态丢失",
+    ).to.equal(true);
+  });
+
+  it("高级参数预填 0.2 / 4096 / 1，取消发送某参数后保存不再写入该键", async function () {
+    const paramInputs = controls<HTMLInputElement>(
+      probe!.advanced,
+      ".zah-param-toggle input",
+    ).filter((input) => input.type !== "checkbox");
+    const temperature = paramInputs.find((input) => input.value === "0.2");
+    const maxTokens = paramInputs.find((input) => input.value === "4096");
+    const topP = paramInputs.find((input) => input.value === "1");
+    expect(temperature, "高级参数缺少预填 0.2").to.exist;
+    expect(maxTokens, "高级参数缺少预填 4096").to.exist;
+    expect(topP, "高级参数缺少预填 1").to.exist;
+
+    const keyOf = (input: HTMLInputElement) =>
+      input.closest("label")?.querySelector("span")?.textContent?.trim() ?? "";
+    const temperatureKey = keyOf(temperature!);
+    const maxTokensKey = keyOf(maxTokens!);
+    const topPKey = keyOf(topP!);
+    expect(maxTokensKey, "高级参数输入缺少参数键标识").to.equal("max_tokens");
+
+    const sendBoxes = controls<HTMLInputElement>(
+      probe!.advanced,
+      ".zah-param-toggle input[type=checkbox]",
+    );
+    expect(sendBoxes, "高级参数缺少「发送此参数」勾选框").to.have.lengthOf(3);
+    expect(
+      sendBoxes.every((box) => box.checked),
+      "「发送此参数」默认应全部勾选",
+    ).to.equal(true);
+
+    const targetBox = maxTokens!
+      .closest(".zah-param-toggle")
+      ?.querySelector<HTMLInputElement>("input[type=checkbox]");
+    expect(targetBox, "未找到 4096 对应的「发送此参数」勾选框").to.exist;
+    targetBox!.checked = false;
+    targetBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
+
+    const save = withText(
+      controls<HTMLButtonElement>(probe!.host, "button"),
+      "保存",
+    );
+    expect(save, "缺少保存连接按钮").to.exist;
+    expect(save!.disabled, "取消发送参数后保存按钮仍不可用").to.equal(false);
+    save!.click();
+
+    const deadline = Date.now() + 5000;
+    while (!requests.some((request) => request.url.endsWith("/models"))) {
+      if (Date.now() > deadline) {
+        const status =
+          probe!.connection.querySelector(".zah-pref-status")?.textContent ??
+          "";
+        throw new Error(`保存连接未触发自动拉取：${status}`);
+      }
+      await Zotero.Promise.delay(20);
+    }
+
+    const saved = JSON.stringify(await readProfiles());
+    expect(saved, "取消发送后配置仍写入该参数键").to.not.contain(
+      `"${maxTokensKey}"`,
+    );
+    expect(saved, "未取消的 temperature 未写入配置").to.contain(
+      `"${temperatureKey}"`,
+    );
+    expect(saved, "未取消的 top_p 未写入配置").to.contain(`"${topPKey}"`);
+  });
+});
