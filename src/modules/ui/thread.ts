@@ -287,10 +287,14 @@ export interface ThreadOptions {
   imageThumbnail?(hash: string): Promise<string | null>;
 }
 
+export type ThreadRenderer = ((state: PanelState) => void) & {
+  dispose: () => void;
+};
+
 export function createThread(
   root: HTMLElement,
   options: ThreadOptions = {},
-): (state: PanelState) => void {
+): ThreadRenderer {
   const doc = root.ownerDocument as Document;
   const sanitize = createHtmlSanitizer(doc.defaultView as Window);
 
@@ -328,6 +332,12 @@ export function createThread(
       backToLatest.hidden = !visible;
     }
   };
+  const onBackToLatest = () => {
+    following = true;
+    userScrolling = false;
+    showBackToLatest(false);
+    root.scrollTo({ top: root.scrollHeight, behavior: "smooth" });
+  };
   if (wrap) {
     wrap.querySelector(".zah-back-to-latest")?.remove();
     const button = doc.createElement("button");
@@ -339,28 +349,24 @@ export function createThread(
     const label = doc.createElement("span");
     label.textContent = "回到最新";
     button.append(label);
-    button.addEventListener("click", () => {
-      following = true;
-      userScrolling = false;
-      showBackToLatest(false);
-      root.scrollTo({ top: root.scrollHeight, behavior: "smooth" });
-    });
+    button.addEventListener("click", onBackToLatest);
     wrap.append(button);
     backToLatest = button;
   }
 
-  root.addEventListener("scroll", () => {
+  const onScroll = () => {
     if (!userScrolling) {
       return;
     }
     const affordance = scrollAffordance(distanceToBottom(root));
     following = affordance.following;
     showBackToLatest(affordance.showBackToLatest);
-  });
+  };
+  const onClick = (event: MouseEvent) => openExternalLink(doc, event);
+  root.addEventListener("scroll", onScroll);
+  root.addEventListener("click", onClick);
 
-  root.addEventListener("click", (event) => openExternalLink(doc, event));
-
-  return (state: PanelState) => {
+  const render = (state: PanelState) => {
     if (
       state.conversation.id !== lastConversationId ||
       state.turns.length !== lastTurnCount
@@ -410,4 +416,15 @@ export function createThread(
     }
     showBackToLatest(scrollAffordance(distanceToBottom(root)).showBackToLatest);
   };
+
+  const dispose = () => {
+    root.removeEventListener("wheel", markGesture);
+    root.removeEventListener("touchmove", markGesture);
+    root.removeEventListener("pointerdown", markGesture);
+    root.removeEventListener("scroll", onScroll);
+    root.removeEventListener("click", onClick);
+    backToLatest?.removeEventListener("click", onBackToLatest);
+  };
+
+  return Object.assign(render, { dispose });
 }

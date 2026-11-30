@@ -856,6 +856,8 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       headerAnchor?.removeEventListener("click", onHeaderClick);
       conversationList.close();
       modelMenu.close();
+      thread.dispose();
+      composer.dispose();
       threadRoot.replaceChildren();
       composerRoot.replaceChildren();
     },
