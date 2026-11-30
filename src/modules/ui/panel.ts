@@ -301,7 +301,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     onDraft: (text: string) => {
       session.draft = text;
       session.unknownCommand = null;
-      render();
+      renderComposer();
     },
     onSend: () => {
       session.askTask = send();
@@ -420,6 +420,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
     event.stopPropagation();
     openConversationList();
   };
+
+  /** 草稿只影响输入区；线程不受 draft 影响，每键不重建线程。 */
+  function renderComposer(): void {
+    composer(currentState());
+  }
 
   function render(): void {
     const state = currentState();
