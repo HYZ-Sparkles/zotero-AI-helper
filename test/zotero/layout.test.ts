@@ -346,8 +346,20 @@ describe("侧边栏布局与键盘", function () {
       probe.render(panelState(""));
       expect(probe.thread.scrollTop, "渲染把用户的位置拉走了").to.equal(0);
 
+      const expectedTarget = probe.thread.scrollHeight;
+      const originalScrollTo = probe.thread.scrollTo.bind(probe.thread);
+      let smoothTarget: number | null = null;
+      let smoothBehavior = "";
+      (probe.thread as any).scrollTo = (options: any) => {
+        smoothTarget = options?.top ?? null;
+        smoothBehavior = options?.behavior ?? "";
+        return originalScrollTo({ ...options, behavior: "auto" });
+      };
+
       backToLatest!.click();
       await waitForBottom(win, probe.thread);
+      expect(smoothBehavior, "回到最新未请求平滑滚动").to.equal("smooth");
+      expect(smoothTarget, "平滑滚动目标不是底部").to.equal(expectedTarget);
       expect(backToLatest!.hidden, "回底后按钮未隐藏").to.equal(true);
       expect(distanceToBottom(probe.thread), "回底后仍不在底部").to.be.below(2);
     } finally {
