@@ -40,8 +40,7 @@ export function buildNonStreamingBody(
 }
 
 /**
- * 标题生成与连接测试按 spec §4 不发送 max_tokens（含默认预填的 4096），
- * 其余高级参数与额外 JSON 沿用。
+ * 标题生成与连接测试按 spec §4 不发送 max_tokens，其余高级参数与额外 JSON 沿用。
  */
 export function buildProbeBody(
   profile: Profile,

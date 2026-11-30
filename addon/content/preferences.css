@@ -10,8 +10,7 @@
 }
 
 #zah-connection-slot,
-#zah-advanced-slot,
-#zah-profiles-editor {
+#zah-advanced-slot {
   display: flex;
   flex-direction: column;
   gap: 8px;
