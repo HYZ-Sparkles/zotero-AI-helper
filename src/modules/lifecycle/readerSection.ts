@@ -6,6 +6,7 @@ const PANE_ID = "aipanel";
 const handles = new WeakMap<HTMLElement, PanelHandle>();
 
 let paneKey: string | false = false;
+let renderGeneration = 0;
 
 function isMainWindowDocument(doc: Document): boolean {
   return Zotero.getMainWindow()?.document === doc;
@@ -155,6 +156,7 @@ async function register(): Promise<void> {
     },
     onRender: ({ body, item, doc, setL10nArgs, tabType }) => {
       applyNoCollapse(body);
+      const generation = ++renderGeneration;
       handles.get(body)?.dispose();
       handles.delete(body);
       const { enabled, attachment } = resolveSectionAttachment(
@@ -175,6 +177,10 @@ async function register(): Promise<void> {
           setL10nArgs(JSON.stringify({ title }));
         },
       }).then((handle) => {
+        if (generation !== renderGeneration) {
+          handle.dispose();
+          return;
+        }
         handles.set(body, handle);
       });
     },
