@@ -48,7 +48,9 @@ export type SelectionChipRow = HTMLElement & {
   dispose: () => void;
 };
 
-export function createSelectionChipRow(composer: HTMLElement): SelectionChipRow {
+export function createSelectionChipRow(
+  composer: HTMLElement,
+): SelectionChipRow {
   const doc = composer.ownerDocument as Document;
   const row = Object.assign(doc.createElement("div"), {
     dispose: () => {},
