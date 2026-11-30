@@ -72,6 +72,18 @@ describe("分页边界", () => {
     expect(buildModelPage({ ...state(models), page: 99 }).page).toBe(5);
   });
 
+  it("注入 100+ 模型仍每页 20 行且每行带 hover 与徽标", () => {
+    const view = buildModelPage(state(many(103)));
+    expect(view.rows).toHaveLength(20);
+    expect(view.pageCount).toBe(6);
+    for (const row of view.rows) {
+      expect(row.hover).toContain(`接口模型名 ${row.id}`);
+      expect(row.badges.length).toBeGreaterThan(0);
+      expect(row.badges.some((badge) => badge.text === "思考")).toBe(true);
+    }
+    expect(view.rows[0].badges.map((badge) => badge.text)).toContain("1K");
+  });
+
   it("未拉取与无匹配时给内联空态文案", () => {
     const empty = buildModelPage(state([]));
     expect(empty.rows).toHaveLength(0);
