@@ -152,5 +152,8 @@ describe("线程材料条与出错行（Seam 2a）", function () {
     const hint = row?.querySelector<HTMLElement>(".zah-error-hint");
     expect(hint, "出错行缺少 /retry 提示").to.exist;
     expect(hint?.textContent).to.contain("/retry");
+    expect(row?.textContent).to.contain(
+      "该接口可能不接受 temperature，可到高级设置取消勾选",
+    );
   });
 });

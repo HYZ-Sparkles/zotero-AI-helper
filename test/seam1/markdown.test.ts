@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderAnswerHtml } from "../../src/modules/ui/markdown";
-import { scrollAffordance } from "../../src/modules/ui/thread";
+import {
+  answerErrorHints,
+  PARAMETER_HINT,
+  scrollAffordance,
+} from "../../src/modules/ui/thread";
 
 describe("回答排版", () => {
   it("段落、强调、列表与标题按阅读排版输出", () => {
@@ -76,6 +80,19 @@ describe("回答排版", () => {
 
   it("正文里的美元金额不当成公式", () => {
     expect(renderAnswerHtml("价格 $5 与 $6 之间")).not.toContain("katex");
+  });
+});
+
+describe("出错行提示", () => {
+  it("统一给出简短的 temperature 指引与 /retry 提示", () => {
+    const hints = answerErrorHints();
+
+    expect(hints.join("｜")).toContain("输入 /retry 可撤回这一轮重发");
+    expect(hints).toContain(PARAMETER_HINT);
+    expect(PARAMETER_HINT).toBe(
+      "该接口可能不接受 temperature，可到高级设置取消勾选",
+    );
+    expect(hints.every((text) => text.length <= 32)).toBe(true);
   });
 });
 

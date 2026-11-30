@@ -11,6 +11,14 @@ import type {
 
 export const FOLLOW_THRESHOLD_PX = 48;
 
+export const PARAMETER_HINT =
+  "该接口可能不接受 temperature，可到高级设置取消勾选";
+
+/** 归一化摘要无法可靠区分参数类错误，统一在出错行补一句短指引。 */
+export function answerErrorHints(): string[] {
+  return ["输入 /retry 可撤回这一轮重发", PARAMETER_HINT];
+}
+
 export interface ScrollAffordance {
   following: boolean;
   showBackToLatest: boolean;
@@ -216,10 +224,13 @@ function renderAnswer(
     row.className = "zah-error";
     const summary = doc.createElement("div");
     summary.textContent = `回答失败：${turn.errorText ?? "请求失败"}`;
-    const hint = doc.createElement("div");
-    hint.className = "zah-error-hint";
-    hint.textContent = "输入 /retry 可撤回这一轮重发";
-    row.append(summary, hint);
+    const hints = answerErrorHints().map((text) => {
+      const hint = doc.createElement("div");
+      hint.className = "zah-error-hint";
+      hint.textContent = text;
+      return hint;
+    });
+    row.append(summary, ...hints);
     block.append(row);
     return block;
   }
