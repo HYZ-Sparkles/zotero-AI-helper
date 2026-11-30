@@ -47,6 +47,8 @@ export default defineConfig({
   test: {
     entries: ["test/zotero"],
     waitForPlugin: `() => Zotero.${pkg.config.addonInstance}.data.initialized`,
+    watch: false,
+    headless: false,
   },
 
   // If you need to see a more detailed log, uncomment the following line:
