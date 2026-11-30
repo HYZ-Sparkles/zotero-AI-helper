@@ -29,12 +29,7 @@ import { resetPanelsAfterClearAll } from "../ui/panel";
 import {
   buildModelPage,
   clampPage,
-  filterModels,
   formatCount,
-  MODEL_PAGE_SIZE,
-  pageCount,
-  remoteBadges,
-  remoteHint,
   selectAllFiltered,
   selectedModels,
 } from "./modelList";
@@ -507,10 +502,6 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
   };
 
   const renderPicker = () => {
-    const filtered = filterModels(pending, query);
-    const total = filtered.length;
-    const pages = pageCount(total);
-    page = clampPage(page, total);
     const view = buildModelPage({
       models: pending,
       known,
@@ -518,7 +509,8 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
       query,
       page,
     });
-    visibleTotal = total;
+    page = view.page;
+    visibleTotal = view.total;
     updateCount();
     list.replaceChildren();
     if (view.emptyText) {
@@ -526,15 +518,13 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
       empty.textContent = view.emptyText;
       list.append(empty);
     } else {
-      const start = page * MODEL_PAGE_SIZE;
-      view.rows.forEach((row, index) => {
-        const remote = filtered[start + index];
+      view.rows.forEach((row) => {
         const label = htmlElement(
           doc,
           "label",
           row.added ? "zah-model-row zah-model-row--added" : "zah-model-row",
         );
-        label.title = remoteHint(remote);
+        label.title = row.hover;
         const box = htmlElement(doc, "input");
         box.type = "checkbox";
         box.value = row.id;
@@ -554,7 +544,7 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
         sub.textContent = row.sub;
         name.append(sub);
         label.append(box, name);
-        for (const badge of remoteBadges(remote)) {
+        for (const badge of row.badges) {
           const tag = htmlElement(
             doc,
             "span",
@@ -566,10 +556,10 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
         list.append(label);
       });
     }
-    pageLabel.textContent = `${page + 1} / ${pages}`;
-    prevButton.disabled = busy || page <= 0;
-    nextButton.disabled = busy || page >= pages - 1;
-    selectAllLink.disabled = busy || total === 0;
+    pageLabel.textContent = `${view.page + 1} / ${view.pageCount}`;
+    prevButton.disabled = busy || view.page <= 0;
+    nextButton.disabled = busy || view.page >= view.pageCount - 1;
+    selectAllLink.disabled = busy || view.total === 0;
     fetchButton.disabled = busy;
     testButton.disabled = busy;
     search.disabled = busy;
@@ -762,11 +752,11 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
     renderPicker();
   });
   prevButton.addEventListener("click", () => {
-    page = clampPage(page - 1, filterModels(pending, query).length);
+    page = clampPage(page - 1, visibleTotal);
     renderPicker();
   });
   nextButton.addEventListener("click", () => {
-    page = clampPage(page + 1, filterModels(pending, query).length);
+    page = clampPage(page + 1, visibleTotal);
     renderPicker();
   });
   win.addEventListener("zah-profiles-saved", () => void runFetch());
