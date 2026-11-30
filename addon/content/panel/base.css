@@ -78,6 +78,11 @@ item-pane-custom-section.zah-section
   scrollbar-color: var(--zah-border) transparent;
 }
 
+.zah-thread > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .zah-thread::-webkit-scrollbar {
   width: 8px;
 }

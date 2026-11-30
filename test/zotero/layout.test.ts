@@ -229,11 +229,32 @@ describe("侧边栏布局与键盘", function () {
       try {
         probe.render(panelState(""));
         const threadRect = rectOf(probe.thread);
+        const overflowing = Array.from(probe.thread.querySelectorAll("*"))
+          .filter(
+            (node) =>
+              rectOf(node).right > threadRect.right + 1 ||
+              node.scrollWidth > node.clientWidth + 1,
+          )
+          .slice(0, 8)
+          .map((node) => ({
+            tag: node.tagName,
+            cls: String(node.className).slice(0, 60),
+            right: Math.round(rectOf(node).right),
+            scrollWidth: node.scrollWidth,
+            clientWidth: node.clientWidth,
+          }));
+        const layoutMeasure = `线程横向溢出 ${JSON.stringify({
+          width,
+          threadScrollWidth: probe.thread.scrollWidth,
+          threadClientWidth: probe.thread.clientWidth,
+          threadRight: Math.round(threadRect.right),
+          overflowing,
+        })}`;
 
         expect(probe.host.scrollWidth, "面板横向溢出").to.be.at.most(
           probe.host.clientWidth + 1,
         );
-        expect(probe.thread.scrollWidth, "线程横向溢出").to.be.at.most(
+        expect(probe.thread.scrollWidth, layoutMeasure).to.be.at.most(
           probe.thread.clientWidth + 1,
         );
 
