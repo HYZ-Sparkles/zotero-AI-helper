@@ -25,3 +25,9 @@
 ### 附件身份只用附件 key
 
 对话按 PDF 附件的 key 归属并落盘到同名文件；库 ID、文献标题与附件路径只作冗余字段，用于按 key 反查附件与调试，不参与归属判断。附件移动或重命名不切断历史，删除后重新创建的附件是一条新附件。
+
+### Zotero 10 item pane 传父条目
+
+外部约束（Zotero 10.0.8 `omni.ja`）：`chrome/content/zotero/elements/contextPane.js:311-352` 在 Reader tab 下把 `itemDetails.item` 设为 PDF 的**父条目**而非附件本身；`itemPaneCustomSection.js:202` 以 `setEnabled: (enabled) => this.hidden = !enabled` 控制自定义 section 的显隐。宿主源码不在本仓库，这一行为无法从插件代码推断，只能靠证据说明。
+
+因此条目面板传入的条目不能直接当作 PDF 附件用于会话归属与全文读取，否则会落到父条目上。本轮修复按 `Zotero.Reader.getByTabID(tabID)` 取 `reader.itemID` 反查真正的 PDF 附件；反查失败时才回退接受传入条目已是附件（无父条目的情形）。相关行内注释只指向本节，不重复解释。
