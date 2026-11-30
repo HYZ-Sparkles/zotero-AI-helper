@@ -13,10 +13,12 @@ function pluginInstance(): any {
 function registeredSection(addonID: string): any {
   const options = (Zotero.ItemPaneManager as any).customSectionData?.options;
   expect(options, "宿主没有自定义 section 注册表").to.be.an("array");
-  const section = options.find(
-    (option: any) => option.pluginID === addonID && option.paneID === "aipanel",
+  const registered = options.filter(
+    (option: any) => option.pluginID === addonID,
   );
-  expect(section, "AI Helper section 未注册").to.exist;
+  expect(registered, "AI Helper section 未注册").to.have.lengthOf(1);
+  const section = registered[0];
+  expect(String(section.paneID)).to.contain("aipanel");
   expect(section.onItemChange, "section 缺少 onItemChange").to.be.a("function");
   return section;
 }
@@ -141,7 +143,7 @@ describe("Reader section 的父条目场景（Seam 2a）", function () {
 
     const enabledCalls: boolean[] = [];
     section.onItemChange({
-      paneID: "aipanel",
+      paneID: section.paneID,
       pluginID: instance.data.config.addonID,
       item: parent,
       tabType: "reader",
