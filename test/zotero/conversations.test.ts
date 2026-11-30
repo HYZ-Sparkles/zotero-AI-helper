@@ -27,7 +27,9 @@ import {
   CONVERSATION_LIST_EMPTY_LABEL,
   createConversationList,
   relativeTime,
+  TRASH_EMPTY_LABEL,
   TRASH_ENTRY_LABEL,
+  TRASH_VIEW_BACK_LABEL,
 } from "../../src/modules/ui/conversationList";
 import type { ConversationListItem } from "../../src/modules/ui/conversationList";
 
@@ -286,7 +288,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       }
     });
 
-    it("移入回收站后项消失、回收站计数加一，底部入口是可见占位", function () {
+    it("移入回收站后项消失、计数加一，底部入口可打开回收站", function () {
       const probe = mountList(win);
       try {
         probe.open([item({ id: "a", current: true }), item({ id: "b" })]);
@@ -305,8 +307,15 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
         expect(trashEntry?.textContent).to.contain(TRASH_ENTRY_LABEL);
         expect(trashEntry?.textContent).to.contain("1");
         expect((trashEntry as HTMLButtonElement | null)?.disabled).to.equal(
-          true,
+          false,
         );
+        expect(trashEntry?.getAttribute("aria-disabled")).to.equal("false");
+        expect((trashEntry as HTMLButtonElement | null)?.hidden).to.equal(
+          false,
+        );
+        (trashEntry as HTMLButtonElement).click();
+        expect(probe.popover()?.textContent).to.contain(TRASH_VIEW_BACK_LABEL);
+        expect(probe.popover()?.textContent).to.contain(TRASH_EMPTY_LABEL);
       } finally {
         probe.remove();
       }
@@ -448,8 +457,9 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
         updatedAt: 1_700_000_500_000,
         turns: [],
       });
+      const recentDeletedAt = Date.now() - 1_000;
       const trashed = conversation("conversation-trashed", {
-        deletedAt: 1_700_000_600_000,
+        deletedAt: recentDeletedAt,
       });
 
       let document: ConversationDocument = {
@@ -521,7 +531,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       expect(readNewer.titleSource).to.equal("manual");
       expect(
         read.conversations.find((entry) => entry.id === trashed.id)?.deletedAt,
-      ).to.equal(1_700_000_600_000);
+      ).to.equal(recentDeletedAt);
     });
 
     it("当前对话被移入回收站后，读回文档指向最近更新的未删对话", async function () {
@@ -532,6 +542,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       const other = conversation("conversation-other", {
         updatedAt: 1_700_000_300_000,
       });
+      const recentDeletedAt = Date.now() - 1_000;
       const document = trashConversation({
         document: {
           ...emptyConversationDocument(1),
@@ -541,7 +552,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
         conversationId: current.id,
         profileId: "profile-1",
         modelId: "model-1",
-        now: () => 1_700_000_900_000,
+        now: () => recentDeletedAt,
       });
 
       await writeConversationDocument(key, document);
@@ -551,7 +562,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       expect(read.activeConversationId).to.equal(other.id);
       expect(
         read.conversations.find((entry) => entry.id === current.id)?.deletedAt,
-      ).to.equal(1_700_000_900_000);
+      ).to.equal(recentDeletedAt);
     });
   });
 });

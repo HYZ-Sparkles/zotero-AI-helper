@@ -110,6 +110,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
   let originalLastProfileId = "";
   let handle: PanelHandle | null = null;
   let body: HTMLElement | null = null;
+  let hadAddonGlobal = false;
 
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
@@ -134,6 +135,16 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
   before(async function () {
     win = Zotero.getMainWindow();
     expect(win, "未取到主窗口").to.exist;
+    const instance = (Zotero as any).ZoteroAIHelper;
+    expect(instance, "插件实例未挂到 Zotero 全局").to.exist;
+    hadAddonGlobal = Object.prototype.hasOwnProperty.call(globalThis, "addon");
+    if (!hadAddonGlobal) {
+      Object.defineProperty(globalThis, "addon", {
+        value: instance,
+        configurable: true,
+        writable: true,
+      });
+    }
     original = await readProfiles();
     originalLastProfileId = readLastProfileId();
 
@@ -156,6 +167,9 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
   after(async function () {
     await writeProfiles(original);
     writeLastProfileId(originalLastProfileId);
+    if (!hadAddonGlobal) {
+      Reflect.deleteProperty(globalThis, "addon");
+    }
   });
 
   afterEach(async function () {
