@@ -130,7 +130,7 @@ afterEach(() => {
 
 describe("Reader tab 的条目面板传父条目", () => {
   it("按 Reader tab 指向的 PDF 附件启用 section 并用附件 key 存对话", () => {
-    // Zotero 10 的 item pane 传 PDF 的父条目；Reader tab 指向真正的 PDF 附件。
+    // 见 docs/adr/0001「Zotero 10 item pane 传父条目」。
     return capture({
       readerItemID: PDF_ITEM_ID,
       attachment: pdfAttachmentItem(),

@@ -31,7 +31,7 @@ function isPdfAttachment(
 export interface ReaderSectionContext {
   tabType: string;
   isMainWindow: boolean;
-  /** 条目面板传入的条目：Zotero 10 的 Reader tab 下是 PDF 的父条目。 */
+  /** 见 docs/adr/0001「Zotero 10 item pane 传父条目」。 */
   item: SectionItem | null | undefined;
   /** body.closest("item-details")?.dataset.tabId，回退 win.Zotero_Tabs.selectedID。 */
   tabID: string;
@@ -46,10 +46,7 @@ export interface SectionResolution {
   attachment: SectionItem | null;
 }
 
-/**
- * Reader tab 的条目面板把 PDF 的父条目传给 section，真正的附件要按 tabID 反查
- * Reader 实例；解析不到时接受传入条目本身就是 PDF 附件（无父条目的情形）。
- */
+/** 附件身份的反查依据见 docs/adr/0001「Zotero 10 item pane 传父条目」。 */
 export function resolveSectionAttachment(
   context: ReaderSectionContext,
 ): SectionResolution {
