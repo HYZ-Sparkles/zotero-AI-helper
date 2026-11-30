@@ -1,6 +1,4 @@
-/**
- * OpenAI 兼容接口的预设根地址。端点已逐一核对；自定义地址由面板内联输入。
- */
+/** OpenAI 兼容接口的预设根地址；自定义地址由面板内联输入。 */
 export interface EndpointPreset {
   name: string;
   baseURL: string;
@@ -37,13 +35,13 @@ export const ENDPOINT_PRESETS: readonly EndpointPreset[] = [
     suggestedName: "硅基流动",
   },
   {
-    name: "OpenAI 官方（需代理）— api.openai.com",
+    name: "OpenAI 官方 — api.openai.com",
     baseURL: "https://api.openai.com/v1",
     suggestedName: "OpenAI 官方",
     needsProxy: true,
   },
   {
-    name: "OpenRouter（需代理）— openrouter.ai",
+    name: "OpenRouter — openrouter.ai",
     baseURL: "https://openrouter.ai/api/v1",
     suggestedName: "OpenRouter",
     needsProxy: true,
