@@ -20,10 +20,12 @@ describe("profileDraftFromForm", () => {
       name: "DeepSeek",
       baseURL: "",
     });
-    expect(profileDraftFromForm("  DeepSeek  ", `  ${DEEPSEEK_URL}  `)).toEqual({
-      name: "DeepSeek",
-      baseURL: DEEPSEEK_URL,
-    });
+    expect(profileDraftFromForm("  DeepSeek  ", `  ${DEEPSEEK_URL}  `)).toEqual(
+      {
+        name: "DeepSeek",
+        baseURL: DEEPSEEK_URL,
+      },
+    );
   });
 });
 

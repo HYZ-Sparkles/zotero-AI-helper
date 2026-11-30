@@ -211,8 +211,7 @@ export function mountProfilesEditor(win: Window): void {
   if (!connectionRoot) {
     return;
   }
-  const advancedRoot =
-    doc.getElementById(ADVANCED_SLOT_ID) ?? connectionRoot;
+  const advancedRoot = doc.getElementById(ADVANCED_SLOT_ID) ?? connectionRoot;
   connectionRoot.replaceChildren();
   if (advancedRoot !== connectionRoot) {
     advancedRoot.replaceChildren();
