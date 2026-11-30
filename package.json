@@ -25,7 +25,8 @@
     "release": "zotero-plugin release",
     "test": "zotero-plugin test",
     "test:seam1": "vitest run test/seam1",
-    "test:all": "npm run test:seam1 && npm test",
+    "test:e2e": "node scripts/e2e.mjs",
+    "test:all": "npm run test:seam1 && npm run test:e2e",
     "seam2": "node scripts/seam2/run.mjs",
     "sync:katex": "node scripts/sync-katex.mjs",
     "update-deps": "npm update --save"

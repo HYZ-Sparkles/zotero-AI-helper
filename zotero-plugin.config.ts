@@ -42,6 +42,7 @@ export default defineConfig({
   server: {
     debugOutputFile: true,
     logLevel: "trace",
+    devtools: false,
   },
 
   test: {
