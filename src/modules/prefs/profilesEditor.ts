@@ -39,7 +39,6 @@ const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
 const CONNECTION_SLOT_ID = "zah-connection-slot";
 const ADVANCED_SLOT_ID = "zah-advanced-slot";
-export const PROFILES_EDITOR_ID = "zah-profiles-editor";
 
 const KEY_STORE_UNAVAILABLE =
   "系统密钥库不可用，密钥只能以明文保存在插件数据目录";
@@ -180,6 +179,24 @@ function jsonString(value: Record<string, unknown>): string {
   return Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
 }
 
+/** 空态选预设后点「新增配置」时把表单待保存的名称与地址带入新配置。 */
+export function profileDraftFromForm(
+  name: string,
+  baseURL: string,
+): { name: string; baseURL: string } {
+  return {
+    name: name.trim() || UNNAMED_PROFILE,
+    baseURL: baseURL.trim(),
+  };
+}
+
+/** US16：空模型名会让请求带 model: ""，保存前拦截并给内联提示。 */
+export function emptyModelNameError(models: Model[]): string | null {
+  return models.some((model) => !model.modelName.trim())
+    ? "接口模型名不能为空，请填写或删除空模型"
+    : null;
+}
+
 function modelLabel(model: Model): string {
   const name = model.displayName || model.modelName || UNNAMED_MODEL;
   return model.isDefault ? `${name}（默认）` : name;
@@ -190,13 +207,12 @@ function modelLabel(model: Model): string {
  */
 export function mountProfilesEditor(win: Window): void {
   const doc = win.document;
-  const legacySlot = doc.getElementById(PROFILES_EDITOR_ID);
-  const connectionRoot = doc.getElementById(CONNECTION_SLOT_ID) ?? legacySlot;
+  const connectionRoot = doc.getElementById(CONNECTION_SLOT_ID);
   if (!connectionRoot) {
     return;
   }
   const advancedRoot =
-    doc.getElementById(ADVANCED_SLOT_ID) ?? legacySlot ?? connectionRoot;
+    doc.getElementById(ADVANCED_SLOT_ID) ?? connectionRoot;
   connectionRoot.replaceChildren();
   if (advancedRoot !== connectionRoot) {
     advancedRoot.replaceChildren();
@@ -572,7 +588,8 @@ export function mountProfilesEditor(win: Window): void {
 
   profileAdd.addEventListener("click", () => {
     void (async () => {
-      const profile = createProfile({ name: UNNAMED_PROFILE });
+      const draft = profileDraftFromForm(nameInput.value, baseURLValue);
+      const profile = createProfile(draft);
       const next = upsertProfile(current, profile);
       if (!(await persist(next))) {
         return;
@@ -580,7 +597,7 @@ export function mountProfilesEditor(win: Window): void {
       profileId = profile.id;
       modelId = "";
       render();
-      report("已新增配置，填写接口地址后保存", "ok");
+      report("已新增配置，确认后保存连接", "ok");
     })();
   });
 
@@ -755,6 +772,12 @@ export function mountProfilesEditor(win: Window): void {
         newModelId = created.id;
       }
 
+      const emptyError = emptyModelNameError(modelsOf(next, profileId));
+      if (emptyError) {
+        invalid(modelNameInput);
+        report(emptyError, "danger");
+        return;
+      }
       if (!(await persist(next))) {
         return;
       }
