@@ -36,6 +36,8 @@ import {
 
 export const DIAGNOSTICS_GUIDANCE =
   "尚未配置模型：请先新增配置、填写接口地址并添加模型";
+export const FETCH_FALLBACK_HINT =
+  "可在「高级设置」点「新增模型」手填接口模型名";
 export const NO_KEY_REPORT = "尚未设置密钥：请先填写密钥并保存";
 
 export const FETCH_MODELS_BUTTON_ID = "zah-fetch-models";
@@ -615,7 +617,7 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
         known = new Set();
         selected.clear();
         renderPicker();
-        report(result.text, "danger");
+        report(`${result.text}；${FETCH_FALLBACK_HINT}`, "danger");
         return;
       }
       pending = result.models;
@@ -634,7 +636,10 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
       );
     } catch (error) {
       logError(error);
-      report(formatFailure("拉取失败", describeError(error).summary), "danger");
+      report(
+        `${formatFailure("拉取失败", describeError(error).summary)}；${FETCH_FALLBACK_HINT}`,
+        "danger",
+      );
     } finally {
       fetchButton.textContent = fetchLabel;
       setBusy(false);
