@@ -100,11 +100,17 @@ interface Probe {
   remove(): void;
 }
 
-function controls<T extends HTMLElement>(root: HTMLElement, selector: string): T[] {
+function controls<T extends HTMLElement>(
+  root: HTMLElement,
+  selector: string,
+): T[] {
   return Array.from(root.querySelectorAll<T>(selector));
 }
 
-function withText<T extends HTMLElement>(elements: T[], text: string): T | undefined {
+function withText<T extends HTMLElement>(
+  elements: T[],
+  text: string,
+): T | undefined {
   return elements.find((element) => {
     const label = element.closest("label");
     const row = element.parentElement;
@@ -120,25 +126,33 @@ function withText<T extends HTMLElement>(elements: T[], text: string): T | undef
   });
 }
 
-function setValue(element: HTMLInputElement | HTMLSelectElement, value: string): void {
+function setValue(
+  element: HTMLInputElement | HTMLSelectElement,
+  value: string,
+): void {
   element.value = value;
   element.dispatchEvent(new win.Event("input", { bubbles: true }));
   element.dispatchEvent(new win.Event("change", { bubbles: true }));
 }
 
-function pagerButton(pager: HTMLElement, direction: "prev" | "next"): HTMLButtonElement {
+function pagerButton(
+  pager: HTMLElement,
+  direction: "prev" | "next",
+): HTMLButtonElement {
   const buttons = controls<HTMLButtonElement>(pager, "button");
   const found =
     (direction === "next"
-      ? withText(buttons, "下一页") ??
+      ? (withText(buttons, "下一页") ??
         withText(buttons, "下页") ??
         withText(buttons, "›") ??
-        withText(buttons, ">")
-      : withText(buttons, "上一页") ??
+        withText(buttons, ">"))
+      : (withText(buttons, "上一页") ??
         withText(buttons, "上页") ??
         withText(buttons, "‹") ??
-        withText(buttons, "<")) ?? buttons[direction === "next" ? buttons.length - 1 : 0];
-  expect(found, `分页控件缺少${direction === "next" ? "下一页" : "上一页"}按钮`).to.exist;
+        withText(buttons, "<"))) ??
+    buttons[direction === "next" ? buttons.length - 1 : 0];
+  expect(found, `分页控件缺少${direction === "next" ? "下一页" : "上一页"}按钮`)
+    .to.exist;
   return found;
 }
 
@@ -161,7 +175,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
   let original: ProfilesDocument;
   let originalLastProfileId = "";
   let hadAddonGlobal = false;
-  let payload: unknown = modelsPayload(3);
+  let payload: unknown = null;
   let requests: Array<{ url: string; body: any }> = [];
 
   const responder: Transport = async (url, init) => {
@@ -182,7 +196,11 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
           object: "chat.completion",
           model: "flow-model-1",
           choices: [
-            { index: 0, message: { role: "assistant", content: "OK" }, finish_reason: "stop" },
+            {
+              index: 0,
+              message: { role: "assistant", content: "OK" },
+              finish_reason: "stop",
+            },
           ],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -233,7 +251,15 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     const clearStatus = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     clearStatus.id = "zah-clear-status";
 
-    host.append(connection, advanced, models, actions, status, clearSlot, clearStatus);
+    host.append(
+      connection,
+      advanced,
+      models,
+      actions,
+      status,
+      clearSlot,
+      clearStatus,
+    );
     doc.documentElement.append(host);
 
     expect(styleLink, "产品 preferences.css 未加载").to.exist;
@@ -343,7 +369,10 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     const urlOptions = Array.from(preset!.options).filter((option) =>
       /^https?:\/\//.test(option.value),
     );
-    expect(urlOptions, "端点预设缺少带接口地址的选项").to.have.length.greaterThan(1);
+    expect(
+      urlOptions,
+      "端点预设缺少带接口地址的选项",
+    ).to.have.length.greaterThan(1);
     const customOption = Array.from(preset!.options).find((option) =>
       (option.textContent ?? "").includes("自定义"),
     );
@@ -354,14 +383,15 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
         /^https?:\/\//.test(input.value),
       );
     const hint = () =>
-      controls<HTMLElement>(probe!.connection, ".zah-pref-hint").find(
-        (node) => (node.textContent ?? "").includes("GET "),
+      controls<HTMLElement>(probe!.connection, ".zah-pref-hint").find((node) =>
+        (node.textContent ?? "").includes("GET "),
       );
 
     setValue(preset!, urlOptions[0].value);
-    expect(hint()?.textContent, "选中第一个预设后未生成接口地址提示").to.contain(
-      `GET ${urlOptions[0].value}/models`,
-    );
+    expect(
+      hint()?.textContent,
+      "选中第一个预设后未生成接口地址提示",
+    ).to.contain(`GET ${urlOptions[0].value}/models`);
     setValue(preset!, customOption!.value);
     expect(addressInput()?.value, "选中第一个预设后接口地址未填入").to.equal(
       urlOptions[0].value,
@@ -375,20 +405,22 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     back!.click();
 
     setValue(preset!, urlOptions[1].value);
-    expect(hint()?.textContent, "切换到第二个预设后地址提示未跟随变化").to.contain(
-      `GET ${urlOptions[1].value}/models`,
-    );
+    expect(
+      hint()?.textContent,
+      "切换到第二个预设后地址提示未跟随变化",
+    ).to.contain(`GET ${urlOptions[1].value}/models`);
     setValue(preset!, customOption!.value);
-    expect(addressInput()?.value, "切换到第二个预设后接口地址未跟随变化").to.equal(
-      urlOptions[1].value,
-    );
+    expect(
+      addressInput()?.value,
+      "切换到第二个预设后接口地址未跟随变化",
+    ).to.equal(urlOptions[1].value);
   });
 
   it("保存连接后自动拉取模型并渲染全部模型行", async function () {
     payload = modelsPayload(3);
     const keyInput = controls<HTMLInputElement>(
       probe!.connection,
-      'input[type=password]',
+      "input[type=password]",
     )[0];
     expect(keyInput, "连接区缺少密钥输入框").to.exist;
     setValue(keyInput, TEST_KEY);
@@ -415,12 +447,11 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     probe!.click(FETCH_MODELS_BUTTON_ID);
     await until(() => probe!.rows().length === 4, "搜索前渲染 4 行");
 
-    const search = withText(
-      controls<HTMLInputElement>(probe!.models, "input"),
-      "搜索",
-    ) ?? controls<HTMLInputElement>(probe!.models, "input").find(
-      (input) => input.type === "search",
-    );
+    const search =
+      withText(controls<HTMLInputElement>(probe!.models, "input"), "搜索") ??
+      controls<HTMLInputElement>(probe!.models, "input").find(
+        (input) => input.type === "search",
+      );
     expect(search, "模型区缺少搜索输入框").to.exist;
 
     setValue(search!, "alpha");
@@ -447,9 +478,9 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     );
     expect(MODEL_PAGE_SIZE).to.equal(20);
     expect(probe!.rows(), "首屏行数不等于分页大小").to.have.lengthOf(20);
-    expect(probe!.models.querySelector(".zah-model-count")?.textContent).to.contain(
-      "共 23 个",
-    );
+    expect(
+      probe!.models.querySelector(".zah-model-count")?.textContent,
+    ).to.contain("共 23 个");
     const pager = probe!.models.querySelector<HTMLElement>(".zah-pager");
     expect(pager, "模型清单缺少分页控件").to.exist;
     expect(pager!.querySelector("span")?.textContent).to.equal("1 / 2");
@@ -463,7 +494,9 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     await until(() => probe!.rows().length === 3, "第二页渲染 3 行");
     expect(pager!.querySelector("span")?.textContent).to.equal("2 / 2");
 
-    const secondBox = probe!.boxes().find((box) => box.value === "flow-model-21");
+    const secondBox = probe!
+      .boxes()
+      .find((box) => box.value === "flow-model-21");
     expect(secondBox, "第二页缺少 flow-model-21 勾选项").to.exist;
     secondBox!.checked = true;
     secondBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
@@ -520,7 +553,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
 
     const targetBox = maxTokens!
       .closest(".zah-param-toggle")
-      ?.querySelector<HTMLInputElement>('input[type=checkbox]');
+      ?.querySelector<HTMLInputElement>("input[type=checkbox]");
     expect(targetBox, "未找到 4096 对应的「发送此参数」勾选框").to.exist;
     targetBox!.checked = false;
     targetBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
