@@ -199,6 +199,26 @@ function selectors(root: ParentNode): HTMLSelectElement[] {
   return Array.from(root.querySelectorAll("select"));
 }
 
+function elementSnapshot(root: ParentNode): Element[] {
+  return Array.from(root.querySelectorAll("*"));
+}
+
+/** 顺序与节点身份都不变才算控件树没被重建。 */
+function sameElements(left: Element[], right: Element[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((node, index) => node === right[index])
+  );
+}
+
+function endpointInput(root: ParentNode): HTMLInputElement {
+  const found = Array.from(
+    root.querySelectorAll<HTMLInputElement>("input[type=text]"),
+  ).find((input) => (input.placeholder ?? "").includes("https://"));
+  expect(found, "连接区缺少自定义地址输入框").to.exist;
+  return found!;
+}
+
 function endpointSelect(root: ParentNode): HTMLSelectElement {
   const found = selectors(root).find((select) =>
     Array.from(select.options).some((option) => option.value === "__custom__"),
@@ -676,7 +696,9 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       back.click();
     }
     const endpoint = endpointSelect(connectionSlot());
+    const address = endpointInput(connectionSlot());
     expect(endpoint.isConnected, "端点下拉初始就不在文档里").to.equal(true);
+    const nodes = elementSnapshot(connectionSlot());
     for (const option of Array.from(endpoint.options)) {
       endpoint.value = option.value;
       endpoint.dispatchEvent(new win.Event("change", { bubbles: true }));
@@ -684,6 +706,77 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
         endpoint.isConnected,
         `浏览预设「${option.textContent}」时端点下拉被摘出文档`,
       ).to.equal(true);
+      expect(
+        sameElements(nodes, elementSnapshot(connectionSlot())),
+        `浏览预设「${option.textContent}」时连接区控件树被重建`,
+      ).to.equal(true);
     }
+
+    setValue(endpoint, "__custom__");
+    expect(address.hidden, "切到自定义后地址输入框没有出现").to.equal(false);
+    expect(address.disabled, "切到自定义后地址输入框仍被禁用").to.equal(false);
+    expect(endpoint.isConnected, "切到自定义后端点下拉被摘出文档").to.equal(
+      true,
+    );
+    const preset = Array.from(endpoint.options).find((option) =>
+      /^https?:\/\//.test(option.value),
+    );
+    setValue(endpoint, preset!.value);
+    expect(address.hidden, "选回预设后地址输入框仍然显示").to.equal(true);
+    expect(address.value, "选回预设后地址没写回输入框").to.equal(preset!.value);
+    expect(endpoint.isConnected).to.equal(true);
+  });
+
+  it("切换当前配置时不重建配置下拉本身，模型下拉跟着切换", async function () {
+    button(doc, "新增配置").click();
+    await until(
+      () => profileSelect(connectionSlot()).options.length === 2,
+      "新增第二个配置后配置下拉出现两项",
+    );
+    const extraId = profileSelect(connectionSlot()).value;
+    expect(extraId, "新增配置后没有选中新配置").to.not.equal(profileId);
+
+    const select = profileSelect(connectionSlot());
+    const nodes = elementSnapshot(connectionSlot());
+    setValue(select, profileId);
+    expect(
+      sameElements(nodes, elementSnapshot(connectionSlot())),
+      "切换配置时连接区控件树被重建",
+    ).to.equal(true);
+    expect(
+      profileSelect(connectionSlot()).value,
+      "切换配置后选中的不是目标配置",
+    ).to.equal(profileId);
+
+    const modelSelect = selectors(advancedSlot())[0];
+    const labels = Array.from(modelSelect.options).map(
+      (option) => option.textContent ?? "",
+    );
+    expect(labels.join("|"), "切换配置后模型下拉没有跟着切换").to.contain(
+      "Alpha",
+    );
+    expect(
+      modelSelect.selectedIndex,
+      "切换配置后模型下拉没有选中默认模型",
+    ).to.be.greaterThanOrEqual(0);
+    expect(
+      modelSelect.options[modelSelect.selectedIndex].textContent,
+      "切换配置后选中的不是落盘默认模型",
+    ).to.contain("Beta（默认）");
+
+    setValue(select, extraId);
+    await until(
+      () => profileSelect(connectionSlot()).value === extraId,
+      "选中多建的配置",
+    );
+    button(doc, "删除配置").click();
+    await until(
+      async () => (await readProfiles()).profiles.length === 1,
+      "删除多建的配置",
+    );
+    expect(
+      profileSelect(connectionSlot()).value,
+      "删除后没有回退到唯一配置",
+    ).to.equal(profileId);
   });
 });
