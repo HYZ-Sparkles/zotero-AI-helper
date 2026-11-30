@@ -3,6 +3,7 @@
 import {
   ADD_MODELS_ID,
   DIAGNOSTICS_STATUS_ID,
+  FETCH_FALLBACK_HINT,
   FETCH_MODELS_BUTTON_ID,
   mountDiagnostics,
   TEST_CONNECTION_BUTTON_ID,
@@ -263,6 +264,26 @@ describe("模型拉取与连接测试（Seam 2a）", function () {
     expect(hovers[2]).to.contain("接口模型名 bare-model");
     expect(hovers[2]).to.contain("接口只返回 ID，能力按默认值处理");
     expect(hovers.join(" ")).not.to.contain("（不自动填写）");
+  });
+
+  it("接口不提供 /models 时提示手填模型名的兜底路径", async function () {
+    const notFound: Transport = async () =>
+      new Response(JSON.stringify({ error: { message: "not found" } }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      });
+    probe = mountProbe(notFound);
+    probe.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.status.textContent!.startsWith("拉取失败"),
+      "拉取失败反馈",
+    );
+
+    expect(probe.status.textContent).to.contain("接口地址不可用");
+    expect(probe.status.textContent).to.contain("HTTP 404");
+    expect(probe.status.textContent).to.contain(FETCH_FALLBACK_HINT);
+    expect(probe.status.textContent).not.to.contain(TEST_KEY);
+    expect(probe.checkboxes(), "拉取失败后仍渲染了模型行").to.have.length(0);
   });
 
   it("勾选添加后填入元数据、不预填思考参数，重复拉取不再重复创建", async function () {
