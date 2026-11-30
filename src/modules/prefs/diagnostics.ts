@@ -417,6 +417,8 @@ export function mountClearConversations(win: Window): void {
   });
 }
 
+const savedListeners = new WeakMap<Window, EventListener>();
+
 /** 模型拉取、勾选添加与连接测试的内联反馈；不改动 #15 放好的按钮与状态槽。 */
 export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
   mountClearConversations(win);
@@ -759,7 +761,13 @@ export function mountDiagnostics(win: Window, host: DiagnosticsHost): void {
     page = clampPage(page + 1, visibleTotal);
     renderPicker();
   });
-  win.addEventListener("zah-profiles-saved", () => void runFetch());
+  const previous = savedListeners.get(win);
+  if (previous) {
+    win.removeEventListener("zah-profiles-saved", previous);
+  }
+  const onSaved: EventListener = () => void runFetch();
+  savedListeners.set(win, onSaved);
+  win.addEventListener("zah-profiles-saved", onSaved);
 
   renderPicker();
 }
