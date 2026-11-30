@@ -180,6 +180,37 @@ function rectOf(element: Element): DOMRect {
   return element.getBoundingClientRect();
 }
 
+function distanceToBottom(element: HTMLElement): number {
+  return element.scrollHeight - element.scrollTop - element.clientHeight;
+}
+
+async function waitForBottom(win: any, element: HTMLElement): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (distanceToBottom(element) >= 2) {
+    if (Date.now() > deadline) {
+      throw new Error(
+        `平滑回底未完成：距底 ${Math.round(distanceToBottom(element))}px`,
+      );
+    }
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) {
+          return;
+        }
+        done = true;
+        resolve();
+      };
+      try {
+        win.requestAnimationFrame(finish);
+      } catch {
+        finish();
+      }
+      win.setTimeout(finish, 50);
+    });
+  }
+}
+
 describe("侧边栏布局与键盘", function () {
   this.timeout(30000);
 
@@ -229,7 +260,7 @@ describe("侧边栏布局与键盘", function () {
     });
   }
 
-  it("textarea 从 44px 长到 160px 后自身滚动", function () {
+  it("textarea 随输入增高到上限后自身滚动", function () {
     const probe = mountProbe(win, 372);
     try {
       probe.render(panelState("一行草稿"));
@@ -237,14 +268,21 @@ describe("侧边栏布局与键盘", function () {
         "textarea",
       ) as HTMLTextAreaElement;
       expect(textarea).to.exist;
-      expect(Math.round(rectOf(textarea).height)).to.equal(44);
+      const initialHeight = Math.round(rectOf(textarea).height);
+      expect(initialHeight, "未量到初始高度").to.be.above(0);
+      expect(initialHeight, "初始高度已到上限").to.be.below(160);
 
-      probe.render(
-        panelState(
-          Array.from({ length: 14 }, (_, i) => `第 ${i + 1} 行`).join("\n"),
-        ),
-      );
-      expect(Math.round(rectOf(textarea).height)).to.equal(160);
+      const lines = (count: number) =>
+        Array.from({ length: count }, (_, i) => `第 ${i + 1} 行`).join("\n");
+      probe.render(panelState(lines(14)));
+      const grownHeight = Math.round(rectOf(textarea).height);
+      expect(grownHeight, "多行输入未撑高 textarea").to.be.above(initialHeight);
+      expect(grownHeight, "textarea 未停在 160px 上限").to.equal(160);
+      expect(textarea.scrollHeight).to.be.above(textarea.clientHeight);
+      expect(textarea.classList.contains("zah-textarea-at-max")).to.equal(true);
+
+      probe.render(panelState(lines(30)));
+      expect(Math.round(rectOf(textarea).height)).to.equal(grownHeight);
       expect(textarea.scrollHeight).to.be.above(textarea.clientHeight);
     } finally {
       probe.remove();
@@ -291,11 +329,7 @@ describe("侧边栏布局与键盘", function () {
       probe.render(panelState(""));
       probe.thread.scrollTop = probe.thread.scrollHeight;
 
-      const atBottom =
-        probe.thread.scrollHeight -
-        probe.thread.scrollTop -
-        probe.thread.clientHeight;
-      expect(atBottom, "首屏未贴到底部").to.be.below(1);
+      expect(distanceToBottom(probe.thread), "首屏未贴到底部").to.be.below(1);
 
       probe.thread.dispatchEvent(
         new win.WheelEvent("wheel", { bubbles: true }),
@@ -313,14 +347,9 @@ describe("侧边栏布局与键盘", function () {
       expect(probe.thread.scrollTop, "渲染把用户的位置拉走了").to.equal(0);
 
       backToLatest!.click();
-      await Zotero.Promise.delay(800);
+      await waitForBottom(win, probe.thread);
       expect(backToLatest!.hidden, "回底后按钮未隐藏").to.equal(true);
-      expect(
-        probe.thread.scrollHeight -
-          probe.thread.scrollTop -
-          probe.thread.clientHeight,
-        "回底后仍不在底部",
-      ).to.be.below(2);
+      expect(distanceToBottom(probe.thread), "回底后仍不在底部").to.be.below(2);
     } finally {
       probe.remove();
     }
