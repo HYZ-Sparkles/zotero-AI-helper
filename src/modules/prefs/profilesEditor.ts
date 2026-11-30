@@ -212,6 +212,7 @@ export function mountProfilesEditor(win: Window): void {
     return;
   }
   const advancedRoot = doc.getElementById(ADVANCED_SLOT_ID) ?? connectionRoot;
+  const modelsRoot = doc.getElementById("zah-models-slot") ?? advancedRoot;
   connectionRoot.replaceChildren();
   if (advancedRoot !== connectionRoot) {
     advancedRoot.replaceChildren();
@@ -280,9 +281,11 @@ export function mountProfilesEditor(win: Window): void {
   );
   const modelDefault = actionButton(doc, "设为默认");
   const modelActions = htmlElement(doc, "div", "zah-pref-actions");
-  modelActions.append(modelAdd, modelDelete, modelDefault);
+  modelActions.append(modelAdd, modelDelete);
   const modelField = selectField(doc, "当前默认模型", modelSelect);
   modelField.append(modelActions);
+  const modelDefaultRow = htmlElement(doc, "div", "zah-pref-actions");
+  modelDefaultRow.append(modelDefault);
 
   const temperatureInput = textInput(doc, { placeholder: "推荐 0.2" });
   const maxTokensInput = textInput(doc, { placeholder: "推荐 4096" });
@@ -344,11 +347,11 @@ export function mountProfilesEditor(win: Window): void {
     modelRow,
     toggleRow,
   );
+  modelsRoot.append(modelDefaultRow);
 
   let current: ProfilesDocument = emptyProfilesDocument();
   let profileId = "";
   let modelId = "";
-  let dirty = false;
   let baseURLValue = "";
   const advancedInputs: Array<
     [HTMLInputElement, HTMLInputElement, "temperature" | "max_tokens" | "top_p"]
@@ -394,13 +397,7 @@ export function mountProfilesEditor(win: Window): void {
   };
 
   const markDirty = () => {
-    dirty = true;
     saveButton.disabled = !profileId;
-  };
-
-  const setClean = () => {
-    dirty = false;
-    saveButton.disabled = true;
   };
 
   const selectedProfile = (): Profile | undefined =>
@@ -438,7 +435,7 @@ export function mountProfilesEditor(win: Window): void {
     modelAdd.disabled = !profileId;
     modelDelete.disabled = !selectedModel();
     modelDefault.disabled = !selectedModel() || selectedModel()!.isDefault;
-    saveButton.disabled = !profileId || !dirty;
+    saveButton.disabled = !profileId;
   };
 
   const fillForm = () => {
@@ -494,7 +491,6 @@ export function mountProfilesEditor(win: Window): void {
   };
 
   const render = () => {
-    setClean();
     refreshSelectors();
     fillForm();
     void keyStatusFor(selectedProfile());

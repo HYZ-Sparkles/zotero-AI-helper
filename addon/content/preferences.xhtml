@@ -12,9 +12,6 @@
 
   <html:h3 class="zah-pref-heading">① 连接</html:h3>
   <html:div id="zah-connection-slot"></html:div>
-
-  <html:h3 class="zah-pref-heading">② 模型</html:h3>
-  <html:div id="zah-models-slot"></html:div>
   <html:div class="zah-pref-actions">
     <html:button id="zah-fetch-models" type="button" class="zah-pref-button">
       重新拉取
@@ -23,13 +20,16 @@
       测试连接
     </html:button>
   </html:div>
+
+  <html:h3 class="zah-pref-heading">② 模型</html:h3>
+  <html:div id="zah-models-slot"></html:div>
   <html:div
     id="zah-diagnostics-status"
     class="zah-pref-status"
     role="status"
   ></html:div>
 
-  <html:details class="zah-pref-advanced">
+  <html:details class="zah-pref-advanced" open="open">
     <html:summary>③ 高级设置 · 已按读文献场景预填推荐值</html:summary>
     <html:div id="zah-advanced-slot"></html:div>
     <html:details class="zah-pref-cheatsheet">
