@@ -71,10 +71,15 @@ async function pngBlob(
   }
   if (options.noise) {
     const data = context.createImageData(width, height);
+    let seed = 0x9e3779b9;
     for (let offset = 0; offset < data.data.length; offset += 4) {
-      data.data[offset] = (offset * 7) % 251;
-      data.data[offset + 1] = (offset * 13) % 241;
-      data.data[offset + 2] = Math.floor(Math.random() * 256);
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      seed >>>= 0;
+      data.data[offset] = seed & 0xff;
+      data.data[offset + 1] = (seed >>> 8) & 0xff;
+      data.data[offset + 2] = (seed >>> 16) & 0xff;
       data.data[offset + 3] = 255;
     }
     context.putImageData(data, 0, 0);
