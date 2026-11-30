@@ -237,6 +237,10 @@
   min-width: 0;
 }
 
+.zah-connection-field .zah-pref-input[hidden] {
+  display: none;
+}
+
 .zah-pref-advanced {
   max-width: 620px;
   margin-top: 12px;
