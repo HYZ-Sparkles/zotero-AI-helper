@@ -5,6 +5,7 @@ import {
   CONNECTION_TEST_PROMPT,
   connectionTestBody,
 } from "../../src/modules/pipeline/nonStreaming";
+import { titleRequestBody } from "../../src/modules/pipeline/title";
 import type { Model, Profile } from "../../src/modules/profiles/schema";
 import {
   createModel,
@@ -246,6 +247,33 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
         transport: empty.transport,
       }),
     ).toEqual({ status: "error", errorText: "响应为空" });
+  });
+});
+
+describe("探针请求不发送 max_tokens", () => {
+  const profileWithMaxTokens: Profile = {
+    ...defaultProfile,
+    advanced: { max_tokens: 512, top_p: 0.9 },
+  };
+
+  it("配置写了 max_tokens 时连接测试仍不发送，并保留其它高级参数", () => {
+    const body = connectionTestBody(profileWithMaxTokens, defaultModel);
+
+    expect(body.max_tokens).toBeUndefined();
+    expect(body.top_p).toBe(0.9);
+    expect(body.model).toBe("test-model");
+  });
+
+  it("配置写了 max_tokens 时标题生成仍不发送，并保留其它高级参数", () => {
+    const body = titleRequestBody(
+      profileWithMaxTokens,
+      defaultModel,
+      "问题",
+      "回答",
+    );
+
+    expect(body.max_tokens).toBeUndefined();
+    expect(body.top_p).toBe(0.9);
   });
 });
 
