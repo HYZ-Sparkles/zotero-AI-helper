@@ -10,8 +10,11 @@ import {
 import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
 import { mountProfilesEditor } from "../../src/modules/prefs/profilesEditor";
 import {
+  createModel,
   createProfile,
   emptyProfilesDocument,
+  setDefaultModel,
+  upsertModel,
   upsertProfile,
 } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
@@ -233,12 +236,13 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     host.append(connection, advanced, models, actions, status, clearSlot, clearStatus);
     doc.documentElement.append(host);
 
-    loadPrefsCssDone();
-    mountProfilesEditor(win as Window);
+    expect(styleLink, "产品 preferences.css 未加载").to.exist;
+    // mountDiagnostics 以状态槽 dataset 做幂等保护，必须先注入 responder 再挂编辑器。
     mountDiagnostics(win as Window, {
       profileId: () => readLastProfileId(),
       transport: responder,
     });
+    mountProfilesEditor(win as Window);
 
     return {
       host,
@@ -259,11 +263,6 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       },
     };
   };
-
-  // loadPrefsCss 在 before 里对主窗口生效一次，所有 it 复用。
-  function loadPrefsCssDone(): void {
-    expect(styleLink, "产品 preferences.css 未加载").to.exist;
-  }
 
   before(async function () {
     win = Zotero.getMainWindow();
@@ -287,7 +286,14 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       baseURL: BASE_URL,
       keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
     });
-    await writeProfiles(upsertProfile(emptyProfilesDocument(), profile));
+    const model = createModel({
+      modelName: "flow-seed",
+      displayName: "Flow Seed",
+    });
+    let document = upsertProfile(emptyProfilesDocument(), profile);
+    document = upsertModel(document, profile.id, model);
+    document = setDefaultModel(document, profile.id, model.id);
+    await writeProfiles(document);
     writeLastProfileId(profile.id);
   });
 
@@ -303,10 +309,20 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     }
   });
 
-  beforeEach(function () {
+  beforeEach(async function () {
     requests = [];
     payload = modelsPayload(3);
     probe = mountProbe();
+    await until(
+      () =>
+        controls<HTMLSelectElement>(probe!.connection, "select").some(
+          (select) =>
+            Array.from(select.options).some((option) =>
+              (option.textContent ?? "").includes("偏好面板流程探针"),
+            ),
+        ),
+      "配置表单异步填充",
+    );
   });
 
   afterEach(function () {
@@ -315,55 +331,74 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
   });
 
   it("端点预设下拉切换后接口地址随之填入", function () {
-    const selects = controls<HTMLSelectElement>(probe!.connection, "select");
-    const preset =
-      withText(selects, "预设") ??
-      selects.find((select) =>
-        Array.from(select.options).some((option) =>
-          /^https?:\/\//.test(option.value),
-        ),
-      );
+    const preset = controls<HTMLSelectElement>(
+      probe!.connection,
+      "select",
+    ).find((select) =>
+      Array.from(select.options).some((option) =>
+        /^https?:\/\//.test(option.value),
+      ),
+    );
     expect(preset, "连接区缺少端点预设下拉").to.exist;
-    expect(preset!.options.length, "端点预设下拉没有候选项").to.be.above(1);
-
     const urlOptions = Array.from(preset!.options).filter((option) =>
       /^https?:\/\//.test(option.value),
     );
     expect(urlOptions, "端点预设缺少带接口地址的选项").to.have.length.greaterThan(1);
+    const customOption = Array.from(preset!.options).find((option) =>
+      (option.textContent ?? "").includes("自定义"),
+    );
+    expect(customOption, "端点预设缺少自定义选项").to.exist;
 
-    const baseUrl =
-      withText(controls<HTMLInputElement>(probe!.connection, "input"), "接口地址") ??
+    const addressInput = () =>
       controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
-        (input.value ?? "").includes("://"),
+        /^https?:\/\//.test(input.value),
       );
-    expect(baseUrl, "连接区缺少接口地址输入框").to.exist;
+    const hint = () =>
+      controls<HTMLElement>(probe!.connection, ".zah-pref-hint").find(
+        (node) => (node.textContent ?? "").includes("GET "),
+      );
 
     setValue(preset!, urlOptions[0].value);
-    expect(baseUrl!.value, "选中第一个预设后接口地址未填入").to.equal(
+    expect(hint()?.textContent, "选中第一个预设后未生成接口地址提示").to.contain(
+      `GET ${urlOptions[0].value}/models`,
+    );
+    setValue(preset!, customOption!.value);
+    expect(addressInput()?.value, "选中第一个预设后接口地址未填入").to.equal(
       urlOptions[0].value,
     );
 
+    const back = withText(
+      controls<HTMLButtonElement>(probe!.connection, "button"),
+      "返回预设",
+    );
+    expect(back, "自定义模式下缺少返回预设按钮").to.exist;
+    back!.click();
+
     setValue(preset!, urlOptions[1].value);
-    expect(baseUrl!.value, "切换到第二个预设后接口地址未跟随变化").to.equal(
+    expect(hint()?.textContent, "切换到第二个预设后地址提示未跟随变化").to.contain(
+      `GET ${urlOptions[1].value}/models`,
+    );
+    setValue(preset!, customOption!.value);
+    expect(addressInput()?.value, "切换到第二个预设后接口地址未跟随变化").to.equal(
       urlOptions[1].value,
     );
   });
 
   it("保存连接后自动拉取模型并渲染全部模型行", async function () {
     payload = modelsPayload(3);
-    const keyInput =
-      withText(controls<HTMLInputElement>(probe!.connection, "input"), "密钥") ??
-      controls<HTMLInputElement>(probe!.connection, "input").find(
-        (input) => input.type === "password",
-      );
+    const keyInput = controls<HTMLInputElement>(
+      probe!.connection,
+      'input[type=password]',
+    )[0];
     expect(keyInput, "连接区缺少密钥输入框").to.exist;
-    setValue(keyInput!, TEST_KEY);
+    setValue(keyInput, TEST_KEY);
 
     const save = withText(
       controls<HTMLButtonElement>(probe!.host, "button"),
       "保存",
     );
     expect(save, "连接区缺少保存连接按钮").to.exist;
+    expect(save!.disabled, "填写密钥后保存连接按钮仍不可用").to.equal(false);
     save!.click();
 
     await until(
@@ -455,26 +490,37 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
   });
 
   it("高级参数预填 0.2 / 4096 / 1，取消发送某参数后保存不再写入该键", async function () {
-    const inputs = controls<HTMLInputElement>(probe!.advanced, 'input[type=number], input[type=text], input:not([type])');
-    const temperature = inputs.find((input) => input.value === "0.2");
-    const maxTokens = inputs.find((input) => input.value === "4096");
-    const topP = inputs.find((input) => input.value === "1");
+    const paramInputs = controls<HTMLInputElement>(
+      probe!.advanced,
+      ".zah-param-toggle input",
+    ).filter((input) => input.type !== "checkbox");
+    const temperature = paramInputs.find((input) => input.value === "0.2");
+    const maxTokens = paramInputs.find((input) => input.value === "4096");
+    const topP = paramInputs.find((input) => input.value === "1");
     expect(temperature, "高级参数缺少预填 0.2").to.exist;
     expect(maxTokens, "高级参数缺少预填 4096").to.exist;
     expect(topP, "高级参数缺少预填 1").to.exist;
 
+    const keyOf = (input: HTMLInputElement) =>
+      input.closest("label")?.querySelector("span")?.textContent?.trim() ?? "";
+    const temperatureKey = keyOf(temperature!);
+    const maxTokensKey = keyOf(maxTokens!);
+    const topPKey = keyOf(topP!);
+    expect(maxTokensKey, "高级参数输入缺少参数键标识").to.equal("max_tokens");
+
     const sendBoxes = controls<HTMLInputElement>(
       probe!.advanced,
-      'input[type=checkbox]',
-    ).filter((box) => withText([box], "发送此参数") || (box.parentElement?.textContent ?? "").includes("发送此参数"));
-    expect(sendBoxes, "高级参数缺少「发送此参数」勾选框").to.have.lengthOf(3);
-    expect(sendBoxes.every((box) => box.checked), "「发送此参数」默认应全部勾选").to.equal(true);
-
-    const targetBox = sendBoxes.find(
-      (box) => box === maxTokens!.closest("label")?.querySelector("input[type=checkbox]") ||
-        box.parentElement?.contains(maxTokens!) ||
-        box.closest("div")?.contains(maxTokens!),
+      ".zah-param-toggle input[type=checkbox]",
     );
+    expect(sendBoxes, "高级参数缺少「发送此参数」勾选框").to.have.lengthOf(3);
+    expect(
+      sendBoxes.every((box) => box.checked),
+      "「发送此参数」默认应全部勾选",
+    ).to.equal(true);
+
+    const targetBox = maxTokens!
+      .closest(".zah-param-toggle")
+      ?.querySelector<HTMLInputElement>('input[type=checkbox]');
     expect(targetBox, "未找到 4096 对应的「发送此参数」勾选框").to.exist;
     targetBox!.checked = false;
     targetBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
@@ -484,28 +530,26 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       "保存",
     );
     expect(save, "缺少保存连接按钮").to.exist;
+    expect(save!.disabled, "取消发送参数后保存按钮仍不可用").to.equal(false);
     save!.click();
-    await until(
-      async () => {
-        try {
-          await readProfiles();
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      "保存后配置可读",
-    );
+
+    const connectionStatus = () =>
+      probe!.connection.querySelector(".zah-pref-status")?.textContent ?? "";
+    const deadline = Date.now() + 5000;
+    while (!connectionStatus().includes("已保存连接")) {
+      if (Date.now() > deadline) {
+        throw new Error(`保存连接未完成：${connectionStatus()}`);
+      }
+      await Zotero.Promise.delay(20);
+    }
 
     const saved = JSON.stringify(await readProfiles());
-    const key =
-      maxTokens!.name ||
-      maxTokens!.id ||
-      maxTokens!.getAttribute("data-param") ||
-      maxTokens!.getAttribute("data-key") ||
-      "";
-    expect(key, "高级参数输入缺少参数键标识").to.not.equal("");
-    expect(saved, "取消发送后配置仍写入该参数键").to.not.contain(`"${key}"`);
-    expect(saved, "未取消的参数 0.2 未写入配置").to.contain("0.2");
+    expect(saved, "取消发送后配置仍写入该参数键").to.not.contain(
+      `"${maxTokensKey}"`,
+    );
+    expect(saved, "未取消的 temperature 未写入配置").to.contain(
+      `"${temperatureKey}"`,
+    );
+    expect(saved, "未取消的 top_p 未写入配置").to.contain(`"${topPKey}"`);
   });
 });
