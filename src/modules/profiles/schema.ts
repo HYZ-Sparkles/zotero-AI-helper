@@ -242,6 +242,25 @@ export function removeModel(
   return withModels(document, profileId, withSingleDefault(remaining));
 }
 
+/** 撤销移除：放回原位置，不动其他模型的默认标记；恢复默认由调用方显式指定。 */
+export function insertModelAt(
+  document: ProfilesDocument,
+  profileId: string,
+  model: Model,
+  index: number,
+): ProfilesDocument {
+  const current = modelsOf(document, profileId);
+  if (current.some((item) => item.id === model.id)) {
+    return document;
+  }
+  const at = Math.min(Math.max(index, 0), current.length);
+  return withModels(document, profileId, [
+    ...current.slice(0, at),
+    model,
+    ...current.slice(at),
+  ]);
+}
+
 export function setDefaultModel(
   document: ProfilesDocument,
   profileId: string,

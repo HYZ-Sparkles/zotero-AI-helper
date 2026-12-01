@@ -7,7 +7,14 @@ import {
 import type { Transport } from "../pipeline/transport";
 import { resolveModel } from "../profiles/resolve";
 import type { Model, ProfilesDocument } from "../profiles/schema";
-import { modelsOf } from "../profiles/schema";
+import {
+  insertModelAt,
+  modelsOf,
+  parseJSONObjectField,
+  removeModel,
+  setDefaultModel,
+  upsertModel,
+} from "../profiles/schema";
 import { decryptKey } from "../profiles/secrets";
 import { readLastProfileId, writeProfiles } from "../profiles/store";
 import {
@@ -30,6 +37,18 @@ import {
   selectedModels,
   type ModelPage,
 } from "./modelList";
+import { openPrefsDialog } from "./dialog";
+import {
+  actionButton,
+  checkbox,
+  field,
+  fieldError,
+  htmlElement,
+  jsonString,
+  showError,
+  textArea,
+  textInput,
+} from "./form";
 import { savedConfigFingerprint } from "./savedConfig";
 import type { SavedRevisions } from "./savedConfig";
 
@@ -45,8 +64,10 @@ export const MODEL_VIEW_ADDED_ID = "zah-model-view-added";
 export const MODEL_VIEW_ADD_ID = "zah-model-view-add";
 
 const MODELS_SLOT_ID = "zah-models-slot";
-const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const ADD_HINT = "第一个添加的模型会成为默认模型。";
+const UNNAMED_MODEL = "（未命名模型）";
+/** ADR 0002 的可读摘要：启用开关与数值属于 #35，这里只说当前没有自定义。 */
+const GENERATION_PARAMS_SUMMARY = "未自定义（使用接口默认）";
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
@@ -71,6 +92,28 @@ interface ProfileViewState {
   verifiedFingerprint: string;
 }
 
+function modelName(model: Model): string {
+  return model.displayName || model.modelName || UNNAMED_MODEL;
+}
+
+/** 模型详情的唯一草稿：与供应商配置编辑器互斥，同一时刻只有一份未保存内容。 */
+interface ModelDraft {
+  modelId: string;
+  displayName: string;
+  contextWindow: string;
+  multimodal: boolean;
+  showReasoning: boolean;
+  reasoningParamsText: string;
+}
+
+/** 移除后的撤销记录：位置与默认都要能原样恢复。 */
+interface ModelRemoval {
+  profileId: string;
+  model: Model;
+  index: number;
+  wasDefault: boolean;
+}
+
 export interface ModelWorkspaceHost {
   /** 偏好面板里当前选中的配置。 */
   profileId(): string;
@@ -82,7 +125,11 @@ export interface ModelWorkspaceHost {
   dirty(): boolean;
   /** 每个配置的保存修订号：响应只有同身份同修订号才能落地。 */
   revisions: SavedRevisions;
+  /** 供应商配置编辑器是否持有未保存草稿：有草稿时先处理它才能进模型详情。 */
+  profileDraftDirty?(): boolean;
   onDocumentChanged?(document: ProfilesDocument, profileId: string): void;
+  /** 模型详情与配置编辑器互斥：进详情时锁定配置表单，返回时解除。 */
+  onDetailChanged?(open: boolean): void;
   transport?: Transport;
   now?: () => number;
 }
@@ -91,33 +138,9 @@ export interface ModelWorkspaceHandle {
   refresh(): void;
   /** 地址或密钥一改，上一次拉取的错误就不再对应当前配置。 */
   clearFetchError(): void;
+  /** 模型详情里是否有未保存内容：面板据此判断能否切配置或删除。 */
+  detailDirty(): boolean;
   dispose(): void;
-}
-
-function htmlElement<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  className?: string,
-): HTMLElementTagNameMap[K] {
-  const element = doc.createElementNS(
-    XHTML_NS,
-    tag,
-  ) as HTMLElementTagNameMap[K];
-  if (className) {
-    element.className = className;
-  }
-  return element;
-}
-
-function actionButton(
-  doc: Document,
-  text: string,
-  className = "zah-pref-button",
-): HTMLButtonElement {
-  const button = htmlElement(doc, "button", className);
-  button.type = "button";
-  button.textContent = text;
-  return button;
 }
 
 const savedListeners = new WeakMap<Window, EventListener>();
@@ -138,6 +161,7 @@ export function mountModelWorkspace(
   const noop: ModelWorkspaceHandle = {
     refresh() {},
     clearFetchError() {},
+    detailDirty: () => false,
     dispose() {},
   };
   if (!slot || !status) {
@@ -230,6 +254,72 @@ export function mountModelWorkspace(
 
   addRoot.append(searchBar, toolbar, listHost, pager, footer);
 
+  const detailRoot = htmlElement(doc, "div", "zah-model-detail");
+  const detailTitle = htmlElement(doc, "h3", "zah-pref-heading");
+  detailTitle.textContent = "编辑模型";
+  const detailNameInput = textInput(doc, { placeholder: "可选，侧边栏显示用" });
+  const detailNameField = field(doc, "显示名", detailNameInput);
+  const detailIdValue = htmlElement(doc, "div", "zah-model-detail-id");
+  const detailIdField = htmlElement(doc, "div", "zah-pref-field");
+  const detailIdLabel = htmlElement(doc, "span", "zah-pref-label");
+  const detailIdLabelText = htmlElement(doc, "span");
+  detailIdLabelText.textContent = "接口模型名";
+  detailIdLabel.append(detailIdLabelText);
+  const detailIdHint = htmlElement(doc, "div", "zah-pref-hint");
+  detailIdHint.textContent = "模型只能从拉取结果里添加，接口模型名不可改。";
+  detailIdField.append(detailIdLabel, detailIdValue, detailIdHint);
+  const detailContextInput = textInput(doc, { placeholder: "可选，token 数" });
+  const detailContextError = fieldError(doc);
+  const detailContextField = field(doc, "上下文窗口", detailContextInput);
+  detailContextField.append(detailContextError);
+  const detailMultimodal = checkbox(doc, "支持图片输入");
+  const detailShowReasoning = checkbox(doc, "显示思考过程");
+  const detailToggleRow = htmlElement(doc, "div", "zah-pref-actions");
+  detailToggleRow.append(detailMultimodal.wrapper, detailShowReasoning.wrapper);
+  const detailReasoningInput = textArea(
+    doc,
+    '思考参数 JSON 对象，例如 {"reasoning_effort":"medium"}；留空不发送',
+  );
+  const detailReasoningError = fieldError(doc);
+  const detailReasoningField = field(doc, "思考参数", detailReasoningInput);
+  detailReasoningField.append(detailReasoningError);
+  const detailGenField = htmlElement(
+    doc,
+    "div",
+    "zah-pref-field zah-model-detail-gen",
+  );
+  const detailGenLabel = htmlElement(doc, "span", "zah-pref-label");
+  const detailGenLabelText = htmlElement(doc, "span");
+  detailGenLabelText.textContent = "高级生成参数";
+  detailGenLabel.append(detailGenLabelText);
+  const detailGenSummary = htmlElement(doc, "span", "zah-model-detail-summary");
+  detailGenSummary.textContent = GENERATION_PARAMS_SUMMARY;
+  detailGenField.append(detailGenLabel, detailGenSummary);
+  const detailSaveHint = htmlElement(doc, "span", "zah-save-hint");
+  const detailCancel = actionButton(doc, "取消");
+  const detailSave = actionButton(doc, "保存模型", "zah-pref-save");
+  const detailSaveBar = htmlElement(
+    doc,
+    "div",
+    "zah-pref-actions zah-save-bar",
+  );
+  detailSaveBar.setAttribute("role", "group");
+  detailSaveBar.setAttribute("aria-label", "保存模型");
+  detailSaveBar.append(detailSaveHint, detailCancel, detailSave);
+  detailRoot.append(
+    detailTitle,
+    detailNameField,
+    detailIdField,
+    detailContextField,
+    detailToggleRow,
+    detailReasoningField,
+    detailGenField,
+    detailSaveBar,
+  );
+
+  const backButton = actionButton(doc, "← 返回模型列表", "zah-model-view");
+  backButton.id = "zah-model-detail-back";
+
   const profileViews = new Map<string, ProfileViewState>();
   const viewOf = (profileId: string): ProfileViewState => {
     let state = profileViews.get(profileId);
@@ -252,9 +342,14 @@ export function mountModelWorkspace(
   let page = 0;
   let showAdded = false;
   let view: "added" | "add" = "added";
-  let mountedView: "added" | "add" | null = null;
+  let mountedView: "added" | "add" | "detail" | null = null;
   let adding = false;
   let visibleTotal = 0;
+  /** 设默认、移除、撤销与保存模型都在写盘：写盘期间不再接受第二个操作。 */
+  let mutating = false;
+  let removal: ModelRemoval | null = null;
+  let detail: ModelDraft | null = null;
+  let detailProfileId = "";
   let requestSeq = 0;
   /** 某个配置最近一次拉取的请求序号：只有它还拥有按钮的进行中状态。 */
   const activeFetch = new Map<string, number>();
@@ -286,6 +381,13 @@ export function mountModelWorkspace(
     addViewButton.setAttribute("aria-pressed", String(view === "add"));
     if (creating) {
       views.replaceChildren();
+    } else if (detail) {
+      // 详情态不提供视图切换：只有一条回列表的路。
+      if (views.firstElementChild !== backButton) {
+        views.replaceChildren(backButton);
+      }
+    } else if (views.firstElementChild === backButton) {
+      views.replaceChildren(addedViewButton, addViewButton);
     } else if (!views.childElementCount) {
       views.append(addedViewButton, addViewButton);
     }
@@ -310,17 +412,29 @@ export function mountModelWorkspace(
       });
       hint.append(text, goAdd);
       addedRoot.append(hint);
+      if (removal) {
+        addedRoot.append(renderUndoBar());
+      }
       return;
     }
     const list = htmlElement(doc, "div", "zah-model-list");
-    for (const row of addedModelRows(models, verified)) {
+    const rows = new Map(
+      addedModelRows(models, verified).map((row) => [row.id, row]),
+    );
+    for (const model of models) {
+      const row = rows.get(model.id)!;
       const element = htmlElement(doc, "div", "zah-model-added-row");
+      element.dataset.modelId = model.id;
       const main = htmlElement(doc, "div", "zah-model-added-main");
+      const open = actionButton(doc, "", "zah-model-row-main");
+      open.setAttribute("aria-label", `编辑模型 ${row.name}`);
       const name = htmlElement(doc, "div", "zah-model-name");
       name.textContent = row.name;
       const sub = htmlElement(doc, "div", "zah-model-sub");
       sub.textContent = row.sub;
-      main.append(name, sub);
+      open.append(name, sub);
+      open.addEventListener("click", () => openDetail(model.id));
+      main.append(open);
       element.append(main);
       for (const badge of row.badges) {
         const tag = htmlElement(
@@ -331,6 +445,7 @@ export function mountModelWorkspace(
         tag.textContent = badge.text;
         element.append(tag);
       }
+      const actions = htmlElement(doc, "div", "zah-model-added-actions");
       if (row.isDefault) {
         const testing = state.testingModelId === row.id;
         const testButton = actionButton(doc, testing ? "正在测试…" : "测试");
@@ -339,8 +454,31 @@ export function mountModelWorkspace(
           "click",
           () => void runTest(profileId, row.id),
         );
-        element.append(testButton);
+        actions.append(testButton);
+      } else {
+        const makeDefault = actionButton(doc, "设为默认");
+        makeDefault.disabled = mutating;
+        makeDefault.addEventListener(
+          "click",
+          () => void runSetDefault(profileId, model.id),
+        );
+        actions.append(makeDefault);
       }
+      const edit = actionButton(doc, "编辑");
+      edit.disabled = mutating;
+      edit.addEventListener("click", () => openDetail(model.id));
+      const removeButton = actionButton(
+        doc,
+        "移除",
+        "zah-pref-button zah-pref-danger",
+      );
+      removeButton.disabled = mutating;
+      removeButton.addEventListener(
+        "click",
+        () => void runRemove(profileId, model.id),
+      );
+      actions.append(edit, removeButton);
+      element.append(actions);
       if (state.testResult && state.testResult.modelId === row.id) {
         const line = htmlElement(doc, "div", "zah-model-row-status");
         line.setAttribute("role", "status");
@@ -351,6 +489,34 @@ export function mountModelWorkspace(
       list.append(element);
     }
     addedRoot.append(list);
+    if (removal) {
+      addedRoot.append(renderUndoBar());
+    }
+  };
+
+  /** 移除后告诉用户已有对话会怎么走：接棒的默认模型，或该配置暂时问不了。 */
+  const removalText = (): string => {
+    if (!removal) {
+      return "";
+    }
+    const models = modelsOf(host.document(), removal.profileId);
+    const fallback = models.find((model) => model.isDefault) ?? models[0];
+    const name = modelName(removal.model);
+    return fallback
+      ? `已移除「${name}」。已有对话会回退到默认模型「${modelName(fallback)}」。`
+      : `已移除「${name}」。已有对话会保留，但该配置下暂不可提问。`;
+  };
+
+  const renderUndoBar = (): HTMLElement => {
+    const bar = htmlElement(doc, "div", "zah-model-undo");
+    bar.setAttribute("role", "status");
+    const text = htmlElement(doc, "span", "zah-model-undo-text");
+    text.textContent = removalText();
+    const undo = actionButton(doc, "撤销", "zah-pref-link");
+    undo.disabled = mutating;
+    undo.addEventListener("click", () => void runUndo());
+    bar.append(text, undo);
+    return bar;
   };
 
   const addPageState = (profileId: string) => {
@@ -447,12 +613,34 @@ export function mountModelWorkspace(
     const creating = host.creating();
     const profile = creating ? null : activeProfile();
     const models = profile ? modelsOf(host.document(), profile.id) : [];
+    // 切配置或模型被删后详情不再成立：先收起草稿再告知面板解除锁定。
+    if (
+      detail &&
+      (!profile ||
+        profile.id !== detailProfileId ||
+        !models.some((model) => model.id === detail!.modelId))
+    ) {
+      detail = null;
+      host.onDetailChanged?.(false);
+    }
+    if (removal && removal.profileId !== (profile?.id ?? "")) {
+      removal = null;
+    }
     renderHead(creating, models.length);
     // 有未保存修改时拉取与测试仍读已保存配置，但来源要一直可见。
-    dirtyHint.hidden = !profile || !host.dirty();
+    dirtyHint.hidden = !profile || !!detail || !host.dirty();
     if (!profile) {
       body.replaceChildren();
       mountedView = null;
+      return;
+    }
+    if (detail) {
+      if (mountedView !== "detail") {
+        body.replaceChildren(detailRoot);
+        mountedView = "detail";
+        fillDetailForm();
+      }
+      refreshDetailBar();
       return;
     }
     if (mountedView !== view) {
@@ -660,6 +848,304 @@ export function mountModelWorkspace(
     }
   };
 
+  /** 模型区自己的写盘出口：失败只在一处报错，成功后把新文档与配置身份交回面板。 */
+  const persist = async (
+    next: ProfilesDocument,
+    profileId: string,
+  ): Promise<boolean> => {
+    try {
+      await writeProfiles(next);
+    } catch (error) {
+      logError(error);
+      report("保存失败，详情见 Zotero 日志", "danger");
+      return false;
+    }
+    host.onDocumentChanged?.(next, profileId);
+    return true;
+  };
+
+  /** 设默认的唯一入口：已添加行，立即落盘，侧边栏下次解析就是新默认。 */
+  const runSetDefault = async (profileId: string, modelId: string) => {
+    if (mutating) {
+      return;
+    }
+    mutating = true;
+    render();
+    try {
+      const next = setDefaultModel(host.document(), profileId, modelId);
+      if (!(await persist(next, profileId))) {
+        return;
+      }
+      viewOf(profileId).testResult = null;
+      removal = null;
+    } finally {
+      mutating = false;
+      render();
+    }
+  };
+
+  const runRemove = async (profileId: string, modelId: string) => {
+    if (mutating) {
+      return;
+    }
+    const models = modelsOf(host.document(), profileId);
+    const index = models.findIndex((model) => model.id === modelId);
+    if (index < 0) {
+      return;
+    }
+    const model = models[index];
+    mutating = true;
+    render();
+    try {
+      const next = removeModel(host.document(), profileId, modelId);
+      if (!(await persist(next, profileId))) {
+        return;
+      }
+      removal = { profileId, model, index, wasDefault: model.isDefault };
+      viewOf(profileId).testResult = null;
+    } finally {
+      mutating = false;
+      render();
+    }
+  };
+
+  const runUndo = async () => {
+    if (mutating || !removal) {
+      return;
+    }
+    const { profileId: target, model, index, wasDefault } = removal;
+    mutating = true;
+    try {
+      let next = insertModelAt(host.document(), target, model, index);
+      if (wasDefault) {
+        next = setDefaultModel(next, target, model.id);
+      }
+      if (!(await persist(next, target))) {
+        return;
+      }
+      removal = null;
+    } finally {
+      mutating = false;
+      render();
+    }
+  };
+
+  const detailModel = (): Model | undefined =>
+    detail
+      ? modelsOf(host.document(), detailProfileId).find(
+          (model) => model.id === detail!.modelId,
+        )
+      : undefined;
+
+  const detailDirty = (): boolean => {
+    const model = detailModel();
+    if (!detail || !model) {
+      return false;
+    }
+    const savedContext =
+      typeof model.contextWindow === "number"
+        ? String(model.contextWindow)
+        : "";
+    return (
+      detail.displayName.trim() !== (model.displayName ?? "") ||
+      detail.contextWindow.trim() !== savedContext ||
+      detail.multimodal !== model.multimodal ||
+      detail.showReasoning !== model.showReasoning ||
+      detail.reasoningParamsText !== jsonString(model.reasoningParams)
+    );
+  };
+
+  const clearDetailErrors = () => {
+    showError(detailContextError, undefined);
+    showError(detailReasoningError, undefined);
+    delete detailContextInput.dataset.invalid;
+    delete detailReasoningInput.dataset.invalid;
+  };
+
+  const fillDetailForm = () => {
+    const model = detailModel();
+    if (!detail || !model) {
+      return;
+    }
+    detailIdValue.textContent = model.modelName || UNNAMED_MODEL;
+    detailNameInput.value = detail.displayName;
+    detailContextInput.value = detail.contextWindow;
+    detailMultimodal.input.checked = detail.multimodal;
+    detailShowReasoning.input.checked = detail.showReasoning;
+    detailReasoningInput.value = detail.reasoningParamsText;
+    clearDetailErrors();
+  };
+
+  const refreshDetailBar = () => {
+    const dirty = detailDirty();
+    detailSaveHint.textContent = dirty ? "有未保存的更改" : "没有更改";
+    detailSave.disabled = !dirty || mutating;
+    detailCancel.disabled = mutating;
+    backButton.disabled = mutating;
+  };
+
+  const openDetail = (modelId: string) => {
+    if (mutating || detail) {
+      return;
+    }
+    const profile = activeProfile();
+    const model = profile
+      ? modelsOf(host.document(), profile.id).find(
+          (candidate) => candidate.id === modelId,
+        )
+      : undefined;
+    if (!profile || !model) {
+      return;
+    }
+    // 同一时刻只允许一份草稿：配置编辑器有未保存内容时先处理它。
+    if (host.profileDraftDirty?.()) {
+      report("请先保存或取消当前修改", "warning");
+      return;
+    }
+    detailProfileId = profile.id;
+    detail = {
+      modelId: model.id,
+      displayName: model.displayName ?? "",
+      contextWindow:
+        typeof model.contextWindow === "number"
+          ? String(model.contextWindow)
+          : "",
+      multimodal: model.multimodal,
+      showReasoning: model.showReasoning,
+      reasoningParamsText: jsonString(model.reasoningParams),
+    };
+    view = "added";
+    render();
+    host.onDetailChanged?.(true);
+  };
+
+  const closeDetail = () => {
+    detail = null;
+    clearDetailErrors();
+    host.onDetailChanged?.(false);
+    render();
+  };
+
+  /** 保存模型：提交范围只有显示名、上下文窗口、能力与思考参数。 */
+  const runSaveDetail = async (): Promise<boolean> => {
+    const profile = activeProfile();
+    const model = detailModel();
+    if (mutating || !detail || !profile || !model) {
+      return false;
+    }
+    clearDetailErrors();
+    const contextText = detail.contextWindow.trim();
+    const contextWindow = contextText ? Number(contextText) : undefined;
+    if (contextWindow !== undefined && !Number.isFinite(contextWindow)) {
+      detailContextInput.dataset.invalid = "true";
+      showError(detailContextError, "上下文窗口必须是数字");
+      report("请先修正标出的字段", "danger");
+      return false;
+    }
+    const reasoning = parseJSONObjectField(detail.reasoningParamsText);
+    if (!reasoning.ok) {
+      detailReasoningInput.dataset.invalid = "true";
+      showError(detailReasoningError, reasoning.message);
+      report("请先修正标出的字段", "danger");
+      return false;
+    }
+    const nextModel: Model = {
+      ...model,
+      multimodal: detail.multimodal,
+      showReasoning: detail.showReasoning,
+      reasoningParams: reasoning.value,
+    };
+    const displayName = detail.displayName.trim();
+    if (displayName) {
+      nextModel.displayName = displayName;
+    } else {
+      delete nextModel.displayName;
+    }
+    if (typeof contextWindow === "number") {
+      nextModel.contextWindow = contextWindow;
+    } else {
+      delete nextModel.contextWindow;
+    }
+    mutating = true;
+    try {
+      const next = upsertModel(host.document(), profile.id, nextModel);
+      if (!(await persist(next, profile.id))) {
+        return false;
+      }
+      viewOf(profile.id).testResult = null;
+      detail = null;
+      host.onDetailChanged?.(false);
+      return true;
+    } finally {
+      mutating = false;
+      render();
+    }
+  };
+
+  /** 返回列表前先处理未保存内容：保存并继续 / 放弃修改 / 留在详情。 */
+  const requestCloseDetail = async () => {
+    if (!detail) {
+      return;
+    }
+    if (!detailDirty()) {
+      closeDetail();
+      return;
+    }
+    const choice = await openPrefsDialog(doc, root, {
+      title: "还有未保存的更改",
+      body: ["正在编辑的模型还没有保存。"],
+      choices: [
+        { value: "save", label: "保存并继续" },
+        { value: "discard", label: "放弃修改" },
+        { value: "cancel", label: "取消", autofocus: true },
+      ],
+    });
+    if (choice === "save") {
+      await runSaveDetail();
+    } else if (choice === "discard") {
+      closeDetail();
+    }
+  };
+
+  detailNameInput.addEventListener("input", () => {
+    if (!detail) {
+      return;
+    }
+    detail = { ...detail, displayName: detailNameInput.value };
+    refreshDetailBar();
+  });
+  detailContextInput.addEventListener("input", () => {
+    if (!detail) {
+      return;
+    }
+    detail = { ...detail, contextWindow: detailContextInput.value };
+    refreshDetailBar();
+  });
+  detailReasoningInput.addEventListener("input", () => {
+    if (!detail) {
+      return;
+    }
+    detail = { ...detail, reasoningParamsText: detailReasoningInput.value };
+    refreshDetailBar();
+  });
+  detailMultimodal.input.addEventListener("change", () => {
+    if (!detail) {
+      return;
+    }
+    detail = { ...detail, multimodal: detailMultimodal.input.checked };
+    refreshDetailBar();
+  });
+  detailShowReasoning.input.addEventListener("change", () => {
+    if (!detail) {
+      return;
+    }
+    detail = { ...detail, showReasoning: detailShowReasoning.input.checked };
+    refreshDetailBar();
+  });
+  detailCancel.addEventListener("click", () => void requestCloseDetail());
+  detailSave.addEventListener("click", () => void runSaveDetail());
+  backButton.addEventListener("click", () => void requestCloseDetail());
+
   addedViewButton.addEventListener("click", () => {
     if (view === "added") {
       return;
@@ -729,6 +1215,7 @@ export function mountModelWorkspace(
 
   return {
     refresh: render,
+    detailDirty,
     clearFetchError() {
       const profile = activeProfile();
       // 新建态的输入属于还没落盘的草稿，不该动旧配置的提示。
