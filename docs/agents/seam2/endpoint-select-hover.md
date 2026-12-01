@@ -38,6 +38,14 @@ Gecko 的原生 `<select>` 弹层按 select 的计算样式同步选项：`actor
 - 2a 自动化：`test/zotero/prefs-window.test.ts` 的「悬停接口地址下拉不处于过渡中，原生下拉不会逐帧重建选项」。旧 CSS 红（捕获 4 次 `background-color` 过渡），新 CSS 绿。
   - CI 的 Zotero beta 部分构建缺 `windowUtils.sendMouseEvent`（宿主依赖，非插件 API），该用例在此类宿主上运行时跳过（`this.skip()` 能力检测）；本地 release 10.0.8 仍真实执行。CI 上机制证据由本文件 + `scripts/seam2/prefs-hover-probe.mjs` 的宿主 A/B 采样承载。
 
+## post-ac 复验（#30/#32/#33/#34/#35 全部合入后的新 DOM，2026-12-01）
+
+`npm run build && PROBE_TAG=post-ac node scripts/seam2/prefs-hover-probe.mjs`（真实 Zotero 10.0.8、真实 OS 指针、真实弹层，`.seam2/prefs-hover/post-ac.json` 本地不入库）：
+
+- select 计算样式 `transitionProperty = border-color, box-shadow`（仍无 background/color）。
+- 悬停采样：`runProperties` 仅为 `box-shadow` + 四个方向的 `border-*-color`；`transitioncancel 0`；弹层 DOM mutation `1`（悬停本体的单次一次性反馈，非逐帧重建）；背景采样 `distinctBackgrounds 1`（修复前同一路径为 438 次 `background-color` 过渡 / 218 cancel / 17380 mutation / 11 个背景值）。
+- 结论：单页重构后旧 CSS 未回退，机制证据与新 DOM 一致；背景不闪动、弹层不逐帧重建。
+
 ## 仍需手工
 
 - **人眼观感**（悬停时确认不再闪动）按本 runbook 手工执行一次；上面的证据是真实 Zotero + 真实指针 + 真实弹层的采样，不等于人工观感验收。
