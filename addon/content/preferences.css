@@ -79,6 +79,7 @@
 .zah-pref-button:focus-visible,
 .zah-pref-save:focus-visible,
 .zah-pref-link:focus-visible,
+.zah-model-view:focus-visible,
 .zah-pager button:focus-visible,
 .zah-model-row:focus-within {
   outline: none;
@@ -322,6 +323,123 @@
   min-width: 0;
 }
 
+.zah-model-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.zah-model-head .zah-pref-heading {
+  margin: 0;
+}
+
+.zah-model-views {
+  display: flex;
+  gap: 2px;
+}
+
+.zah-model-view {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #5c5956;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.zah-model-view[aria-pressed="true"] {
+  border-color: #c9c6c4;
+  background: #f6f5f4;
+  color: #2b2a29;
+  font-weight: 600;
+}
+
+.zah-model-note {
+  font-size: 12px;
+  color: #767270;
+}
+
+.zah-model-note[hidden] {
+  display: none;
+}
+
+.zah-model-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 12px;
+  color: #767270;
+}
+
+.zah-model-empty[hidden] {
+  display: none;
+}
+
+.zah-model-added-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-bottom: 1px solid #e4e2e0;
+}
+
+.zah-model-added-row:last-child {
+  border-bottom: 0;
+}
+
+.zah-model-added-main {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.zah-model-row-status {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-model-row-status[data-kind="ok"] {
+  color: #2b7a4b;
+}
+
+.zah-model-row-status[data-kind="danger"] {
+  color: #b3372b;
+}
+
+.zah-model-search-toolbar {
+  gap: 8px;
+  margin-top: 0;
+}
+
+.zah-model-search-toolbar .zah-model-search {
+  flex: 1 1 160px;
+}
+
+.zah-model-search-toolbar .zah-model-count {
+  flex: none;
+}
+
+.zah-model-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.zah-model-footer .zah-pref-hint {
+  font-size: 12px;
+}
+
 .zah-model-search {
   box-sizing: border-box;
   width: 100%;
@@ -373,11 +491,6 @@
   overflow: hidden;
   border: 1px solid #e4e2e0;
   border-radius: 6px;
-}
-
-.zah-model-list > .zah-model-sub {
-  padding: 10px;
-  cursor: default;
 }
 
 .zah-model-row {
@@ -461,6 +574,10 @@
   justify-content: center;
   gap: 6px;
   margin-top: 8px;
+}
+
+.zah-pager[hidden] {
+  display: none;
 }
 
 .zah-pager button {

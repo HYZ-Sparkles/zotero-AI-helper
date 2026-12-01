@@ -634,40 +634,26 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     ).to.equal(persistedDefault!.modelName);
   });
 
-  it("新增模型只进内存，填名保存后才落盘", async function () {
+  it("没有手动新增模型入口：模型只能从拉取结果添加，详情表单只改当前模型", async function () {
     const before = modelsOf(await readProfiles(), profileId);
-    const addBtn = button(advancedSlot(), "新增模型");
-    const debugBefore = {
-      disabled: addBtn.disabled,
-      before: before.length,
-      options: Array.from(selectors(advancedSlot())[0].options).length,
-    };
-    addBtn.click();
-    const debugAfter = {
-      options: Array.from(selectors(advancedSlot())[0].options).length,
-    };
+    expect(
+      buttons(advancedSlot(), "新增模型"),
+      "高级设置仍有新增模型按钮",
+    ).to.have.lengthOf(0);
+    const text = doc.documentElement.textContent ?? "";
+    expect(text, "页面仍有手动新增模型入口").to.not.contain("新增模型");
+    expect(text, "仍有手输模型名的兜底文案").to.not.contain("兜底");
+    expect(text).to.not.contain("接口不支持 /models");
 
+    // 详情表单改的是当前模型的显示名：保存后不新增模型条目。
     const modelSelect = selectors(advancedSlot())[0];
-    const labels = Array.from(modelSelect.options).map(
-      (option) => option.textContent ?? "",
-    );
-    expect(
-      labels.length,
-      "新增模型后下拉没有多出一项 " +
-        JSON.stringify({ debugBefore, debugAfter }),
-    ).to.equal(before.length + 1);
-
-    const storedAfterAdd = modelsOf(await readProfiles(), profileId);
-    expect(
-      storedAfterAdd.map((model) => model.modelName).sort(),
-      "新增的空模型直接落盘了",
-    ).to.deep.equal(before.map((model) => model.modelName).sort());
-
-    const modelNameInput = Array.from(
+    const current = before.find((model) => model.id === modelSelect.value)!;
+    const displayNameInput = Array.from(
       advancedSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
-    ).find((input) => (input.placeholder ?? "").includes("glm-4.6"));
-    expect(modelNameInput, "高级设置区缺少接口模型名输入框").to.exist;
-    setValue(modelNameInput!, "fake-manual");
+    ).find((input) => (input.placeholder ?? "").includes("侧边栏显示用"))!;
+    expect(displayNameInput, "高级设置区缺少显示名输入框").to.exist;
+    const renamed = `${current.displayName ?? current.modelName} 改名`;
+    setValue(displayNameInput, renamed);
     server.requests.length = 0;
     await until(
       () => saveBar(connectionSlot()).hidden === false,
@@ -680,24 +666,43 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     await until(
       async () =>
         modelsOf(await readProfiles(), profileId).some(
-          (model) => model.modelName === "fake-manual",
+          (model) => model.id === current.id && model.displayName === renamed,
         ),
-      "手输模型名保存后落盘",
+      "显示名保存后落盘",
     );
+    const after = modelsOf(await readProfiles(), profileId);
+    expect(
+      after.map((model) => model.modelName).sort(),
+      "保存模型详情时多出了模型条目",
+    ).to.deep.equal(before.map((model) => model.modelName).sort());
+    expect(
+      after.some((model) => !model.modelName.trim()),
+      "落盘里出现空模型",
+    ).to.equal(false);
     await Zotero.Promise.delay(100);
     expect(
       server.requests.filter((request) => request.path === MODELS_PATH),
       "只改模型详情不应触发模型拉取",
     ).to.have.lengthOf(0);
 
-    // 还原现场：后面的用例按落盘模型数量断言模型菜单。
-    button(advancedSlot(), "删除模型").click();
+    // 还原现场：后面的用例按显示名断言模型菜单。
+    await untilSaveBarHidden();
+    setValue(displayNameInput, current.displayName ?? current.modelName);
+    await until(
+      () => saveBar(connectionSlot()).hidden === false,
+      "改回显示名后出现保存栏",
+    );
+    doc
+      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .click();
     await until(
       async () =>
-        !modelsOf(await readProfiles(), profileId).some(
-          (model) => model.modelName === "fake-manual",
+        modelsOf(await readProfiles(), profileId).some(
+          (model) =>
+            model.id === current.id &&
+            model.displayName === current.displayName,
         ),
-      "删除手输模型后落盘不再包含它",
+      "显示名改回落盘",
     );
   });
 
@@ -708,7 +713,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     );
     expect(beta, "模型下拉缺少 Beta").to.exist;
     setValue(modelSelect, beta!.value);
-    button(modelsSlot(), "设为默认").click();
+    button(advancedSlot(), "设为默认").click();
 
     await until(
       async () =>

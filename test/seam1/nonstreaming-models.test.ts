@@ -420,7 +420,13 @@ describe("模型拉取与元数据映射", () => {
       name: "本地假服务",
       baseURL: "https://example.test/v1/",
     });
-    const existing = createModel({ modelName: "seam2-echo" });
+    const existing = createModel({
+      modelName: "seam2-echo",
+      displayName: "我自己起的名字",
+      contextWindow: 128000,
+      multimodal: false,
+    });
+    existing.reasoningParams = { reasoning_effort: "high" };
     let document = upsertProfile(emptyProfilesDocument(), profile);
     document = upsertModel(document, profile.id, existing);
 
@@ -436,11 +442,15 @@ describe("模型拉取与元数据映射", () => {
     expect(
       modelsOf(first.document, profile.id).map((model) => model.modelName),
     ).toEqual(["seam2-echo", "seam2-text-only"]);
-    expect(
-      modelsOf(first.document, profile.id).find(
-        (model) => model.modelName === "seam2-echo",
-      )?.id,
-    ).toBe(existing.id);
+    // 重拉/重复添加都不许覆盖已添加模型的显示名、能力与思考参数。
+    const kept = modelsOf(first.document, profile.id).find(
+      (model) => model.modelName === "seam2-echo",
+    );
+    expect(kept?.id).toBe(existing.id);
+    expect(kept?.displayName).toBe("我自己起的名字");
+    expect(kept?.contextWindow).toBe(128000);
+    expect(kept?.multimodal).toBe(false);
+    expect(kept?.reasoningParams).toEqual({ reasoning_effort: "high" });
 
     const second = addRemoteModels(first.document, profile.id, remotes);
     expect(second.added).toEqual([]);
