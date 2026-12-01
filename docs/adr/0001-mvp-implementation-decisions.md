@@ -31,3 +31,9 @@
 外部约束（Zotero 10.0.8 `omni.ja`）：`chrome/content/zotero/elements/contextPane.js:311-352` 在 Reader tab 下把 `itemDetails.item` 设为 PDF 的**父条目**而非附件本身；`itemPaneCustomSection.js:202` 以 `setEnabled: (enabled) => this.hidden = !enabled` 控制自定义 section 的显隐。宿主源码不在本仓库，这一行为无法从插件代码推断，只能靠证据说明。
 
 因此条目面板传入的条目不能直接当作 PDF 附件用于会话归属与全文读取，否则会落到父条目上。本轮修复按 `Zotero.Reader.getByTabID(tabID)` 取 `reader.itemID` 反查真正的 PDF 附件；反查失败时才回退接受传入条目已是附件（无父条目的情形）。相关行内注释只指向本节，不重复解释。
+
+### Reader 上下文面板的 section 高度
+
+外部约束（Zotero 10.0.8 `omni.ja`）：Reader 的上下文面板把全部 section 纵向叠放在 `.zotero-view-item`（`display: flex; flex-direction: column; overflow-y: scroll`，高度确定）里，由 sidenav 滚动定位；原生 section 的 `min-height` 为 `auto`，不会被压缩。自定义 section 一旦同时声明 `overflow: hidden` 与 `min-height: 0`，就成了唯一可压缩的 flex item：只要上方原生 section 的总高超过面板（信息区通常就已超过），默认的 `flex-shrink: 1` 会把它压到 0px，已渲染的面板被整体裁掉，表现为「sidenav 入口可见、面板一片空白」。
+
+因此 `.zah-section` 显式 `flex-shrink: 0` 并保留 `height: 100%`：section 始终等于一屏可视高度，线程在内部滚动，不随上方 section 的多少变化。`test/zotero/readerPane.test.ts` 打开真实 Reader tab 复现这一布局并量 section 与输入区的高度。

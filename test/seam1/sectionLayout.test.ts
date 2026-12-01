@@ -19,6 +19,7 @@ describe("侧边栏滚动隔离（base.css）", () => {
     expect(body).toMatch(/display:\s*flex\s*;/);
     expect(body).toMatch(/flex-direction:\s*column\s*;/);
     expect(body).toMatch(/height:\s*100%\s*;/);
+    expect(body).toMatch(/flex-shrink:\s*0\s*;/);
     expect(body).toMatch(/min-height:\s*0\s*;/);
     expect(body).toMatch(/overflow:\s*hidden\s*;/);
   });

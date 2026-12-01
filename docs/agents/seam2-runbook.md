@@ -19,7 +19,7 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
   以及回收站视图的删除/到期文案与恢复、彻底删除按钮），
   **不能**覆盖真实重启、真实点击 header 标题/加号、真实系统粘贴板与文件选择对话框、
   真实 Enter 键与输入区回填后的 chip、真实附件切换/移动/重命名/重建、真实划选/点击、
-  header 与真实 Reader 宽度、reduced-motion 与密钥库故障（`test/zotero/layout.test.ts` 只用离屏探针量排版溢出、跟随与键盘行为），
+  header 与真实 Reader 宽度、reduced-motion 与密钥库故障（`test/zotero/layout.test.ts` 只用离屏探针量排版溢出、跟随与键盘行为；`test/zotero/readerPane.test.ts` 打开真实 Reader tab，只量上下文面板里 section 与输入区的高度），
   也造不出磁盘满、目录只读、OSKeyStore 不可用这类系统级故障。
 - **2b 手工**：本文档的剧本 + `npm run seam2`（起假服务 → 构建 → 侧载）。
 
@@ -226,7 +226,7 @@ npm run seam2             # 2b：假服务 + 构建 + 侧载，人工按本文�
 | 回答排版与公式（**需手工**）     | 让假服务返回表格、长代码行、`$$…$$` 与 `$…$`                                             | 段落 / 列表 / 标题 / 代码 / 表格 / 引用按原型排版，代码、表格、display 公式各自横向滚动；公式样式与字体取自 `content/vendor/katex/`，无外链                | 截图（本地）+ 构建产物含 `content/vendor/katex/`        |
 | 跟随与回到最新（**需手工**）     | 流式中上翻线程，再点「回到最新」                                                         | 上翻即停止跟随并露出按钮；程序渲染与平滑回底不改跟随状态；回底后按钮隐藏                                                                                   | 截图（本地）+ 手工观察滚动位置                          |
 | 输入框与焦点（**需手工**）       | 输入多行文本超过 160px；Tab / Shift+Tab 走输入区与「回到最新」；打开系统「减少动态效果」 | 44→160px 自动增长后自身滚动；焦点环可见可辨；reduced-motion 下无过渡                                                                                       | 截图（本地）+ 系统动效开关                              |
-| 无 twisty / 独占高度             | 观察 section 头部与高度                                                                  | 没有折叠三角，section 占满剩余高度，线程独立滚动                                                                                                           | 截图（本地）                                            |
+| 无 twisty / 独占高度             | 观察 section 头部与高度（高度已由 `test/zotero/readerPane.test.ts` 断言）                | 没有折叠三角，section 占满剩余高度，线程独立滚动                                                                                                           | 截图（本地）                                            |
 | 损坏恢复                         | 往 `conversations/<key>.json` 写入非法 JSON 后重开 Reader                                | 原文件被改名为 `*.corrupt-<时间戳>`，从空对话开始，提示一次                                                                                                | 目录文件名 + `.scaffold/logs/`                          |
 | 两附件对话隔离                   | 在 PDF A 提问后切到 PDF B 的 Reader，再切回 A                                            | B 不显示 A 的对话；切回 A 恢复原对话与标题                                                                                                                 | `conversations/` 下两个各自独立文件                     |
 | 移动或重命名后仍可打开           | 提问后在条目列表里重命名附件或其父条目，并移动到另一分类                                 | 重新打开该 PDF 的 Reader，对话仍在（文件名仍是同一个 key）                                                                                                 | `conversations/<attachmentKey>.json` 未改名             |

@@ -2,6 +2,8 @@ item-pane-custom-section.zah-section {
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* 见 docs/adr/0001「Reader 上下文面板的 section 高度」 */
+  flex-shrink: 0;
   min-height: 0;
   overflow: hidden;
   overscroll-behavior: contain;
