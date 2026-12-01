@@ -1032,6 +1032,20 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "消失的模型仍可测试",
     );
     expect(probe.addedRows()[0].textContent).to.contain("连接成功：Seeded");
+
+    // 接口清单里已经没有的模型仍能打开详情编辑（历史数据不删除）。
+    exactButton(probe.addedRows()[0], "编辑").click();
+    const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail");
+    expect(detail, "远程清单消失的模型打不开详情").to.exist;
+    expect(detail!.querySelector(".zah-model-detail-id")?.textContent).to.equal(
+      "seam2-seed",
+    );
+    expect(
+      detail!.querySelector<HTMLInputElement>(
+        'input[placeholder*="侧边栏显示用"]',
+      )?.value,
+      "详情没有回填已保存的显示名",
+    ).to.equal("Seeded");
   });
 
   it("拉取失败保留配置与已添加模型，只给重试，没有手输兜底", async function () {
