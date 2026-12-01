@@ -17,4 +17,23 @@ if [ -n "$bad" ]; then
   echo "放行：加进 .githooks/pre-commit 的 ALLOWED；一次性绕过：git commit --no-verify 并在 body 写明理由。" >&2
   exit 1
 fi
+
+# 格式：只检查 prettier 认得、且仍在工作区里的暂存文件，避免 CI 才发现格式问题。
+fmt=$(printf '%s\n' "$staged" | grep -E '\.(m?js|cjs|ts|tsx|css|json|md|xhtml)$' | grep -v '^$' | while read -r f; do [ -f "$f" ] && echo "$f"; done)
+if [ -n "$fmt" ]; then
+  if ! out=$(printf '%s\n' "$fmt" | tr '\n' '\0' | xargs -0 npx prettier --check 2>&1); then
+    echo "pre-commit: 以下暂存文件未通过 prettier：" >&2
+    printf '%s\n' "$out" | sed 's/^/  /' >&2
+    echo "修复：npx prettier --write <file> 后重新 git add。" >&2
+    exit 1
+  fi
+fi
+
+# 换行：git 会按 .gitattributes 的 eol=lf 规范化暂存内容，工作区留 CRLF 只会制造假告警，这里提醒一次。
+crlf=$(printf '%s\n' "$staged" | grep -E '\.(m?js|cjs|ts|tsx|css|json|md|xhtml|yml|yaml|sh)$' | grep -v '^$' | while read -r f; do [ -f "$f" ] && grep -qU $'\r' "$f" && echo "$f"; done)
+if [ -n "$crlf" ]; then
+  echo "pre-commit: 以下文件工作区是 CRLF（提交内容会被规范化为 LF）：" >&2
+  printf '%s\n' "$crlf" | sed 's/^/  /' >&2
+fi
+
 exit 0
