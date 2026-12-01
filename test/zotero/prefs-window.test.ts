@@ -1098,6 +1098,11 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     );
     const utils = (win as any).windowUtils;
     expect(utils, "宿主窗口没有 windowUtils").to.exist;
+    // CI 的 Zotero beta 部分构建缺 sendMouseEvent（宿主差异，非插件 API）：
+    // 能力检测后跳过，宿主机制证据由 scripts/seam2/prefs-hover-probe.mjs 与人工观感承载。
+    if (typeof utils.sendMouseEvent !== "function") {
+      this.skip();
+    }
     const rect = endpoint.getBoundingClientRect();
     utils.sendMouseEvent(
       "mousemove",
