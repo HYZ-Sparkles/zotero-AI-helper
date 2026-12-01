@@ -1,6 +1,7 @@
 import type {
   Conversation,
   ConversationDocument,
+  QuestionTurn,
 } from "../conversation/schema";
 import { attachmentDebugMetadata } from "../conversation/attachmentKey";
 import {
@@ -145,6 +146,10 @@ interface Session {
   draft: string;
   streaming: boolean;
   pending: { content: string; reasoning: string };
+  /** 流式中的这一轮提问；请求结束后落回对话，这里清空。 */
+  pendingQuestion: QuestionTurn | null;
+  /** 本轮已存盘但还没进文档的图片，流式期间供提问块的缩略图用。 */
+  pendingImages: ImageEntry[];
   notice: Notice | null;
   unknownCommand: string | null;
   /** 输入区草稿图片；发送时才计入引用计数。 */
@@ -245,6 +250,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     draft: "",
     streaming: false,
     pending: { content: "", reasoning: "" },
+    pendingQuestion: null,
+    pendingImages: [],
     notice: null,
     unknownCommand: null,
     draftImages: [],
@@ -275,21 +282,25 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       notice: session.notice,
       unknownCommand: session.unknownCommand,
       pending: session.pending,
+      pendingQuestion: session.pendingQuestion,
       draftImages: session.draftImages.map((entry) => ({
         hash: entry.hash,
         byteLength: entry.byteLength,
       })),
-      images: session.document.images,
+      images: imageIndex().images,
     });
 
   const win = (context.body.ownerDocument as Document)
     .defaultView as unknown as Window;
-  /** 文档里的图片条目 + 尚未入文档的草稿条目。 */
+  /** 文档里的图片条目 + 尚未入文档的草稿条目与本轮流式中的条目。 */
   const imageIndex = () => ({
     images: {
       ...(session.document.images ?? {}),
       ...Object.fromEntries(
-        session.draftImages.map((entry) => [entry.hash, entry]),
+        [...session.draftImages, ...session.pendingImages].map((entry) => [
+          entry.hash,
+          entry,
+        ]),
       ),
     },
   });
@@ -531,6 +542,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       session.draftImages = [];
       session.unknownCommand = null;
       session.pending = { content: "", reasoning: "" };
+      session.pendingQuestion = null;
+      session.pendingImages = [];
       render();
       focusComposer();
     })();
@@ -569,6 +582,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       );
       session.unknownCommand = null;
       session.pending = { content: "", reasoning: "" };
+      session.pendingQuestion = null;
+      session.pendingImages = [];
       render();
       focusComposer();
       await persist();
@@ -584,6 +599,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       ) ?? session.conversation;
     session.unknownCommand = null;
     session.pending = { content: "", reasoning: "" };
+    session.pendingQuestion = null;
+    session.pendingImages = [];
     render();
     void persist();
   }
@@ -668,6 +685,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     session.draftImages = [];
     session.unknownCommand = null;
     session.pending = { content: "", reasoning: "" };
+    session.pendingQuestion = null;
+    session.pendingImages = [];
     render();
   }
 
@@ -788,6 +807,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     session.controller = controller;
     session.streaming = true;
     session.pending = { content: "", reasoning: "" };
+    session.pendingQuestion = null;
+    session.pendingImages = imageEntries;
     session.draft = "";
     session.draftImages = [];
     session.unknownCommand = null;
@@ -821,6 +842,10 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
         },
         images,
         signal: controller.signal,
+        onQuestion: (question) => {
+          session.pendingQuestion = question;
+          render();
+        },
         onUpdate: (progress) => {
           session.pending = {
             content: progress.content,
@@ -855,6 +880,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       session.streaming = false;
       session.controller = null;
       session.pending = { content: "", reasoning: "" };
+      session.pendingQuestion = null;
+      session.pendingImages = [];
       if (session.conversation.turns.length) {
         await persist();
       }

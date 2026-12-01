@@ -134,6 +134,36 @@ describe("线程材料条与出错行（Seam 2a）", function () {
     expect(probe.thread.querySelector(".zah-materials-note")).to.equal(null);
   });
 
+  it("流式中的提问块排在思考条与回答之前", function () {
+    const question = questionTurn(false);
+    const pending = derivePanelState({
+      conversation: { ...conversationOf(question, null), turns: [] },
+      profiles: profilesOf(),
+      draft: "",
+      streaming: true,
+      notice: null,
+      pending: { content: "正在生成的回答", reasoning: "正在生成的思考" },
+      pendingQuestion: question,
+    });
+
+    probe.render(pending);
+
+    expect(
+      Array.from(probe.thread.children).map((child) => child.className),
+      "提问块必须排在流式回答之前",
+    ).to.deep.equal(["zah-question", "zah-answer"]);
+    expect(
+      probe.thread.querySelector(".zah-question-text")?.textContent,
+    ).to.equal(question.text);
+    expect(
+      probe.thread
+        .querySelector(".zah-answer")
+        ?.firstElementChild?.classList.contains("zah-reasoning"),
+      "思考条在回答正文之上",
+    ).to.equal(true);
+    expect(probe.thread.textContent).to.contain("思考中…");
+  });
+
   it("出错行给出可读摘要，并提示 /retry 可以撤回这一轮", function () {
     const answer: AnswerTurn = {
       kind: "answer",

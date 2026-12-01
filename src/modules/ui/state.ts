@@ -93,6 +93,8 @@ export interface ViewInput {
   unknownCommand?: string | null;
   /** 流式期间尚未落回对话的正文与思考。 */
   pending?: { content: string; reasoning: string };
+  /** 流式期间已发出、尚未落回对话的提问；排在 pending 回答之前。 */
+  pendingQuestion?: QuestionTurn | null;
   /** 输入区草稿图片；是否可发送由当前模型的多模态能力决定。 */
   draftImages?: Array<Omit<ImageChip, "sent">>;
   /** 对话文档里的图片条目，用于显示字节数。 */
@@ -225,6 +227,9 @@ export function derivePanelState(input: ViewInput): PanelState {
     turnView(turn, multimodal, input.images),
   );
   if (input.streaming && input.pending) {
+    if (input.pendingQuestion) {
+      turns.push(turnView(input.pendingQuestion, multimodal, input.images));
+    }
     turns.push({
       kind: "answer",
       id: "pending-answer",

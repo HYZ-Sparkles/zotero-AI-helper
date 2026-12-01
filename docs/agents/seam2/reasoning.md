@@ -1,6 +1,6 @@
 # Seam 2 手工验收 · 思考过程与用量（#22）
 
-覆盖：`test/seam1/{sse,reasoning,usage}.test.ts`（脚本化 SSE，不访问任何外部模型）与 `test/zotero/reasoning.test.ts`（真实 Zotero 内的 DOM 与落盘断言）；只能手工：本节全部（思考条折叠动画、真实模型返回的字段顺序与 usage 时序）。
+覆盖：`test/seam1/{sse,reasoning,usage,pending}.test.ts`（脚本化 SSE，不访问任何外部模型）与 `test/zotero/{reasoning,thread}.test.ts`（真实 Zotero 内的 DOM 与落盘断言；其中 `thread.test.ts` 断言流式中提问块排在思考条与回答之前）；只能手工：本节全部（思考条折叠动画、真实模型返回的字段顺序与 usage 时序）。
 
 本节全部**需手工**：思考条折叠动画、真实模型返回的字段顺序与 usage 时序无法在默认测试里复现。
 假服务已经按最坏情况推流：先发 `reasoning_content`，再发一条 `reasoning`，回答结束前发一条

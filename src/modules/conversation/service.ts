@@ -44,6 +44,8 @@ export interface AskInput {
   transport?: Transport;
   signal?: AbortSignal;
   onUpdate?: (progress: AskProgress) => void;
+  /** 提问构造完成后、请求发出前回调一次，供面板先把提问渲染进线程。 */
+  onQuestion?: (question: QuestionTurn) => void;
   now?: () => number;
   newId?: () => string;
 }
@@ -466,6 +468,8 @@ export async function ask(input: AskInput): Promise<AskResult> {
   };
 
   const isFirstTurn = conversation.turns.length === 0;
+
+  input.onQuestion?.(question);
 
   const system = buildSystem(input.attachment, {
     carryFullText: context.carryFullText,
