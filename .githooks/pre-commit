@@ -29,6 +29,18 @@ if [ -n "$fmt" ]; then
   fi
 fi
 
+# 聚焦标记：`.only` 与静态 `.skip` 让 mocha 只跑部分用例，退出码仍是 0，漏进提交等于静默丢覆盖。
+# `this.skip()` 是运行时能力检测，不是静态跳过，不拦。
+focus=$(printf '%s\n' "$staged" | grep -E '^test/.*\.ts$' | grep -v '^$' | while read -r f; do
+  git show ":$f" 2>/dev/null | grep -nE '\.only[(]|(^|[^[:alnum:]_])(it|describe|context|suite)\.skip[(]|(^|[^[:alnum:]_])x(it|describe)[(]' | sed "s|^|$f:|"
+done)
+if [ -n "$focus" ]; then
+  echo "pre-commit: 暂存文件里有 .only / it.skip / describe.skip / xit（e2e 会跳过其余用例，退出码仍是 0）：" >&2
+  printf '%s\n' "$focus" | sed 's/^/  /' >&2
+  echo "修复：删掉 .only / 静态 .skip 后重新 git add；条件跳过用 this.skip()。" >&2
+  exit 1
+fi
+
 # 换行：git 会按 .gitattributes 的 eol=lf 规范化暂存内容，工作区留 CRLF 只会制造假告警，这里提醒一次。
 crlf=$(printf '%s\n' "$staged" | grep -E '\.(m?js|cjs|ts|tsx|css|json|md|xhtml|yml|yaml|sh)$' | grep -v '^$' | while read -r f; do
   [ -f "$f" ] || continue
