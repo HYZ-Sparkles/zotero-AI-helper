@@ -40,8 +40,10 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 ## 仓库 guardrails
 
 - 提交检查：`.githooks/pre-commit` 拒绝冲突标记、空白错误和未列入白名单的二进制文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
-- PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。需人工制造条件的验收项仍以 `docs/agents/seam2-runbook.md` 的证据为准。
+- PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。需人工制造条件的验收项仍以 `docs/agents/seam2-runbook.md` 与 `docs/agents/seam2/*.md` 的证据为准。
 - 提交检查（格式）：`.githooks/pre-commit` 对暂存文件跑 `prettier --check`；失败时用 `npx prettier --write <file>` 修好再 `git add`。
+- 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉；配方与实测耗时见 `docs/agents/seam2-runbook.md` 的「执行状态与判据」。
+- 手工验收表：顶层 `docs/agents/seam2-runbook.md` 只留入场信息、四个核心场景摘要与盲区清单，各 ticket 的完整验收表在 `docs/agents/seam2/*.md`（场景全文见 `docs/agents/seam2/core.md`），按改动触发的指针见顶层「各 ticket 验收表」一节。
 - 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、宿主 API 或布局的改动另需真机证据：按 `docs/agents/seam2-runbook.md` 的盲区清单验证（测试作用域 ≠ 插件沙箱）。
 
 ## 子代理委派

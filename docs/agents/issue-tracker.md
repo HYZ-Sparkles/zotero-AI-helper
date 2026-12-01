@@ -25,7 +25,7 @@
 
 1. `npm run test:all` 全绿：`test:seam1` + `test:e2e`（隔离 Zotero dev 实例、按退出码判定）。
 2. CI 的 `e2e` job 通过。缺 e2e 证据视为未完成，不能用 `lint:check` / `test:seam1` / `build` 全绿代替。
-3. `docs/agents/seam2-runbook.md` 中标注「需手工」的项已逐条记录结果（通过 / 不通过 / 待办 + 证据位置）；
+3. `docs/agents/seam2-runbook.md` 与 `docs/agents/seam2/*.md` 中标注「需手工」的项已逐条记录结果（通过 / 不通过 / 待办 + 证据位置）；
    确实需要人工制造条件的场景不伪称已自动化。
 
 关闭前按上方 **Close** 惯例发说明，并在 comment 里附上三项判据的证据链接（CI run、e2e 结果、runbook 手工项记录）；
