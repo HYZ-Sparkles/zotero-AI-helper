@@ -26,11 +26,13 @@ import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import { encryptKey } from "../../src/modules/profiles/secrets";
 import { SavedRevisions } from "../../src/modules/prefs/savedConfig";
 import {
+  profilesPath,
   readLastProfileId,
   readProfiles,
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
+import { writeJSONFileAtomic } from "../../src/modules/storage/file";
 import type { Transport } from "../../src/modules/pipeline/transport";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
@@ -168,6 +170,12 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       if (body?.model === "seam2-fail") {
         return jsonResponse(
           { error: { message: "invalid_request_error" } },
+          400,
+        );
+      }
+      if (body?.model === "seam2-params-rejected") {
+        return jsonResponse(
+          { error: { message: "unsupported parameter: temperature" } },
           400,
         );
       }
@@ -779,7 +787,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(probe.slot.textContent).to.contain("还没有添加模型");
   });
 
-  it("打开已添加模型进详情：接口模型名只读、生成参数只给摘要、只有一条保存模型操作栏", function () {
+  it("打开已添加模型进详情：接口模型名只读、生成参数逐项开关、只有一条保存模型操作栏", function () {
     const detailLog: boolean[] = [];
     probe = mountProbe(responder, { detailLog });
 
@@ -812,19 +820,41 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "接口模型名出现在可编辑输入框里",
     ).to.not.include("seam2-seed");
 
-    // 生成参数只有可读摘要，没有开关与数值输入（属 #35）。
+    // 生成参数三项各有独立开关与数值输入，默认全部不发送、也没有预填推荐值。
     const gen = detail!.querySelector<HTMLElement>(".zah-model-detail-gen");
-    expect(gen, "详情缺少生成参数摘要").to.exist;
-    expect(gen!.textContent, "生成参数摘要不是 ADR 0002 的措辞").to.contain(
-      "未自定义（使用接口默认）",
-    );
+    expect(gen, "详情缺少高级生成参数分组").to.exist;
     expect(
-      gen!.querySelectorAll("input, select, textarea"),
-      "生成参数摘要里出现了可编辑控件",
-    ).to.have.lengthOf(0);
-    expect(detail!.textContent, "详情提前做了生成参数开关").to.not.contain(
-      "temperature",
+      gen!.querySelector(".zah-model-detail-summary")?.textContent,
+      "生成参数摘要不是 ADR 0002 的措辞",
+    ).to.equal("未自定义（使用接口默认）");
+    const sendBoxes = Array.from(
+      gen!.querySelectorAll<HTMLInputElement>("input[data-gen-send]"),
     );
+    expect(sendBoxes.map((box) => box.dataset.genSend)).to.deep.equal([
+      "temperature",
+      "top_p",
+      "max_tokens",
+    ]);
+    expect(
+      sendBoxes.every((box) => box.checked === false),
+      "新模型的生成参数默认应全部不发送",
+    ).to.equal(true);
+    const valueInputs = Array.from(
+      gen!.querySelectorAll<HTMLInputElement>("input[data-gen-value]"),
+    );
+    expect(valueInputs.map((input) => input.dataset.genValue)).to.deep.equal([
+      "temperature",
+      "top_p",
+      "max_tokens",
+    ]);
+    expect(
+      valueInputs.map((input) => input.value),
+      "生成参数预填了推荐值",
+    ).to.deep.equal(["", "", ""]);
+    expect(
+      valueInputs.every((input) => input.disabled),
+      "未勾选时数值输入仍可编辑",
+    ).to.equal(true);
 
     // 只有一条保存模型操作栏。
     const bars = detail!.querySelectorAll(".zah-save-bar");
@@ -832,6 +862,249 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     const save = exactButton(detail!, "保存模型");
     expect(save.disabled, "没有改动时保存模型仍可点").to.equal(true);
     expect(detail!.textContent).to.contain("没有更改");
+  });
+
+  it("模型详情只提交启用的生成参数：落盘独立、摘要跟着变、请求体只含启用项", async function () {
+    const other = createModel({
+      modelName: "seam2-other",
+      displayName: "Other",
+    });
+    document = upsertModel(document, profileId, other);
+    probe = mountProbe(responder);
+
+    exactButton(probe.addedRows()[0], "编辑").click();
+    const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail")!;
+    const temperature = detail.querySelector<HTMLInputElement>(
+      'input[data-gen-value="temperature"]',
+    )!;
+    const sendTemperature = detail.querySelector<HTMLInputElement>(
+      'input[data-gen-send="temperature"]',
+    )!;
+    sendTemperature.checked = true;
+    sendTemperature.dispatchEvent(new win.Event("change", { bubbles: true }));
+    expect(temperature.disabled, "勾选后数值输入仍不可编辑").to.equal(false);
+    temperature.value = "0.2";
+    temperature.dispatchEvent(new win.Event("input", { bubbles: true }));
+    expect(
+      detail.querySelector(".zah-model-detail-summary")?.textContent,
+      "勾选后摘要没有改成已启用 N 项",
+    ).to.equal("已启用 1 项");
+    expect(
+      exactButton(detail, "保存模型").disabled,
+      "改了生成参数后保存模型仍不可用",
+    ).to.equal(false);
+    exactButton(detail, "保存模型").click();
+
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId).some(
+          (model) =>
+            model.modelName === "seam2-seed" &&
+            model.generationParams?.temperature === 0.2,
+        ),
+      "生成参数落盘",
+    );
+    const saved = modelsOf(await readProfiles(), profileId);
+    expect(
+      saved.find((model) => model.modelName === "seam2-seed")!.generationParams,
+      "落盘多带了未启用的项",
+    ).to.deep.equal({ temperature: 0.2 });
+    expect(
+      saved.find((model) => model.modelName === "seam2-other")!
+        .generationParams,
+      "保存一个模型的生成参数改动了另一个模型",
+    ).to.equal(undefined);
+
+    // 重新打开：开关与数值回填已保存值，摘要读已保存参数。
+    exactButton(probe.addedRows()[0], "编辑").click();
+    const reopened =
+      probe.slot.querySelector<HTMLElement>(".zah-model-detail")!;
+    expect(
+      reopened.querySelector<HTMLInputElement>(
+        'input[data-gen-send="temperature"]',
+      )!.checked,
+      "重新打开后开关没有回填",
+    ).to.equal(true);
+    expect(
+      reopened.querySelector<HTMLInputElement>(
+        'input[data-gen-value="temperature"]',
+      )!.value,
+    ).to.equal("0.2");
+    expect(
+      reopened.querySelector(".zah-model-detail-summary")?.textContent,
+    ).to.equal("已启用 1 项");
+    exactButton(probe.slot, "← 返回模型列表").click();
+
+    // 连接测试用已保存的默认模型：请求体只含启用项。
+    requests = [];
+    exactButton(probe.addedRows()[0], "测试").click();
+    await until(
+      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接成功"),
+      "连接测试反馈",
+    );
+    const body = requests[0].body;
+    expect(body.model).to.equal("seam2-seed");
+    expect(body.temperature).to.equal(0.2);
+    expect("top_p" in body, "请求体带上了未启用的 top_p").to.equal(false);
+    expect("max_tokens" in body, "探针请求带上了 max_tokens").to.equal(false);
+  });
+
+  it("生成参数数值非法时留在对应字段并就近报错，不落盘", async function () {
+    probe = mountProbe(responder);
+    exactButton(probe.addedRows()[0], "编辑").click();
+    const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail")!;
+    const send = detail.querySelector<HTMLInputElement>(
+      'input[data-gen-send="temperature"]',
+    )!;
+    send.checked = true;
+    send.dispatchEvent(new win.Event("change", { bubbles: true }));
+    const temperature = detail.querySelector<HTMLInputElement>(
+      'input[data-gen-value="temperature"]',
+    )!;
+    temperature.value = "2.5";
+    temperature.dispatchEvent(new win.Event("input", { bubbles: true }));
+
+    exactButton(detail, "保存模型").click();
+
+    expect(
+      probe.slot.querySelector(".zah-model-detail"),
+      "校验失败后详情被关掉",
+    ).to.exist;
+    const error = detail.querySelector<HTMLElement>(
+      '[data-gen-key="temperature"] .zah-pref-error',
+    )!;
+    expect(error.hidden, "非法数值没有就近报错").to.equal(false);
+    expect(error.textContent).to.contain("0 到 2");
+    expect(temperature.dataset.invalid, "非法字段没有标出来").to.equal("true");
+    expect(
+      modelsOf(await readProfiles(), profileId)[0].generationParams,
+      "非法数值仍写进了落盘",
+    ).to.equal(undefined);
+  });
+
+  it("参数被接口拒绝时只在测试反馈处给「编辑这个模型」，不删参不重试", async function () {
+    const rejected = createModel({
+      modelName: "seam2-params-rejected",
+      displayName: "Rejected",
+    });
+    rejected.generationParams = { temperature: 0.2 };
+    document = upsertModel(document, profileId, rejected);
+    document = setDefaultModel(document, profileId, rejected.id);
+    await writeProfiles(document);
+    probe = mountProbe(responder);
+
+    const rejectedRow = () =>
+      probe!
+        .addedRows()
+        .find((row) => (row.textContent ?? "").includes("Rejected"))!;
+    requests = [];
+    exactButton(rejectedRow(), "测试").click();
+    await until(
+      () => (rejectedRow().textContent ?? "").includes("连接失败"),
+      "参数被拒绝的测试反馈",
+    );
+
+    expect(requests, "参数被拒绝后自动重试了").to.have.lengthOf(1);
+    expect(requests[0].body.temperature, "静默删掉了生成参数").to.equal(0.2);
+    const row = rejectedRow();
+    const status = row.querySelector<HTMLElement>(".zah-model-row-status")!;
+    expect(status.textContent).to.contain("服务端返回 400");
+    expect(status.textContent).to.contain("接口拒绝了当前生成参数");
+    const edit = exactButton(status, "编辑这个模型");
+    expect(
+      modelsOf(await readProfiles(), profileId).find(
+        (model) => model.modelName === "seam2-params-rejected",
+      )!.generationParams,
+      "参数被拒绝后落盘被改动",
+    ).to.deep.equal({ temperature: 0.2 });
+
+    edit.click();
+    const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail")!;
+    expect(detail, "「编辑这个模型」没有打开模型详情").to.exist;
+    expect(
+      detail.querySelector<HTMLInputElement>(
+        'input[data-gen-send="temperature"]',
+      )!.checked,
+      "详情没有带回被拒绝的那一项",
+    ).to.equal(true);
+    expect(requests, "打开详情就发了请求").to.have.lengthOf(1);
+  });
+
+  it("读盘时把老配置的生成参数一次性复制给当时已有的模型，新模型仍全不发送", async function () {
+    const keyCipher = baseline.profiles[0].keyCipher;
+    await writeJSONFileAtomic(profilesPath(), {
+      schemaVersion: 1,
+      profiles: [
+        {
+          id: "profile-legacy",
+          name: "老配置",
+          baseURL: "http://127.0.0.1:8787/v1",
+          keyCipher,
+          advanced: { temperature: 0.2, max_tokens: 4096 },
+          extraParams: {},
+        },
+      ],
+      models: {
+        "profile-legacy": [
+          {
+            id: "legacy-a",
+            modelName: "legacy-a",
+            multimodal: false,
+            showReasoning: true,
+            reasoningParams: {},
+            isDefault: true,
+          },
+          {
+            id: "legacy-b",
+            modelName: "legacy-b",
+            multimodal: false,
+            showReasoning: true,
+            reasoningParams: {},
+            isDefault: false,
+          },
+        ],
+      },
+    });
+
+    const loaded = await readProfiles();
+    expect(loaded.schemaVersion, "老文档没有升级版本").to.equal(2);
+    expect(loaded.profiles[0], "配置侧仍留着 advanced").to.not.have.property(
+      "advanced",
+    );
+    expect(
+      modelsOf(loaded, "profile-legacy").map((model) => model.generationParams),
+      "老配置的生成参数没有复制给当时已有的每个模型",
+    ).to.deep.equal([
+      { temperature: 0.2, max_tokens: 4096 },
+      { temperature: 0.2, max_tokens: 4096 },
+    ]);
+    expect(
+      createModel({ modelName: "legacy-c" }).generationParams,
+      "新添加的模型带上了旧值",
+    ).to.equal(undefined);
+
+    // 迁移后的值真的进请求体：默认模型的温度照旧发送，未启用的项不出现。
+    document = loaded;
+    probe = mountProbe(responder, { profileId: () => "profile-legacy" });
+    requests = [];
+    exactButton(probe.addedRows()[0], "测试").click();
+    await until(
+      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接成功"),
+      "迁移后的连接测试",
+    );
+    expect(requests[0].body.model).to.equal("legacy-a");
+    expect(requests[0].body.temperature).to.equal(0.2);
+    expect("top_p" in requests[0].body).to.equal(false);
+
+    // 未知版本不猜：当作空配置读入，不迁移也不回写原文件。
+    await writeJSONFileAtomic(profilesPath(), {
+      schemaVersion: 99,
+      profiles: [],
+      models: {},
+    });
+    const unknown = await readProfiles();
+    expect(unknown.profiles, "未知版本文档被当成有效配置").to.have.lengthOf(0);
+    expect(unknown.schemaVersion).to.equal(2);
   });
 
   it("保存模型只提交显示名、上下文窗口、能力与思考参数，供应商配置不受影响", async function () {

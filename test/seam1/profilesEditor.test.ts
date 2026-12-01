@@ -164,3 +164,31 @@ describe("保存后是否自动拉取", () => {
     ).toBe(true);
   });
 });
+
+describe("公共参数 JSON 的保留生成参数键", () => {
+  const profile = createProfile({ name: "Magpie", baseURL: DEEPSEEK_URL });
+
+  it("写入保留键时保存被阻止，错误指向模型详情且只报一次", () => {
+    const draft = editDraftFromForm(profile, '{"temperature":0.2,"top_k":5}');
+    expect(validateProfileDraft(draft)).toEqual({
+      extraParamsText:
+        "公共参数不能包含 temperature，请到具体模型的高级生成参数中设置",
+    });
+
+    const several = editDraftFromForm(
+      profile,
+      '{"max_tokens":4096,"top_p":1,"temperature":0.2}',
+    );
+    expect(validateProfileDraft(several).extraParamsText).toBe(
+      "公共参数不能包含 temperature / top_p / max_tokens，请到具体模型的高级生成参数中设置",
+    );
+  });
+
+  it("只有真正的公共参数照旧通过校验", () => {
+    const draft = editDraftFromForm(
+      profile,
+      '{"top_k":5,"extra_body":{"temperature":0.2}}',
+    );
+    expect(validateProfileDraft(draft)).toEqual({});
+  });
+});

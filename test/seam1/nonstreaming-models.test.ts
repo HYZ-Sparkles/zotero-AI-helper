@@ -67,14 +67,14 @@ function deepFreeze<T>(value: T): T {
 }
 
 describe("非流式请求（标题生成与连接测试共用）", () => {
-  it("核心字段最后写入，沿用配置与思考参数且不额外设置 max_tokens", async () => {
+  it("核心字段最后写入，沿用模型生成参数与思考参数且不额外设置 max_tokens", async () => {
     const profile: Profile = {
       ...defaultProfile,
-      advanced: { temperature: 0.3 },
       extraParams: { top_k: 5, stream: true, model: "被覆盖的模型" },
     };
     const model: Model = {
       ...defaultModel,
+      generationParams: { temperature: 0.3 },
       reasoningParams: { reasoning_effort: "medium" },
     };
     const recorded = recordTransport(() =>
@@ -109,10 +109,10 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
     expect(CONNECTION_TEST_PROMPT).toContain("OK");
   });
 
-  it("配置里写明的 max_tokens 原样沿用，不被非流式请求改写", async () => {
-    const profile: Profile = {
-      ...defaultProfile,
-      advanced: { max_tokens: 512, top_p: 0.9 },
+  it("模型启用的 max_tokens 原样沿用，不被非流式请求改写", async () => {
+    const model: Model = {
+      ...defaultModel,
+      generationParams: { max_tokens: 512, top_p: 0.9 },
     };
     const recorded = recordTransport(() =>
       nonStreamingResponse({ content: "OK" }),
@@ -121,7 +121,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
     await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: buildNonStreamingBody(profile, defaultModel, [
+      body: buildNonStreamingBody(defaultProfile, model, [
         { role: "user", content: CONNECTION_TEST_PROMPT },
       ]),
       transport: recorded.transport,
@@ -251,23 +251,23 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
 });
 
 describe("探针请求不发送 max_tokens", () => {
-  const profileWithMaxTokens: Profile = {
-    ...defaultProfile,
-    advanced: { max_tokens: 512, top_p: 0.9 },
+  const modelWithMaxTokens: Model = {
+    ...defaultModel,
+    generationParams: { max_tokens: 512, top_p: 0.9 },
   };
 
-  it("配置写了 max_tokens 时连接测试仍不发送，并保留其它高级参数", () => {
-    const body = connectionTestBody(profileWithMaxTokens, defaultModel);
+  it("模型启用了 max_tokens 时连接测试仍不发送，并保留其它生成参数", () => {
+    const body = connectionTestBody(defaultProfile, modelWithMaxTokens);
 
     expect(body.max_tokens).toBeUndefined();
     expect(body.top_p).toBe(0.9);
     expect(body.model).toBe("test-model");
   });
 
-  it("配置写了 max_tokens 时标题生成仍不发送，并保留其它高级参数", () => {
+  it("模型启用了 max_tokens 时标题生成仍不发送，并保留其它生成参数", () => {
     const body = titleRequestBody(
-      profileWithMaxTokens,
-      defaultModel,
+      defaultProfile,
+      modelWithMaxTokens,
       "问题",
       "回答",
     );
@@ -573,6 +573,7 @@ describe("连接测试", () => {
     expect(report).toEqual({
       ok: true,
       text: formatConnectionSuccess("GLM-5.4", 420),
+      parameterIncompatible: false,
     });
     expect(report.text).toBe("连接成功：GLM-5.4，耗时 420 ms");
   });
@@ -591,6 +592,7 @@ describe("连接测试", () => {
     expect(report).toEqual({
       ok: false,
       text: "连接失败：服务端返回 400",
+      parameterIncompatible: false,
     });
   });
 
@@ -606,7 +608,11 @@ describe("连接测试", () => {
       transport: recorded.transport,
     });
 
-    expect(report).toEqual({ ok: false, text: DIAGNOSTICS_GUIDANCE });
+    expect(report).toEqual({
+      ok: false,
+      text: DIAGNOSTICS_GUIDANCE,
+      parameterIncompatible: false,
+    });
     expect(recorded.requests).toHaveLength(0);
   });
 
@@ -653,5 +659,56 @@ describe("偏好面板反馈文案", () => {
     expect(formatFailure("连接失败", "网络请求失败")).toBe(
       "连接失败：网络请求失败",
     );
+  });
+});
+
+describe("参数不兼容的测试反馈", () => {
+  const incompatibleMessages = [
+    "unsupported parameter: temperature",
+    "Unrecognized request argument supplied: top_p",
+    "invalid value for max_tokens",
+    "该模型不支持 temperature 参数",
+  ];
+
+  it("4xx 且错误指向生成参数时标记为参数不兼容，不删参也不重试", async () => {
+    const { document, profile } = profileWithModels();
+    for (const message of incompatibleMessages) {
+      const recorded = recordTransport(() => errorResponse(400, message));
+      const report = await connectionTest({
+        document,
+        profileId: profile.id,
+        lastProfileId: "",
+        apiKey: TEST_KEY,
+        transport: recorded.transport,
+      });
+
+      expect(report.ok, message).toBe(false);
+      expect(report.parameterIncompatible, message).toBe(true);
+      expect(recorded.requests, message).toHaveLength(1);
+    }
+  });
+
+  it("密钥、地址与上下文类 4xx 不算参数不兼容", async () => {
+    const { document, profile } = profileWithModels();
+    const cases: Array<[number, string]> = [
+      [401, "invalid api key"],
+      [404, "not found"],
+      [400, "This model's maximum context length is 8192 tokens"],
+      [400, "invalid_request"],
+      [500, "internal error"],
+    ];
+    for (const [status, message] of cases) {
+      const report = await connectionTest({
+        document,
+        profileId: profile.id,
+        lastProfileId: "",
+        apiKey: TEST_KEY,
+        transport: recordTransport(() => errorResponse(status, message))
+          .transport,
+      });
+
+      expect(report.ok, message).toBe(false);
+      expect(report.parameterIncompatible, message).toBe(false);
+    }
   });
 });

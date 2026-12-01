@@ -12,7 +12,7 @@ import type {
 export const FOLLOW_THRESHOLD_PX = 48;
 
 export const PARAMETER_HINT =
-  "该接口可能不接受 temperature，可到高级设置取消勾选";
+  "该模型可能不接受 temperature，可在模型详情里关闭";
 
 /** 归一化摘要无法可靠区分参数类错误，统一在出错行补参数与重试两条提示。 */
 export function answerErrorHints(): string[] {

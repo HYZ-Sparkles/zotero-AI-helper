@@ -2,6 +2,7 @@ import type { Model, Profile } from "../profiles/schema";
 import {
   describeError,
   describeHttpStatus,
+  isParameterRejection,
   logError,
   PipelineError,
   redact,
@@ -13,7 +14,13 @@ import type { Transport } from "./transport";
 
 export type NonStreamingOutcome =
   | { status: "ok"; content: string }
-  | { status: "error"; errorText: string; httpStatus?: number };
+  | {
+      status: "error";
+      errorText: string;
+      httpStatus?: number;
+      /** 4xx 且接口明确拒绝生成参数：由调用方给出「编辑这个模型」路径。 */
+      parameterRejected?: boolean;
+    };
 
 export interface NonStreamingRequest {
   url: string;
@@ -117,10 +124,12 @@ export async function completeOnce(
       logError(new PipelineError(described.summary, described.detail), [
         input.apiKey,
       ]);
+      const rejected = isParameterRejection(response.status, providerMessage);
       return {
         status: "error",
         errorText: described.summary,
         httpStatus: response.status,
+        ...(rejected ? { parameterRejected: true } : {}),
       };
     }
 

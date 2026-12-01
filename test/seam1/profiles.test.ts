@@ -92,17 +92,17 @@ afterEach(() => {
 });
 
 describe("参数合并顺序", () => {
-  it("高级字段 → 额外 JSON → 思考参数 → 核心字段，后者浅覆盖前者", async () => {
+  it("公共 JSON → 模型生成参数 → 思考参数 → 核心字段，后者浅覆盖前者", async () => {
     const recorded = okTransport();
     await runAsk({
       transport: recorded.transport,
       profile: {
         ...defaultProfile,
-        advanced: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
         extraParams: { temperature: 0.7, extra_flag: true },
       },
       model: {
         ...defaultModel,
+        generationParams: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
         reasoningParams: { temperature: 0.2, reasoning_effort: "medium" },
       },
     });
@@ -301,12 +301,9 @@ describe("额外参数与思考参数的 JSON 校验", () => {
     expect(createProfile({ name: "任意" }).extraParams).toEqual({});
   });
 
-  it("新建配置预填读文献推荐值 0.2 / 4096 / 1", () => {
-    expect(createProfile({ name: "任意" }).advanced).toEqual({
-      temperature: 0.2,
-      max_tokens: 4096,
-      top_p: 1,
-    });
+  it("新建配置与新建模型都不预填生成参数：默认三项都不发送", () => {
+    expect(createProfile({ name: "任意" })).not.toHaveProperty("advanced");
+    expect(createModel({ modelName: "任意" }).generationParams).toBeUndefined();
   });
 });
 

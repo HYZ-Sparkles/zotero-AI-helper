@@ -133,16 +133,33 @@ describe("已保存配置指纹", () => {
       "换密钥后验证状态没有失效",
     ).not.toBe(base);
 
-    const advancedChanged = {
+    const generationChanged = {
       ...document,
-      profiles: [
-        { ...document.profiles[0], advanced: { temperature: 0.7, top_p: 1 } },
-      ],
+      models: {
+        [profileId]: document.models[profileId].map((model) =>
+          model.id === modelId
+            ? { ...model, generationParams: { temperature: 0.7, top_p: 1 } }
+            : model,
+        ),
+      },
     };
     expect(
-      savedConfigFingerprint(advancedChanged, profileId),
-      "改生效参数后验证状态没有失效",
+      savedConfigFingerprint(generationChanged, profileId),
+      "改默认模型的生成参数后验证状态没有失效",
     ).not.toBe(base);
+
+    const otherModelChanged = {
+      ...generationChanged,
+      models: {
+        [profileId]: generationChanged.models[profileId].map((model) =>
+          model.id === modelId ? { ...model, generationParams: {} } : model,
+        ),
+      },
+    };
+    expect(
+      savedConfigFingerprint(otherModelChanged, profileId),
+      "生成参数回到未启用后验证状态没有失效",
+    ).toBe(base);
 
     const extraChanged = {
       ...document,

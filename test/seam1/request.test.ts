@@ -50,14 +50,14 @@ describe("通用提问的请求装配", () => {
     expect(answer.content).toBe("注意力机制是一种加权求和方法。");
   });
 
-  it("参数按 高级字段 → 额外 JSON → 思考参数 → 核心字段 浅合并", async () => {
+  it("参数按 公共 JSON → 模型生成参数 → 思考参数 → 核心字段 浅合并", async () => {
     const profile = {
       ...defaultProfile,
-      advanced: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
       extraParams: { temperature: 0.7, extra_flag: true },
     };
     const model = {
       ...defaultModel,
+      generationParams: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
       reasoningParams: { temperature: 0.2, reasoning_effort: "medium" },
     };
 

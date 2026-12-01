@@ -302,7 +302,6 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
   };
 
   const connectionSlot = () => doc.getElementById("zah-connection-slot")!;
-  const advancedSlot = () => doc.getElementById("zah-advanced-slot")!;
   const modelsSlot = () => doc.getElementById("zah-models-slot")!;
   const diagnosticsStatus = () =>
     doc.getElementById("zah-diagnostics-status")?.textContent ?? "";
@@ -616,10 +615,10 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "拉取到的多模态标记没有写进模型",
     ).to.equal(true);
 
-    // 唯一的默认模型入口在已添加行：高级设置里不再有模型下拉。
+    // 唯一的默认模型入口在已添加行：模型区里不再有模型下拉。
     expect(
-      selectors(advancedSlot()),
-      "高级设置区仍有第二个默认模型选择器",
+      selectors(modelsSlot()),
+      "模型区仍有第二个默认模型选择器",
     ).to.have.lengthOf(0);
 
     const persistedDefault = models.find((model) => model.isDefault);
@@ -642,8 +641,8 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
   it("模型详情只改当前模型：保存后不新增条目、不触发拉取，配置表单同时只读", async function () {
     const before = modelsOf(await readProfiles(), profileId);
     expect(
-      buttons(advancedSlot(), "新增模型"),
-      "高级设置仍有新增模型按钮",
+      buttons(doc.documentElement, "新增模型"),
+      "页面仍有新增模型按钮",
     ).to.have.lengthOf(0);
     const text = doc.documentElement.textContent ?? "";
     expect(text, "页面仍有手动新增模型入口").to.not.contain("新增模型");
@@ -762,8 +761,8 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
 
   it("在已添加行设为默认后只有它被标记为默认，侧边栏解析到新默认", async function () {
     expect(
-      selectors(advancedSlot()),
-      "高级设置仍有第二个默认模型选择器",
+      selectors(modelsSlot()),
+      "模型区仍有第二个默认模型选择器",
     ).to.have.lengthOf(0);
     const betaRow = addedRows().find((row) =>
       (row.textContent ?? "").includes("Beta"),

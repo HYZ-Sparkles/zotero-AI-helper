@@ -50,12 +50,10 @@ describe("AI 标题请求", () => {
       nonStreamingResponse({ content: "注意力机制入门" }),
     );
     const answerHead = "答".repeat(TITLE_ANSWER_LIMIT);
-    const profile: Profile = {
-      ...defaultProfile,
-      advanced: { temperature: 0.3 },
-    };
+    const profile: Profile = defaultProfile;
     const model: Model = {
       ...defaultModel,
+      generationParams: { temperature: 0.3 },
       reasoningParams: { reasoning_effort: "medium" },
     };
 

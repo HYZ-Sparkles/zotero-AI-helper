@@ -259,7 +259,12 @@ export interface ConnectionTestInput extends DiagnosticsInput {
 export interface ConnectionTestReport {
   ok: boolean;
   text: string;
+  /** 参数被接口拒绝：界面只在测试反馈处给「编辑这个模型」，不删参不重试。 */
+  parameterIncompatible: boolean;
 }
+
+export const PARAMETER_INCOMPATIBILITY_HINT =
+  "接口拒绝了当前生成参数，请修正后保存再手动重测";
 
 /** 用配置默认模型发一次非流式的「只回复 OK」，成功显示模型名与耗时。 */
 export async function connectionTest(
@@ -272,10 +277,14 @@ export async function connectionTest(
     input.lastProfileId,
   );
   if (!target) {
-    return { ok: false, text: DIAGNOSTICS_GUIDANCE };
+    return {
+      ok: false,
+      text: DIAGNOSTICS_GUIDANCE,
+      parameterIncompatible: false,
+    };
   }
   if (!input.apiKey.trim()) {
-    return { ok: false, text: NO_KEY_REPORT };
+    return { ok: false, text: NO_KEY_REPORT, parameterIncompatible: false };
   }
 
   const now = input.now ?? (() => Date.now());
@@ -293,10 +302,12 @@ export async function connectionTest(
     return {
       ok: false,
       text: formatFailure("连接失败", outcome.errorText, outcome.httpStatus),
+      parameterIncompatible: outcome.parameterRejected === true,
     };
   }
   return {
     ok: true,
     text: formatConnectionSuccess(modelLabel(target.model), elapsedMs),
+    parameterIncompatible: false,
   };
 }

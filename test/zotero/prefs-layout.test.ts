@@ -10,6 +10,7 @@ import { SavedRevisions } from "../../src/modules/prefs/savedConfig";
 import {
   createProfile,
   emptyProfilesDocument,
+  PROFILES_SCHEMA_VERSION,
   upsertProfile,
 } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
@@ -79,8 +80,6 @@ function mountPrefsProbe(win: any): PrefsProbe {
   connection.id = "zah-connection-slot";
   const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
   models.id = "zah-models-slot";
-  const advanced = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-  advanced.id = "zah-advanced-slot";
 
   const labels = ["当前配置", "接口地址", "当前默认模型"];
   for (const text of labels) {
@@ -97,7 +96,7 @@ function mountPrefsProbe(win: any): PrefsProbe {
     connection.append(field);
   }
 
-  groupbox.append(connection, models, advanced);
+  groupbox.append(connection, models);
   host.append(groupbox);
   doc.documentElement.append(host);
   return {
@@ -126,7 +125,7 @@ describe("偏好面板布局（Seam 2a）", function () {
   let host: HTMLElement | null = null;
   let original: ProfilesDocument | null = null;
   let document: ProfilesDocument = {
-    schemaVersion: 1,
+    schemaVersion: PROFILES_SCHEMA_VERSION,
     profiles: [],
     models: {},
   };

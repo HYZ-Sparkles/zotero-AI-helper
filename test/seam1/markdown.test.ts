@@ -90,7 +90,7 @@ describe("出错行提示", () => {
     expect(hints.join("｜")).toContain("输入 /retry 可撤回这一轮重发");
     expect(hints).toContain(PARAMETER_HINT);
     expect(PARAMETER_HINT).toBe(
-      "该接口可能不接受 temperature，可到高级设置取消勾选",
+      "该模型可能不接受 temperature，可在模型详情里关闭",
     );
     expect(hints.every((text) => text.length <= 32)).toBe(true);
   });

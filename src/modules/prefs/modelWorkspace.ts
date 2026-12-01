@@ -8,6 +8,7 @@ import type { Transport } from "../pipeline/transport";
 import { resolveModel } from "../profiles/resolve";
 import type { Model, ProfilesDocument } from "../profiles/schema";
 import {
+  GENERATION_PARAM_KEYS,
   insertModelAt,
   modelsOf,
   parseJSONObjectField,
@@ -25,9 +26,18 @@ import {
   formatAddReport,
   formatFailure,
   formatFetchReport,
+  PARAMETER_INCOMPATIBILITY_HINT,
   profileForDiagnostics,
   type RemoteModel,
 } from "./diagnostics";
+import {
+  generationDraftFromParams,
+  generationDraftIsDirty,
+  generationDraftSummary,
+  generationParamPlaceholder,
+  generationParamsFromDraft,
+  type GenerationParamsDraft,
+} from "./generationParams";
 import {
   addedModelRows,
   buildModelPage,
@@ -66,8 +76,6 @@ export const MODEL_VIEW_ADD_ID = "zah-model-view-add";
 const MODELS_SLOT_ID = "zah-models-slot";
 const ADD_HINT = "第一个添加的模型会成为默认模型。";
 const UNNAMED_MODEL = "（未命名模型）";
-/** ADR 0002 的可读摘要：启用开关与数值属于 #35，这里只说当前没有自定义。 */
-const GENERATION_PARAMS_SUMMARY = "未自定义（使用接口默认）";
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
@@ -75,6 +83,8 @@ interface TestResult {
   modelId: string;
   kind: "ok" | "danger";
   text: string;
+  /** 接口拒绝生成参数：只在测试反馈处给「编辑这个模型」，不删参不重试。 */
+  parameterIncompatible: boolean;
 }
 
 /** 单个配置的异步结果与就近反馈：切换、新建、取消都不互相污染。 */
@@ -104,6 +114,7 @@ interface ModelDraft {
   multimodal: boolean;
   showReasoning: boolean;
   reasoningParamsText: string;
+  generation: GenerationParamsDraft;
 }
 
 /** 移除后的撤销记录：位置与默认都要能原样恢复。 */
@@ -293,8 +304,35 @@ export function mountModelWorkspace(
   detailGenLabelText.textContent = "高级生成参数";
   detailGenLabel.append(detailGenLabelText);
   const detailGenSummary = htmlElement(doc, "span", "zah-model-detail-summary");
-  detailGenSummary.textContent = GENERATION_PARAMS_SUMMARY;
-  detailGenField.append(detailGenLabel, detailGenSummary);
+  const detailGenRow = htmlElement(doc, "div", "zah-pref-row");
+  const generationControls = GENERATION_PARAM_KEYS.map((key) => {
+    const wrapper = htmlElement(doc, "div", "zah-param-toggle");
+    wrapper.dataset.genKey = key;
+    const label = htmlElement(doc, "label", "zah-pref-label");
+    const labelText = htmlElement(doc, "span");
+    labelText.textContent = key;
+    const input = textInput(doc, {
+      placeholder: generationParamPlaceholder(key),
+    });
+    input.dataset.genValue = key;
+    input.disabled = true;
+    label.append(labelText, input);
+    const toggle = checkbox(doc, "发送此参数");
+    toggle.input.dataset.genSend = key;
+    const error = fieldError(doc);
+    wrapper.append(label, toggle.wrapper, error);
+    detailGenRow.append(wrapper);
+    return { key, input, toggle: toggle.input, error };
+  });
+  const detailGenHint = htmlElement(doc, "div", "zah-pref-hint");
+  detailGenHint.textContent =
+    "只影响当前模型；勾选后才发送。未勾选时输入框里的数值只是占位参考，不会进入请求体。";
+  detailGenField.append(
+    detailGenLabel,
+    detailGenSummary,
+    detailGenRow,
+    detailGenHint,
+  );
   const detailSaveHint = htmlElement(doc, "span", "zah-save-hint");
   const detailCancel = actionButton(doc, "取消");
   const detailSave = actionButton(doc, "保存模型", "zah-pref-save");
@@ -484,6 +522,13 @@ export function mountModelWorkspace(
         line.setAttribute("role", "status");
         line.dataset.kind = state.testResult.kind;
         line.textContent = state.testResult.text;
+        if (state.testResult.parameterIncompatible) {
+          const hint = htmlElement(doc, "span", "zah-model-row-hint");
+          hint.textContent = PARAMETER_INCOMPATIBILITY_HINT;
+          const edit = actionButton(doc, "编辑这个模型", "zah-pref-link");
+          edit.addEventListener("click", () => openDetail(model.id));
+          line.append(" ", hint, " ", edit);
+        }
         element.append(line);
       }
       list.append(element);
@@ -826,6 +871,7 @@ export function mountModelWorkspace(
         modelId,
         kind: result.ok ? "ok" : "danger",
         text: result.text,
+        parameterIncompatible: result.parameterIncompatible,
       };
       if (result.ok) {
         state.verifiedFingerprint = fingerprint;
@@ -839,6 +885,7 @@ export function mountModelWorkspace(
         modelId,
         kind: "danger",
         text: formatFailure("连接失败", describeError(error).summary),
+        parameterIncompatible: false,
       };
     } finally {
       if (state.testingModelId === modelId) {
@@ -951,7 +998,8 @@ export function mountModelWorkspace(
       detail.contextWindow.trim() !== savedContext ||
       detail.multimodal !== model.multimodal ||
       detail.showReasoning !== model.showReasoning ||
-      detail.reasoningParamsText !== jsonString(model.reasoningParams)
+      detail.reasoningParamsText !== jsonString(model.reasoningParams) ||
+      generationDraftIsDirty(detail.generation, model.generationParams)
     );
   };
 
@@ -960,6 +1008,16 @@ export function mountModelWorkspace(
     showError(detailReasoningError, undefined);
     delete detailContextInput.dataset.invalid;
     delete detailReasoningInput.dataset.invalid;
+    for (const control of generationControls) {
+      showError(control.error, undefined);
+      delete control.input.dataset.invalid;
+    }
+  };
+
+  const refreshGenerationSummary = () => {
+    detailGenSummary.textContent = detail
+      ? generationDraftSummary(detail.generation)
+      : "";
   };
 
   const fillDetailForm = () => {
@@ -973,6 +1031,13 @@ export function mountModelWorkspace(
     detailMultimodal.input.checked = detail.multimodal;
     detailShowReasoning.input.checked = detail.showReasoning;
     detailReasoningInput.value = detail.reasoningParamsText;
+    for (const control of generationControls) {
+      const item = detail.generation[control.key];
+      control.input.value = item.value;
+      control.input.disabled = !item.enabled;
+      control.toggle.checked = item.enabled;
+    }
+    refreshGenerationSummary();
     clearDetailErrors();
   };
 
@@ -1013,6 +1078,7 @@ export function mountModelWorkspace(
       multimodal: model.multimodal,
       showReasoning: model.showReasoning,
       reasoningParamsText: jsonString(model.reasoningParams),
+      generation: generationDraftFromParams(model.generationParams),
     };
     view = "added";
     render();
@@ -1026,7 +1092,7 @@ export function mountModelWorkspace(
     render();
   };
 
-  /** 保存模型：提交范围只有显示名、上下文窗口、能力与思考参数。 */
+  /** 保存模型：提交范围只有显示名、上下文窗口、能力、思考参数与生成参数。 */
   const runSaveDetail = async (): Promise<boolean> => {
     const profile = activeProfile();
     const model = detailModel();
@@ -1049,12 +1115,29 @@ export function mountModelWorkspace(
       report("请先修正标出的字段", "danger");
       return false;
     }
+    const generation = generationParamsFromDraft(detail.generation);
+    if (Object.keys(generation.errors).length) {
+      for (const control of generationControls) {
+        const message = generation.errors[control.key];
+        if (message) {
+          control.input.dataset.invalid = "true";
+          showError(control.error, message);
+        }
+      }
+      report("请先修正标出的字段", "danger");
+      return false;
+    }
     const nextModel: Model = {
       ...model,
       multimodal: detail.multimodal,
       showReasoning: detail.showReasoning,
       reasoningParams: reasoning.value,
     };
+    if (Object.keys(generation.params).length) {
+      nextModel.generationParams = generation.params;
+    } else {
+      delete nextModel.generationParams;
+    }
     const displayName = detail.displayName.trim();
     if (displayName) {
       nextModel.displayName = displayName;
@@ -1142,6 +1225,46 @@ export function mountModelWorkspace(
     detail = { ...detail, showReasoning: detailShowReasoning.input.checked };
     refreshDetailBar();
   });
+  for (const control of generationControls) {
+    control.input.addEventListener("input", () => {
+      if (!detail) {
+        return;
+      }
+      detail = {
+        ...detail,
+        generation: {
+          ...detail.generation,
+          [control.key]: {
+            enabled: detail.generation[control.key].enabled,
+            value: control.input.value,
+          },
+        },
+      };
+      refreshGenerationSummary();
+      refreshDetailBar();
+    });
+    control.toggle.addEventListener("change", () => {
+      if (!detail) {
+        return;
+      }
+      const enabled = control.toggle.checked;
+      detail = {
+        ...detail,
+        generation: {
+          ...detail.generation,
+          [control.key]: {
+            enabled,
+            value: detail.generation[control.key].value,
+          },
+        },
+      };
+      control.input.disabled = !enabled;
+      showError(control.error, undefined);
+      delete control.input.dataset.invalid;
+      refreshGenerationSummary();
+      refreshDetailBar();
+    });
+  }
   detailCancel.addEventListener("click", () => void requestCloseDetail());
   detailSave.addEventListener("click", () => void runSaveDetail());
   backButton.addEventListener("click", () => void requestCloseDetail());
