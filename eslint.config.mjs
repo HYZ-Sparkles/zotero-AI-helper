@@ -2,6 +2,38 @@
 
 import zotero from "@zotero-plugin/eslint-config";
 
+/**
+ * 插件代码跑在 Zotero 的 `Cu.Sandbox` 里，Web 全局只有 `wantGlobalProperties`
+ * 白名单里的那些（`fetch`、`Blob`、`crypto`、`TextDecoder`、`URL`、`XMLHttpRequest`…），
+ * 这里列出白名单之外、容易被顺手用上的全局。见 docs/adr/0001「插件沙箱缺失的 Web 全局」。
+ */
+const SANDBOX_MISSING_GLOBALS = [
+  "AbortController",
+  "AbortSignal",
+  "console",
+  "document",
+  "window",
+  "navigator",
+  "location",
+  "localStorage",
+  "sessionStorage",
+  "indexedDB",
+  "performance",
+  "queueMicrotask",
+  "structuredClone",
+  "ReadableStream",
+  "WritableStream",
+  "TransformStream",
+  "Headers",
+  "Request",
+  "Response",
+  "FormData",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+  "getComputedStyle",
+  "matchMedia",
+];
+
 export default zotero({
   overrides: [
     {
@@ -23,6 +55,18 @@ export default zotero({
         // We disable this rule here because the template
         // contains some unused examples and variables
         "@typescript-eslint/no-unused-vars": "off",
+      },
+    },
+    {
+      files: ["src/**/*.ts"],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          ...SANDBOX_MISSING_GLOBALS.map((name) => ({
+            name,
+            message: `插件沙箱没有 ${name}：从窗口作用域取，或改走宿主 API。见 docs/adr/0001「插件沙箱缺失的 Web 全局」。`,
+          })),
+        ],
       },
     },
   ],
