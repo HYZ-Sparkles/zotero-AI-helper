@@ -41,7 +41,8 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 
 - 提交检查：`.githooks/pre-commit` 拒绝冲突标记、空白错误和未列入白名单的二进制文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
 - PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。需人工制造条件的验收项仍以 `docs/agents/seam2-runbook.md` 的证据为准。
-- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。
+- 提交检查（格式）：`.githooks/pre-commit` 对暂存文件跑 `prettier --check`；失败时用 `npx prettier --write <file>` 修好再 `git add`。
+- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、宿主 API 或布局的改动另需真机证据：按 `docs/agents/seam2-runbook.md` 的盲区清单验证（测试作用域 ≠ 插件沙箱）。
 
 ## 子代理委派
 
@@ -52,6 +53,7 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 
 ## 实现导航
 
+- 查证宿主行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
 - 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/adr/0001-mvp-implementation-decisions.md` 的「Zotero 10 item pane 传父条目」。
 
 ## code-review 约定

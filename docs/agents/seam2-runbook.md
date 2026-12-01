@@ -21,6 +21,10 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
   真实 Enter 键与输入区回填后的 chip、真实附件切换/移动/重命名/重建、真实划选/点击、
   header 与真实 Reader 宽度、reduced-motion 与密钥库故障（`test/zotero/layout.test.ts` 只用离屏探针量排版溢出、跟随与键盘行为；`test/zotero/readerPane.test.ts` 打开真实 Reader tab，只量上下文面板里 section 与输入区的高度），
   也造不出磁盘满、目录只读、OSKeyStore 不可用这类系统级故障。
+  **测试作用域也不是插件作用域**：`test/zotero` 跑在宿主的 mocha 作用域，那个作用域有 `AbortController`
+  等插件沙箱拿不到的 Web 全局（白名单见 `docs/adr/0001` 的「插件沙箱缺失的 Web 全局」）。
+  因此涉及 Web 全局或宿主对象的改动，除 2a 全绿外还要么用摘除式用例
+  （`test/zotero/sandbox-globals.test.ts` 在测试作用域里拿掉全局再断言），要么拿真机日志验证。
 - **2b 手工**：本文档的剧本 + `npm run seam2`（起假服务 → 构建 → 侧载）。
 
 无法自动化或本 ticket 未自动化的场景在文中显式标注「手工」，不伪装成已覆盖。
@@ -38,6 +42,17 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
   真实重启恢复、磁盘满 / 目录只读、reduced-motion、真实点击 header 标题与加号、真实划选与
   Reader tab 图标、独立 Reader 窗口、扫描版 PDF。这些条件自动化造不出来，文中显式标注「需手工」，
   结果记入验收记录。
+
+## 真机日志怎么取
+
+2a 造不出的问题只能靠真机日志定性。按下面三条取，贴日志前把密钥与密文替换成 `<REDACTED>`：
+
+- **错误控制台**：工具 → 开发者 → 错误控制台。未捕获异常（`ReferenceError`、`TypeError`）只在这里出现，
+  只看 `zoteroaihelper.js` 开头的行。
+- **调试输出**：帮助 → 调试输出日志 → 启用，重现一次，再「查看输出」。插件自己的行带 `zotero-ai-helper:` 前缀
+  （如 `panel template missing`、`整篇全文提取`）。
+- **文件日志**：只有 `npm start`（`server.debugOutputFile: true`）会把输出写进 `.scaffold/logs/`；
+  `npm run test:e2e` 不写文件，e2e 期间只能靠断言消息定位。
 - 下文「四个核心验收场景」与「手工场景」表里标注「需手工」的项保持手工；2a 的进程内注册 /
   请求体 / 落盘断言**不等于**这些真机交互已通过。
 
