@@ -175,7 +175,25 @@ function activeConversationOf(
   return active ?? createConversationRecord({ profileId, modelId });
 }
 
-export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
+/**
+ * 同一 body 的挂载按 body 串行：宿主可能连续触发 onRender，而两次挂载共用
+ * 模板里的线程 / 输入区容器，并发时会互相清空并留下两份控件，见
+ * docs/adr/0001「面板挂载按 body 串行」。
+ */
+const mountQueues = new WeakMap<HTMLElement, Promise<unknown>>();
+
+let mountSequence = 0;
+
+export function mountPanel(context: PanelContext): Promise<PanelHandle> {
+  const previous = mountQueues.get(context.body) ?? Promise.resolve();
+  const task = previous
+    .catch(() => undefined)
+    .then(() => mountPanelNow(context));
+  mountQueues.set(context.body, task);
+  return task;
+}
+
+async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   ensurePanelStyles(context.body.ownerDocument as Document);
 
   const threadRoot = context.body.querySelector<HTMLElement>(
@@ -190,6 +208,9 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
   }
   threadRoot.replaceChildren();
   composerRoot.replaceChildren();
+  const mountId = `m${++mountSequence}`;
+  threadRoot.dataset.zahMount = mountId;
+  composerRoot.dataset.zahMount = mountId;
 
   const profiles = await readProfiles();
   const resolved = resolveModel(profiles);
@@ -870,8 +891,11 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       modelMenu.close();
       thread.dispose();
       composer.dispose();
-      threadRoot.replaceChildren();
-      composerRoot.replaceChildren();
+      // 被更新的一次挂载接管后，旧 handle 不得再动共享容器。
+      if (threadRoot.dataset.zahMount === mountId) {
+        threadRoot.replaceChildren();
+        composerRoot.replaceChildren();
+      }
     },
   };
 }

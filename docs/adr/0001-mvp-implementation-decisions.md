@@ -43,3 +43,9 @@
 外部约束（Zotero 10.0.8 `omni.ja` 的 `chrome/content/zotero/xpcom/plugins.js#_loadScope`）：插件代码跑在一个 `Cu.Sandbox` 里，Web 全局只按 `wantGlobalProperties` 白名单注入——`atob`、`btoa`、`Blob`、`crypto`、`CSS`、`ChromeUtils`、`DOMParser`、`fetch`、`File`、`FileReader`、`TextDecoder`、`TextEncoder`、`URL`、`URLSearchParams`、`XMLHttpRequest`，再加上 `Zotero`、`IOUtils`、`PathUtils`、`Services`、`Localization` 等宿主对象。`AbortController` / `AbortSignal` 不在白名单里，直接 `new AbortController()` 会抛 `ReferenceError`；而 `send()` 是 async 函数，这个抛错变成未处理的 promise rejection，表现为「点发送完全没反应、草稿还在、日志里只有一行 ReferenceError」。
 
 因此需要 AbortController 时走 `utils/abort.ts#createAbortController`，从窗口作用域取构造函数（窗口一定有）。同类风险对任何未列入白名单的 Web 全局都成立：新增 Web API 调用前先确认它在白名单里，取 DOM 相关对象一律经由 `body.ownerDocument.defaultView`。Seam 2a 的测试跑在宿主自己的 mocha 作用域里，那个作用域**有** AbortController，所以这个缺陷只有真机日志能暴露；`test/zotero/sandbox-globals.test.ts` 通过在测试作用域里摘掉该全局复现。
+
+### 面板挂载按 body 串行
+
+宿主可能在短时间内连续触发同一个 section 的 `onRender`（打开 Reader tab、切换条目、sidenav 定位都会触发）。两次 `mountPanel` 共用模板里的 `[data-zah="thread"]` / `[data-zah="composer"]` 容器：并发挂载会各自 `replaceChildren()` 再各自追加，留下两份输入区；更糟的是 `readerSection` 的代次守卫会在旧挂载晚到时就地 `dispose()`，而 `dispose()` 清的是共享容器，于是把**已挂载的新面板**一起清空——表现为「点开侧边栏一片空白」，且没有任何报错。
+
+因此 `ui/panel.ts` 对同一 body 的挂载排队执行（`mountQueues`），并给每次挂载一个 `mountId` 写进容器的 `data-zah-mount`：`dispose()` 只在自己仍是容器当前主人时才清空 DOM。`test/zotero/panel-mount-race.test.ts` 并发挂载两次后断言只留一份输入区、卸载旧 handle 不影响当前面板。
