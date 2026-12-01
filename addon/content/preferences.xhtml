@@ -10,7 +10,7 @@
 >
   <label><html:h2 data-l10n-id="pref-title"></html:h2></label>
 
-  <html:h3 class="zah-pref-heading">① 连接</html:h3>
+  <html:h3 class="zah-pref-heading">供应商配置</html:h3>
   <html:div id="zah-connection-slot"></html:div>
   <html:div class="zah-pref-actions">
     <html:button id="zah-fetch-models" type="button" class="zah-pref-button">
@@ -21,7 +21,7 @@
     </html:button>
   </html:div>
 
-  <html:h3 class="zah-pref-heading">② 模型</html:h3>
+  <html:h3 class="zah-pref-heading">模型</html:h3>
   <html:div id="zah-models-slot"></html:div>
   <html:div
     id="zah-diagnostics-status"
@@ -30,7 +30,7 @@
   ></html:div>
 
   <html:details class="zah-pref-advanced" open="open">
-    <html:summary>③ 高级设置 · 已按读文献场景预填推荐值</html:summary>
+    <html:summary>高级设置</html:summary>
     <html:div id="zah-advanced-slot"></html:div>
     <html:details class="zah-pref-cheatsheet">
       <html:summary>按接口选择字段，具体档位以服务商文档为准</html:summary>
@@ -84,29 +84,10 @@
       </html:table>
     </html:details>
   </html:details>
-
-  <html:h3 class="zah-pref-heading">④ 数据清理</html:h3>
-  <html:div class="zah-pref-actions">
-    <html:button
-      id="zah-clear-conversations"
-      type="button"
-      class="zah-pref-button zah-pref-danger"
-    >
-      清空全部对话
-    </html:button>
-  </html:div>
-  <html:div class="zah-pref-hint" data-kind="warning">
-    包含回收站里的对话，模型配置会保留
-  </html:div>
-  <html:div
-    id="zah-clear-status"
-    class="zah-pref-status"
-    role="status"
-  ></html:div>
 </groupbox>
 <vbox>
   <html:label
     data-l10n-id="pref-help"
-    data-l10n-args='{"time": "__buildTime__","name": "__addonName__","version":"__buildVersion__"}'
+    data-l10n-args='{"time": "__buildTime__","name": "__addonName__","version": "__buildVersion__"}'
   ></html:label>
 </vbox>

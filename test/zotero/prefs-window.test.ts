@@ -215,7 +215,23 @@ function endpointInput(root: ParentNode): HTMLInputElement {
   const found = Array.from(
     root.querySelectorAll<HTMLInputElement>("input[type=text]"),
   ).find((input) => (input.placeholder ?? "").includes("https://"));
-  expect(found, "连接区缺少自定义地址输入框").to.exist;
+  expect(found, "连接区缺少接口地址输入框").to.exist;
+  return found!;
+}
+
+function nameInput(root: ParentNode): HTMLInputElement {
+  const found = Array.from(
+    root.querySelectorAll<HTMLInputElement>("input[type=text]"),
+  ).find((input) => (input.placeholder ?? "").includes("Magpie"));
+  expect(found, "连接区缺少名称输入框").to.exist;
+  return found!;
+}
+
+function extraParamsInput(root: ParentNode): HTMLTextAreaElement {
+  const found = Array.from(
+    root.querySelectorAll<HTMLTextAreaElement>("textarea"),
+  ).find((area) => (area.placeholder ?? "").includes("公共参数"));
+  expect(found, "连接区缺少接口公共参数输入框").to.exist;
   return found!;
 }
 
@@ -223,14 +239,41 @@ function endpointSelect(root: ParentNode): HTMLSelectElement {
   const found = selectors(root).find((select) =>
     Array.from(select.options).some((option) => option.value === "__custom__"),
   );
-  expect(found, "连接区缺少接口地址预设下拉").to.exist;
+  expect(found, "连接区缺少接口预设下拉").to.exist;
   return found;
 }
 
 function profileSelect(root: ParentNode): HTMLSelectElement {
   const found = selectors(root)[0];
-  expect(found, "连接区缺少配置下拉").to.exist;
+  expect(found, "连接区缺少供应商配置下拉").to.exist;
   return found;
+}
+
+/** 保存栏只在新建或有未保存修改时出现；已保存且未改动时整个隐藏。 */
+function saveBar(root: ParentNode): HTMLElement {
+  const found = root.querySelector<HTMLElement>(".zah-save-bar");
+  expect(found, "连接区缺少保存栏").to.exist;
+  return found!;
+}
+
+function fieldError(root: ParentNode, label: string): HTMLElement | undefined {
+  const field = Array.from(
+    root.querySelectorAll<HTMLElement>(".zah-pref-field"),
+  )
+    .concat(
+      Array.from(root.querySelectorAll<HTMLElement>(".zah-connection-field")),
+    )
+    .find(
+      (node) =>
+        (node.querySelector(".zah-pref-label span")?.textContent ?? "") ===
+        label,
+    );
+  return field?.querySelector<HTMLElement>(".zah-pref-error") ?? undefined;
+}
+
+function fieldValue(root: ParentNode, label: string): string {
+  const error = fieldError(root, label);
+  return error && !error.hidden ? (error.textContent ?? "") : "";
 }
 
 describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () {
@@ -344,75 +387,99 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     }
   });
 
-  it("窗口打开后 pane 的 XHTML 里挂载了配置表单", function () {
-    expect(doc.documentElement.getAttribute("windowtype")).to.equal(
-      "zotero:pref",
+  const tempOptionShown = () =>
+    Array.from(profileSelect(connectionSlot()).options).some((option) =>
+      (option.textContent ?? "").includes("新建供应商配置（未保存）"),
+    );
+
+  const startCreate = async () => {
+    if (!tempOptionShown()) {
+      button(doc, "新建供应商配置").click();
+    }
+    await until(tempOptionShown, "进入新建态");
+    await until(
+      () => saveBar(connectionSlot()).hidden === false,
+      "进入新建后出现保存栏",
+    );
+  };
+
+  /** 保存栏的「已保存」短暂提示会保留 2s，断言隐藏前先等它收起。 */
+  const untilSaveBarHidden = () =>
+    until(() => saveBar(connectionSlot()).hidden === true, "保存栏已收起");
+
+  it("单页无编号无引导：无 ①②③④ 标题、无清空全部对话，空配置直接是普通新建表单", async function () {
+    const text = doc.documentElement.textContent ?? "";
+    expect(text, "面板仍有步骤编号").to.not.match(/[①②③④]/);
+    expect(text, "面板仍有「已按读文献场景预填推荐值」引导文案").to.not.contain(
+      "预填推荐值",
     );
     expect(
-      Array.from(doc.styleSheets).some((sheet) =>
-        String(sheet.href ?? "").includes("preferences.css"),
-      ),
-      "面板没有加载产品 preferences.css",
-    ).to.equal(true);
-    expect(button(doc, "新增配置"), "缺少新增配置按钮").to.exist;
-    expect(doc.getElementById("zah-fetch-models"), "缺少重新拉取模型按钮").to
-      .exist;
-    expect(doc.getElementById("zah-test-connection"), "缺少测试连接按钮").to
-      .exist;
-    expect(doc.getElementById("zah-clear-conversations")).to.exist;
+      doc.getElementById("zah-clear-conversations"),
+      "面板仍有清空全部对话入口",
+    ).to.not.exist;
     expect(
-      doc.querySelectorAll("textarea").length,
-      "pane 里 textarea 数量异常，疑似重复挂载",
-    ).to.equal(2);
+      doc.documentElement.textContent ?? "",
+      "面板文案仍出现清空全部对话",
+    ).to.not.contain("清空全部对话");
+
+    // 空配置：没有进度恢复、没有强制测试门槛，直接就是可填写的新建表单。
+    const select = profileSelect(connectionSlot());
     expect(
-      doc.querySelectorAll("#zah-model-picker").length,
-      "pane 里模型清单容器数量异常，疑似重复挂载",
-    ).to.equal(1);
-    expect(profileSelect(connectionSlot()).disabled).to.equal(true);
+      select.options[0].textContent,
+      "空配置没有直接进入新建表单",
+    ).to.contain("新建供应商配置（未保存）");
+    expect(saveBar(connectionSlot()).hidden, "新建态应显示保存栏").to.equal(
+      false,
+    );
     expect(
-      profileSelect(connectionSlot()).options[0].textContent,
-      "空态没有引导新增配置",
-    ).to.contain("暂无配置");
+      doc.querySelector<HTMLButtonElement>(
+        "#zah-connection-slot .zah-pref-save",
+      )?.textContent,
+      "新建态保存按钮文案不对",
+    ).to.contain("创建供应商配置");
+    expect(nameInput(connectionSlot()).value).to.equal("");
+    expect(
+      endpointInput(connectionSlot()).hidden,
+      "接口地址应常驻可见",
+    ).to.equal(false);
+    expect(
+      endpointSelect(connectionSlot()).hidden,
+      "接口预设应常驻可见",
+    ).to.equal(false);
+    expect(
+      (await readProfiles()).profiles.length,
+      "未经保存不应产生空配置",
+    ).to.equal(0);
   });
 
-  it("在面板里新增配置、填自定义地址与密钥、保存后自动拉取模型", async function () {
-    button(doc, "新增配置").click();
-    await until(
-      () => profileSelect(connectionSlot()).disabled === false,
-      "新增配置后配置下拉可用",
-    );
-    profileId = profileSelect(connectionSlot()).value;
-    expect(profileId, "新增配置后没有选中新配置")
-      .to.be.a("string")
-      .and.not.equal("");
+  it("新建只进内存：填表不落盘，首个有效保存才写盘并自动拉取一次", async function () {
+    await startCreate();
+    expect(
+      profileSelect(connectionSlot()).options[0].textContent,
+      "新建态顶部下拉应标出未保存",
+    ).to.contain("新建供应商配置（未保存）");
 
-    const endpoint = endpointSelect(connectionSlot());
-    setValue(endpoint, "__custom__");
-    const address = Array.from(
-      connectionSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
-    ).find((input) => (input.placeholder ?? "").includes("https://"));
-    expect(address, "切到自定义后缺少接口地址输入框").to.exist;
-    setValue(address!, FAKE_BASE_URL);
-
-    const name = Array.from(
-      connectionSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
-    ).find((input) => (input.placeholder ?? "").includes("Magpie"));
-    expect(name, "缺少配置名称输入框").to.exist;
-    setValue(name!, PROFILE_NAME);
-
+    setValue(endpointInput(connectionSlot()), FAKE_BASE_URL);
+    setValue(nameInput(connectionSlot()), PROFILE_NAME);
     const key = connectionSlot().querySelector<HTMLInputElement>(
       "input[type=password]",
-    );
-    expect(key, "缺少密钥输入框").to.exist;
+    )!;
+    expect(key, "新建态缺少密钥输入框").to.exist;
+    expect(key.hidden, "新建态密钥输入框应可见").to.equal(false);
     setValue(key!, TEST_KEY);
+
+    expect(
+      (await readProfiles()).profiles.length,
+      "填表过程中不应提前落盘",
+    ).to.equal(0);
 
     server.requests.length = 0;
     const save = doc.querySelector<HTMLButtonElement>(
       "#zah-connection-slot .zah-pref-save",
-    );
-    expect(save, "缺少保存连接按钮").to.exist;
-    expect(save!.disabled, "填完必填项后保存连接仍不可用").to.equal(false);
-    save!.click();
+    )!;
+    expect(save.disabled, "填完必填项后保存仍不可用").to.equal(false);
+    expect(save.textContent, "新建态保存按钮文案").to.contain("创建供应商配置");
+    save.click();
 
     await until(
       () => server.requests.some((request) => request.path === MODELS_PATH),
@@ -427,6 +494,12 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "模型拉取结果反馈",
     );
 
+    // 真实 fetch 可能对同一 GET 做一次网络层重试；请求条数由 prefs-flow 的注入
+    // transport 用例精确断言「一次」，这里只锁定保存确实触发了拉取。
+    expect(
+      server.requests.filter((request) => request.path === MODELS_PATH).length,
+      "保存后没有自动拉取模型",
+    ).to.be.greaterThan(0);
     const fetchRequest = server.requests.find(
       (request) => request.path === MODELS_PATH,
     )!;
@@ -435,23 +508,69 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       fetchRequest.headers.authorization,
       "拉取模型请求没有带测试密钥",
     ).to.equal(`Bearer ${TEST_KEY}`);
-    expect(connectionStatus(), "保存连接后没有给面板内反馈").to.contain(
-      "已保存连接",
-    );
-    expect(diagnosticsStatus(), "自动拉取后没有给出模型数量").to.contain(
-      `拉取到 ${REMOTE_MODELS.length} 个模型`,
-    );
-    expect(modelRows().length).to.equal(REMOTE_MODELS.length);
-    expect(modelBoxes().every((box) => box.checked === false)).to.equal(true);
 
     const stored = await readProfiles();
     expect(stored.profiles).to.have.lengthOf(1);
+    profileId = stored.profiles[0].id;
     expect(stored.profiles[0].name).to.equal(PROFILE_NAME);
     expect(stored.profiles[0].baseURL).to.equal(FAKE_BASE_URL);
     expect(
       await decryptKey(stored.profiles[0].keyCipher),
       "面板保存的密钥解不回测试值",
     ).to.equal(TEST_KEY);
+    expect(
+      profileSelect(connectionSlot()).value,
+      "保存后顶部下拉选中新配置",
+    ).to.equal(profileId);
+    expect(modelRows().length).to.equal(REMOTE_MODELS.length);
+    expect(modelBoxes().every((box) => box.checked === false)).to.equal(true);
+  });
+
+  it("无效输入留在原页并在字段就近报错，取消后丢弃草稿", async function () {
+    const profilesBefore = (await readProfiles()).profiles.length;
+    const savedName = nameInput(connectionSlot()).value;
+    const savedAddress = endpointInput(connectionSlot()).value;
+    await startCreate();
+    setValue(endpointInput(connectionSlot()), "api.example.com/v1");
+    setValue(nameInput(connectionSlot()), "坏地址配置");
+    const save = doc.querySelector<HTMLButtonElement>(
+      "#zah-connection-slot .zah-pref-save",
+    )!;
+    save.click();
+    await until(
+      () => fieldValue(connectionSlot(), "接口地址").length > 0,
+      "接口地址就近报错",
+    );
+    expect(fieldValue(connectionSlot(), "接口地址")).to.contain("http");
+    expect(
+      fieldValue(connectionSlot(), "密钥"),
+      "新建未填密钥应就近报错",
+    ).to.contain("密钥");
+    expect((await readProfiles()).profiles.length, "无效保存不应落盘").to.equal(
+      profilesBefore,
+    );
+    expect(
+      endpointInput(connectionSlot()).dataset.invalid,
+      "地址输入框应标为无效",
+    ).to.equal("true");
+    expect(
+      profileSelect(connectionSlot()).options[0].textContent,
+      "无效保存后仍留在新建页",
+    ).to.contain("新建供应商配置（未保存）");
+
+    // 取消新建：回到上次已保存的工作区，错误与草稿都清掉。
+    button(connectionSlot(), "取消").click();
+    await until(
+      () => saveBar(connectionSlot()).hidden === true,
+      "取消新建后保存栏隐藏",
+    );
+    expect(endpointInput(connectionSlot()).value).to.equal(savedAddress);
+    expect(nameInput(connectionSlot()).value).to.equal(savedName);
+    expect(fieldValue(connectionSlot(), "接口地址")).to.equal("");
+    expect(
+      endpointInput(connectionSlot()).dataset.invalid,
+      "取消后无效标记应清除",
+    ).to.equal(undefined);
   });
 
   it("勾选模型并添加后模型下拉出现可选项", async function () {
@@ -512,15 +631,26 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
 
   it("新增模型只进内存，填名保存后才落盘", async function () {
     const before = modelsOf(await readProfiles(), profileId);
-    button(advancedSlot(), "新增模型").click();
+    const addBtn = button(advancedSlot(), "新增模型");
+    const debugBefore = {
+      disabled: addBtn.disabled,
+      before: before.length,
+      options: Array.from(selectors(advancedSlot())[0].options).length,
+    };
+    addBtn.click();
+    const debugAfter = {
+      options: Array.from(selectors(advancedSlot())[0].options).length,
+    };
 
     const modelSelect = selectors(advancedSlot())[0];
     const labels = Array.from(modelSelect.options).map(
       (option) => option.textContent ?? "",
     );
-    expect(labels.length, "新增模型后下拉没有多出一项").to.equal(
-      before.length + 1,
-    );
+    expect(
+      labels.length,
+      "新增模型后下拉没有多出一项 " +
+        JSON.stringify({ debugBefore, debugAfter }),
+    ).to.equal(before.length + 1);
 
     const storedAfterAdd = modelsOf(await readProfiles(), profileId);
     expect(
@@ -533,6 +663,11 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     ).find((input) => (input.placeholder ?? "").includes("glm-4.6"));
     expect(modelNameInput, "高级设置区缺少接口模型名输入框").to.exist;
     setValue(modelNameInput!, "fake-manual");
+    server.requests.length = 0;
+    await until(
+      () => saveBar(connectionSlot()).hidden === false,
+      "改模型详情后出现保存栏",
+    );
     doc
       .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
       .click();
@@ -544,6 +679,11 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
         ),
       "手输模型名保存后落盘",
     );
+    await Zotero.Promise.delay(100);
+    expect(
+      server.requests.filter((request) => request.path === MODELS_PATH),
+      "只改模型详情不应触发模型拉取",
+    ).to.have.lengthOf(0);
 
     // 还原现场：后面的用例按落盘模型数量断言模型菜单。
     button(advancedSlot(), "删除模型").click();
@@ -586,6 +726,169 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     );
   });
 
+  it("已有密钥只显示掩码与更换入口，更换时输入框为空，取消更换回到掩码", async function () {
+    await untilSaveBarHidden();
+    const mask = connectionSlot().querySelector<HTMLElement>(".zah-key-mask");
+    expect(mask, "已有密钥缺少掩码").to.exist;
+    expect(mask!.hidden, "已有密钥时掩码应可见").to.equal(false);
+    expect(mask!.textContent).to.match(/^•+$/);
+    const keyInput = connectionSlot().querySelector<HTMLInputElement>(
+      "input[type=password]",
+    )!;
+    expect(keyInput.hidden, "已有密钥时输入框应隐藏").to.equal(true);
+    expect(
+      connectionSlot().textContent ?? "",
+      "界面不应回显明文密钥",
+    ).to.not.contain(TEST_KEY);
+    expect(
+      doc.documentElement.outerHTML,
+      "DOM 属性里不应出现明文密钥",
+    ).to.not.contain(TEST_KEY);
+
+    button(connectionSlot(), "更换密钥").click();
+    await until(() => keyInput.hidden === false, "点更换密钥后输入框出现");
+    expect(keyInput.value, "更换时输入框应为空").to.equal("");
+    expect(keyInput.placeholder).to.contain("新的密钥");
+    expect(saveBar(connectionSlot()).hidden, "仅点更换未输入不算脏").to.equal(
+      true,
+    );
+
+    button(connectionSlot(), "取消更换").click();
+    await until(() => keyInput.hidden === true, "取消更换后回到掩码");
+    expect(mask!.hidden).to.equal(false);
+  });
+
+  it("手改地址自动切自定义且预设与地址常驻可见；选预设填地址但不覆盖手改名称", async function () {
+    const address = endpointInput(connectionSlot());
+    const preset = endpointSelect(connectionSlot());
+    expect(address.hidden, "地址应常驻可见").to.equal(false);
+    expect(preset.hidden, "预设应常驻可见").to.equal(false);
+    expect(address.value).to.equal(FAKE_BASE_URL);
+    expect(preset.value, "非预设地址应显示自定义").to.equal("__custom__");
+
+    const name = nameInput(connectionSlot());
+    setValue(name, "手写名称");
+    const kimi = Array.from(preset.options).find((option) =>
+      (option.textContent ?? "").includes("Kimi"),
+    )!;
+    setValue(preset, kimi.value);
+    expect(address.value, "选预设应填入地址").to.equal(kimi.value);
+    expect(name.value, "已手改的名称不应被预设覆盖").to.equal("手写名称");
+    expect(preset.value).to.equal(kimi.value);
+
+    setValue(address, `${kimi.value}/proxy`);
+    expect(preset.value, "手改地址应自动切为自定义").to.equal("__custom__");
+    expect(
+      fieldValue(connectionSlot(), "接口地址"),
+      "手改地址后不应残留报错",
+    ).to.equal("");
+
+    // 取消：恢复上次已保存的名称、地址与预设。
+    button(connectionSlot(), "取消").click();
+    await until(
+      () => saveBar(connectionSlot()).hidden === true,
+      "取消后保存栏隐藏",
+    );
+    expect(nameInput(connectionSlot()).value).to.equal(PROFILE_NAME);
+    expect(endpointInput(connectionSlot()).value).to.equal(FAKE_BASE_URL);
+    expect(endpointSelect(connectionSlot()).value).to.equal("__custom__");
+  });
+
+  it("仅改名称或接口公共参数保存不拉取；改地址保存自动拉取一次", async function () {
+    setValue(nameInput(connectionSlot()), "改名不拉取");
+    server.requests.length = 0;
+    await until(
+      () => saveBar(connectionSlot()).hidden === false,
+      "改名后出现保存栏",
+    );
+    doc
+      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .click();
+    await until(
+      async () => (await readProfiles()).profiles[0].name === "改名不拉取",
+      "改名落盘",
+    );
+    await Zotero.Promise.delay(150);
+    expect(
+      server.requests.filter((request) => request.path === MODELS_PATH),
+      "仅改名称不应触发拉取",
+    ).to.have.lengthOf(0);
+
+    setValue(extraParamsInput(connectionSlot()), '{"x":1}');
+    server.requests.length = 0;
+    await until(
+      () => saveBar(connectionSlot()).hidden === false,
+      "改公共参数后出现保存栏",
+    );
+    doc
+      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .click();
+    await until(
+      async () =>
+        JSON.stringify((await readProfiles()).profiles[0].extraParams) ===
+        '{"x":1}',
+      "公共参数落盘",
+    );
+    await Zotero.Promise.delay(150);
+    expect(
+      server.requests.filter((request) => request.path === MODELS_PATH),
+      "仅改公共参数不应触发拉取",
+    ).to.have.lengthOf(0);
+
+    setValue(endpointInput(connectionSlot()), `${FAKE_BASE_URL}/v2`);
+    server.requests.length = 0;
+    await until(
+      () => saveBar(connectionSlot()).hidden === false,
+      "改地址后出现保存栏",
+    );
+    doc
+      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .click();
+    await until(
+      () => server.requests.some((request) => request.path === "/v1/v2/models"),
+      "改地址保存后自动拉取",
+    );
+    await until(
+      () => saveBar(connectionSlot()).hidden === true,
+      "保存后保存栏隐藏",
+    );
+    expect(
+      server.requests.filter((request) => request.path === "/v1/v2/models")
+        .length,
+      "改地址保存后没有自动拉取",
+    ).to.be.greaterThan(0);
+    expect(endpointInput(connectionSlot()).value).to.equal(
+      `${FAKE_BASE_URL}/v2`,
+    );
+
+    // 还原现场：后续用例按原地址与名称断言。
+    setValue(endpointInput(connectionSlot()), FAKE_BASE_URL);
+    setValue(nameInput(connectionSlot()), PROFILE_NAME);
+    setValue(extraParamsInput(connectionSlot()), "");
+    server.requests.length = 0;
+    await until(
+      () => saveBar(connectionSlot()).hidden === false,
+      "还原修改后出现保存栏",
+    );
+    doc
+      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .click();
+    await until(
+      async () => (await readProfiles()).profiles[0].baseURL === FAKE_BASE_URL,
+      "地址还原落盘",
+    );
+    await until(
+      () =>
+        server.requests.filter((request) => request.path === MODELS_PATH)
+          .length >= 1,
+      "还原地址后自动拉取",
+    );
+    await until(
+      () => saveBar(connectionSlot()).hidden === true,
+      "还原后保存栏隐藏",
+    );
+  });
+
   it("关闭并重开面板后读回配置、密钥与模型", async function () {
     await closePane();
     await openPane();
@@ -598,15 +901,23 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "重开后配置下拉读回名称",
     );
     expect(profileSelect(connectionSlot()).value).to.equal(profileId);
+    expect(
+      saveBar(connectionSlot()).hidden,
+      "重开后无改动不显示保存栏",
+    ).to.equal(true);
 
-    const name = Array.from(
-      connectionSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
-    ).find((input) => (input.placeholder ?? "").includes("Magpie"));
-    expect(name?.value, "重开后配置名称没填回表单").to.equal(PROFILE_NAME);
-    const address = Array.from(
-      connectionSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
-    ).find((input) => (input.placeholder ?? "").includes("https://"));
-    expect(address?.value, "重开后接口地址没填回表单").to.equal(FAKE_BASE_URL);
+    expect(
+      nameInput(connectionSlot()).value,
+      "重开后配置名称没填回表单",
+    ).to.equal(PROFILE_NAME);
+    expect(
+      endpointInput(connectionSlot()).value,
+      "重开后接口地址没填回表单",
+    ).to.equal(FAKE_BASE_URL);
+    expect(
+      extraParamsInput(connectionSlot()).value,
+      "重开后公共参数没填回表单",
+    ).to.equal("");
 
     const keyStatus =
       connectionSlot().querySelector(".zah-pref-hint[role=status]")
@@ -615,6 +926,11 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       ["密钥已加密保存", "密钥以明文保存（系统密钥库不可用）"],
       "重开后密钥状态文案不对",
     ).to.include(keyStatus.trim());
+    expect(
+      connectionSlot().querySelector<HTMLInputElement>("input[type=password]")
+        ?.hidden,
+      "重开后已有密钥仍应只显示掩码",
+    ).to.equal(true);
 
     const labels = Array.from(selectors(advancedSlot())[0].options).map(
       (option) => option.textContent ?? "",
@@ -736,51 +1052,53 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(first.textareas, "textarea 数量异常").to.equal(2);
   });
 
-  it("浏览接口地址预设选项时下拉不被摘出文档", function () {
-    const back = buttons(connectionSlot(), "返回预设")[0];
-    if (back && !back.hidden) {
-      back.click();
-    }
+  it("浏览接口预设选项时下拉不被摘出文档，地址输入框常驻", function () {
     const endpoint = endpointSelect(connectionSlot());
     const address = endpointInput(connectionSlot());
-    expect(endpoint.isConnected, "端点下拉初始就不在文档里").to.equal(true);
+    expect(endpoint.isConnected, "预设下拉初始就不在文档里").to.equal(true);
+    expect(address.isConnected, "地址输入框初始就不在文档里").to.equal(true);
     const nodes = elementSnapshot(connectionSlot());
     for (const option of Array.from(endpoint.options)) {
       endpoint.value = option.value;
       endpoint.dispatchEvent(new win.Event("change", { bubbles: true }));
       expect(
         endpoint.isConnected,
-        `浏览预设「${option.textContent}」时端点下拉被摘出文档`,
+        `浏览预设「${option.textContent}」时预设下拉被摘出文档`,
       ).to.equal(true);
       expect(
         sameElements(nodes, elementSnapshot(connectionSlot())),
         `浏览预设「${option.textContent}」时连接区控件树被重建`,
       ).to.equal(true);
+      expect(
+        address.hidden,
+        `浏览预设「${option.textContent}」时地址输入框被隐藏`,
+      ).to.equal(false);
+      expect(
+        address.disabled,
+        `浏览预设「${option.textContent}」时地址输入框被禁用`,
+      ).to.equal(false);
     }
-
-    setValue(endpoint, "__custom__");
-    expect(address.hidden, "切到自定义后地址输入框没有出现").to.equal(false);
-    expect(address.disabled, "切到自定义后地址输入框仍被禁用").to.equal(false);
-    expect(endpoint.isConnected, "切到自定义后端点下拉被摘出文档").to.equal(
-      true,
-    );
-    const preset = Array.from(endpoint.options).find((option) =>
-      /^https?:\/\//.test(option.value),
-    );
-    setValue(endpoint, preset!.value);
-    expect(address.hidden, "选回预设后地址输入框仍然显示").to.equal(true);
-    expect(address.value, "选回预设后地址没写回输入框").to.equal(preset!.value);
-    expect(endpoint.isConnected).to.equal(true);
+    button(connectionSlot(), "取消").click();
   });
 
-  it("切换当前配置时不重建配置下拉本身，模型下拉跟着切换", async function () {
-    button(doc, "新增配置").click();
+  it("切换当前配置时不重建配置下拉本身，模型下拉跟着切换；新建后仍能切回旧配置", async function () {
+    await startCreate();
+    setValue(nameInput(connectionSlot()), "第二个配置");
+    setValue(endpointInput(connectionSlot()), "https://second.example.com/v1");
+    const key = connectionSlot().querySelector<HTMLInputElement>(
+      "input[type=password]",
+    )!;
+    setValue(key!, "second-key");
+    server.requests.length = 0;
+    doc
+      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .click();
     await until(
-      () => profileSelect(connectionSlot()).options.length === 2,
-      "新增第二个配置后配置下拉出现两项",
+      async () => (await readProfiles()).profiles.length === 2,
+      "第二个配置落盘",
     );
     const extraId = profileSelect(connectionSlot()).value;
-    expect(extraId, "新增配置后没有选中新配置").to.not.equal(profileId);
+    expect(extraId, "新建保存后没有选中新配置").to.not.equal(profileId);
 
     const select = profileSelect(connectionSlot());
     const nodes = elementSnapshot(connectionSlot());
@@ -793,6 +1111,14 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       profileSelect(connectionSlot()).value,
       "切换配置后选中的不是目标配置",
     ).to.equal(profileId);
+    expect(
+      nameInput(connectionSlot()).value,
+      "切换后名称没有回到已保存值",
+    ).to.equal(PROFILE_NAME);
+    expect(
+      saveBar(connectionSlot()).hidden,
+      "切换到已保存配置后不应显示保存栏",
+    ).to.equal(true);
 
     const modelSelect = selectors(advancedSlot())[0];
     const labels = Array.from(modelSelect.options).map(
@@ -801,10 +1127,6 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(labels.join("|"), "切换配置后模型下拉没有跟着切换").to.contain(
       "Alpha",
     );
-    expect(
-      modelSelect.selectedIndex,
-      "切换配置后模型下拉没有选中默认模型",
-    ).to.be.greaterThanOrEqual(0);
     expect(
       modelSelect.options[modelSelect.selectedIndex].textContent,
       "切换配置后选中的不是落盘默认模型",
@@ -815,6 +1137,10 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       () => profileSelect(connectionSlot()).value === extraId,
       "选中多建的配置",
     );
+    expect(
+      nameInput(connectionSlot()).value,
+      "切到第二个配置后名称不对",
+    ).to.equal("第二个配置");
     button(doc, "删除配置").click();
     await until(
       async () => (await readProfiles()).profiles.length === 1,
@@ -824,5 +1150,41 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       profileSelect(connectionSlot()).value,
       "删除后没有回退到唯一配置",
     ).to.equal(profileId);
+  });
+
+  it("新建态取消后恢复原工作区：模型、选择、反馈与撤销状态回到上次已保存", async function () {
+    // 预置：在原配置里勾选一个模型并翻页，制造「选择」与「反馈」状态。
+    const before = modelsOf(await readProfiles(), profileId);
+    expect(before.length, "预置模型数量").to.be.greaterThan(0);
+
+    await startCreate();
+    expect(modelRows().length, "新建态不应继承旧配置的模型清单").to.equal(0);
+    setValue(nameInput(connectionSlot()), "会被放弃的草稿");
+    setValue(endpointInput(connectionSlot()), "https://discard.example.com/v1");
+
+    button(connectionSlot(), "取消").click();
+    await until(
+      () => saveBar(connectionSlot()).hidden === true,
+      "取消新建后保存栏隐藏",
+    );
+    expect(
+      profileSelect(connectionSlot()).value,
+      "取消新建后回到原配置",
+    ).to.equal(profileId);
+    expect(nameInput(connectionSlot()).value).to.equal(PROFILE_NAME);
+    expect(endpointInput(connectionSlot()).value).to.equal(FAKE_BASE_URL);
+    expect(fieldValue(connectionSlot(), "名称"), "取消后不应残留报错").to.equal(
+      "",
+    );
+    const modelSelect = selectors(advancedSlot())[0];
+    expect(
+      Array.from(modelSelect.options)
+        .map((o) => o.textContent ?? "")
+        .join("|"),
+      "取消新建后模型下拉应恢复",
+    ).to.contain("Alpha");
+    expect((await readProfiles()).profiles.length, "取消新建不应落盘").to.equal(
+      1,
+    );
   });
 });

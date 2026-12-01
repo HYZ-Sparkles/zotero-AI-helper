@@ -31,6 +31,7 @@ import { mountDiagnostics } from "./diagnostics";
 import {
   CUSTOM_ENDPOINT,
   ENDPOINT_PRESETS,
+  type EndpointPreset,
   endpointLabel,
   presetForBaseURL,
 } from "./endpoints";
@@ -39,6 +40,8 @@ const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
 const CONNECTION_SLOT_ID = "zah-connection-slot";
 const ADVANCED_SLOT_ID = "zah-advanced-slot";
+const NEW_PROFILE_OPTION = "__new__";
+const SAVED_FLASH_MS = 2000;
 
 const KEY_STORE_UNAVAILABLE =
   "系统密钥库不可用，密钥只能以明文保存在插件数据目录";
@@ -155,6 +158,13 @@ function paramField(
   return wrapper;
 }
 
+function fieldError(doc: Document): HTMLElement {
+  const slot = htmlElement(doc, "div", "zah-pref-error");
+  slot.setAttribute("role", "alert");
+  slot.hidden = true;
+  return slot;
+}
+
 function option(doc: Document, value: string, text: string): HTMLOptionElement {
   const element = htmlElement(doc, "option");
   element.value = value;
@@ -179,15 +189,141 @@ function jsonString(value: Record<string, unknown>): string {
   return Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
 }
 
-/** 空态选预设后点「新增配置」时把表单待保存的名称与地址带入新配置。 */
-export function profileDraftFromForm(
-  name: string,
-  baseURL: string,
-): { name: string; baseURL: string } {
+/**
+ * 供应商配置表单草稿：`kind === "new"` 时只存在于内存，首个通过校验的保存才落盘。
+ * 名称只有用户手动改过（`nameTouched`）才不被预设覆盖；地址改动由 `addressEdited` 同步预设标记。
+ */
+export interface ProfileDraft {
+  kind: "new" | "edit";
+  name: string;
+  nameTouched: boolean;
+  baseURL: string;
+  /** 当前地址对应的预设根地址；空串表示自定义。 */
+  presetBaseURL: string;
+  /** 仅在更换密钥时承载输入；编辑态留空表示保留旧密钥。 */
+  apiKey: string;
+  keyEditing: boolean;
+  extraParamsText: string;
+}
+
+export type ProfileDraftErrors = Partial<
+  Record<"baseURL" | "apiKey" | "extraParamsText", string>
+>;
+
+/** 空名称落到「未命名配置」，侧边栏才不会出现无名分组。 */
+export function profileNameOrDefault(name: string): string {
+  return name.trim() || UNNAMED_PROFILE;
+}
+
+export function newProfileDraft(): ProfileDraft {
   return {
-    name: name.trim() || UNNAMED_PROFILE,
-    baseURL: baseURL.trim(),
+    kind: "new",
+    name: "",
+    nameTouched: false,
+    baseURL: "",
+    presetBaseURL: "",
+    apiKey: "",
+    keyEditing: true,
+    extraParamsText: "",
   };
+}
+
+export function editDraftFromForm(
+  profile: Profile,
+  extraParamsText: string,
+): ProfileDraft {
+  return {
+    kind: "edit",
+    name: profile.name,
+    nameTouched: false,
+    baseURL: profile.baseURL,
+    presetBaseURL: presetForBaseURL(profile.baseURL)?.baseURL ?? "",
+    apiKey: "",
+    keyEditing: false,
+    extraParamsText,
+  };
+}
+
+export function profileDraftIsDirty(
+  draft: ProfileDraft,
+  saved: Profile | undefined,
+): boolean {
+  if (draft.kind === "new") {
+    return !!(draft.name.trim() || draft.baseURL.trim() || draft.apiKey.trim());
+  }
+  if (!saved) {
+    return false;
+  }
+  return (
+    draft.name !== saved.name ||
+    draft.baseURL !== saved.baseURL ||
+    (draft.keyEditing && draft.apiKey.trim() !== "") ||
+    draft.extraParamsText !== jsonString(saved.extraParams)
+  );
+}
+
+export function validateProfileDraft(draft: ProfileDraft): ProfileDraftErrors {
+  const errors: ProfileDraftErrors = {};
+  const baseURL = draft.baseURL.trim();
+  if (!baseURL) {
+    errors.baseURL = "请填写接口地址";
+  } else if (!/^https?:\/\//.test(baseURL)) {
+    errors.baseURL = "接口地址必须以 http:// 或 https:// 开头";
+  }
+  if (draft.kind === "new") {
+    if (!draft.apiKey.trim()) {
+      errors.apiKey = "请填写密钥";
+    }
+  } else if (draft.keyEditing && !draft.apiKey.trim()) {
+    errors.apiKey = "请粘贴新密钥，或点「取消更换」保留已保存的密钥";
+  }
+  const extra = parseJSONObjectField(draft.extraParamsText);
+  if (!extra.ok) {
+    errors.extraParamsText = extra.message;
+  }
+  return errors;
+}
+
+export function applyPresetToDraft(
+  draft: ProfileDraft,
+  preset: EndpointPreset,
+): ProfileDraft {
+  return {
+    ...draft,
+    baseURL: preset.baseURL,
+    presetBaseURL: preset.baseURL,
+    name: draft.nameTouched ? draft.name : preset.suggestedName,
+  };
+}
+
+/** 手改地址后预设标记跟随实际地址：恰好匹配某个预设就选它，否则为自定义。 */
+export function addressEdited(
+  draft: ProfileDraft,
+  baseURL: string,
+): ProfileDraft {
+  const preset = presetForBaseURL(baseURL);
+  return {
+    ...draft,
+    baseURL,
+    presetBaseURL: preset?.baseURL ?? "",
+  };
+}
+
+/** 只有地址或密钥变化才自动拉取模型；名称与接口公共参数保存不触发。 */
+export function draftConnectionChanged(
+  draft: ProfileDraft,
+  saved: Profile | undefined,
+): boolean {
+  if (draft.kind === "new") {
+    return true;
+  }
+  if (!saved) {
+    return false;
+  }
+  return (
+    draft.baseURL.trim() !== saved.baseURL ||
+    (draft.keyEditing && draft.apiKey.trim() !== "")
+  );
 }
 
 /** US16：空模型名会让请求带 model: ""，保存前拦截并给内联提示。 */
@@ -204,6 +340,10 @@ function modelLabel(model: Model): string {
 
 /**
  * 偏好面板的配置/模型编辑器：表单只按当前选中项填充，保存时整份文档原子写回。
+ */
+/**
+ * 偏好面板的供应商配置编辑器：单页行式表单，只有新建或存在未保存修改时才显示保存栏。
+ * 新建先只进内存草稿，首个通过校验的保存才落盘；取消恢复到上次已保存的工作区。
  */
 export function mountProfilesEditor(win: Window): void {
   const doc = win.document;
@@ -225,7 +365,7 @@ export function mountProfilesEditor(win: Window): void {
   status.setAttribute("role", "status");
 
   const profileSelect = htmlElement(doc, "select", "zah-pref-select");
-  const profileAdd = actionButton(doc, "新增配置");
+  const profileAdd = actionButton(doc, "新建供应商配置");
   const profileDelete = actionButton(
     doc,
     "删除配置",
@@ -233,46 +373,64 @@ export function mountProfilesEditor(win: Window): void {
   );
   const profileActions = htmlElement(doc, "div", "zah-pref-actions");
   profileActions.append(profileAdd, profileDelete);
-  const profileField = selectField(doc, "当前配置", profileSelect);
+  const profileField = selectField(doc, "供应商配置", profileSelect);
   profileField.append(profileActions);
 
   const nameInput = textInput(doc, { placeholder: "例如 Magpie" });
+  const nameField = field(doc, "名称", nameInput);
+
   const endpointSelect = htmlElement(doc, "select", "zah-pref-select");
   endpointSelect.append(
-    option(doc, "", "保留当前地址，或选择预设…"),
     ...ENDPOINT_PRESETS.map((preset) =>
       option(doc, preset.baseURL, endpointLabel(preset)),
     ),
-    option(doc, CUSTOM_ENDPOINT, "自定义…"),
+    option(doc, CUSTOM_ENDPOINT, "自定义"),
   );
   const endpointInput = textInput(doc, {
     placeholder: "https://api.example.com/v1",
   });
+  const endpointError = fieldError(doc);
   const endpointHint = htmlElement(doc, "div", "zah-pref-hint");
-  const backToPresets = actionButton(doc, "返回预设", "zah-pref-link");
-  backToPresets.hidden = true;
-  endpointInput.hidden = true;
-  endpointInput.disabled = true;
-  const endpointField = selectField(doc, "接口地址", endpointSelect);
-  endpointField.append(endpointInput, backToPresets, endpointHint);
+  const presetField = selectField(doc, "接口预设", endpointSelect);
+  const addressField = field(doc, "接口地址", endpointInput);
+  addressField.append(endpointError, endpointHint);
 
+  const keyMask = htmlElement(doc, "span", "zah-key-mask");
+  keyMask.textContent = "••••••••";
+  const keySavedNote = htmlElement(doc, "span", "zah-pref-hint");
+  keySavedNote.textContent = "已保存";
+  const keyReplace = actionButton(doc, "更换密钥");
+  const keyMaskRow = htmlElement(doc, "div", "zah-pref-actions");
+  keyMaskRow.append(keyMask, keySavedNote, keyReplace);
   const keyInput = textInput(doc, {
     type: "password",
-    placeholder: "留空表示不修改",
+    placeholder: "粘贴密钥",
   });
+  keyInput.autocomplete = "off";
   const keyToggle = actionButton(doc, "显示", "zah-pref-button");
   keyToggle.title = "显示 / 隐藏密钥";
-  const keyRow = htmlElement(doc, "div", "zah-pref-actions");
-  keyRow.append(keyInput, keyToggle);
+  const keyCancel = actionButton(doc, "取消更换", "zah-pref-button");
+  const keyError = fieldError(doc);
   const keyStatus = htmlElement(doc, "div", "zah-pref-hint");
   keyStatus.setAttribute("role", "status");
-  const keyField = selectField(doc, "密钥", keyRow);
-  keyField.append(keyStatus);
+  const keyField = selectField(doc, "密钥", keyMaskRow);
+  keyField.append(keyInput, keyToggle, keyCancel, keyError, keyStatus);
 
-  const saveButton = actionButton(doc, "保存连接", "zah-pref-save");
-  saveButton.disabled = true;
-  const saveRow = htmlElement(doc, "div", "zah-pref-actions");
-  saveRow.append(saveButton);
+  const extraParamsInput = textArea(
+    doc,
+    '接口公共参数 JSON 对象，例如 {"extra_body":{}}；留空不发送',
+  );
+  const extraParamsError = fieldError(doc);
+  const extraParamsField = field(doc, "接口公共参数", extraParamsInput);
+  extraParamsField.append(extraParamsError);
+
+  const saveHint = htmlElement(doc, "span", "zah-save-hint");
+  const cancelButton = actionButton(doc, "取消");
+  const saveButton = actionButton(doc, "保存", "zah-pref-save");
+  const saveBar = htmlElement(doc, "div", "zah-pref-actions zah-save-bar");
+  saveBar.setAttribute("role", "group");
+  saveBar.setAttribute("aria-label", "保存更改");
+  saveBar.append(saveHint, cancelButton, saveButton);
 
   const modelSelect = htmlElement(doc, "select", "zah-pref-select");
   const modelAdd = actionButton(doc, "新增模型");
@@ -305,10 +463,6 @@ export function mountProfilesEditor(win: Window): void {
   advancedHint.textContent =
     "少数推理模型不接受 temperature / top_p。若接口报错提示参数不支持，取消勾选对应项即可；清空输入框同样等于不发送。";
 
-  const extraParamsInput = textArea(
-    doc,
-    '额外请求参数 JSON 对象，例如 {"extra_body":{}}；留空不发送',
-  );
   const reasoningParamsInput = textArea(
     doc,
     '思考参数 JSON 对象，例如 {"reasoning_effort":"medium"}；留空不发送',
@@ -334,16 +488,17 @@ export function mountProfilesEditor(win: Window): void {
   connectionRoot.append(
     notice,
     profileField,
-    field(doc, "配置名称", nameInput),
-    endpointField,
+    nameField,
+    presetField,
+    addressField,
     keyField,
-    saveRow,
+    extraParamsField,
+    saveBar,
     status,
   );
   advancedRoot.append(
     advancedRow,
     advancedHint,
-    field(doc, "额外请求参数", extraParamsInput),
     field(doc, "思考参数", reasoningParamsInput),
     modelField,
     modelRow,
@@ -354,7 +509,10 @@ export function mountProfilesEditor(win: Window): void {
   let current: ProfilesDocument = emptyProfilesDocument();
   let profileId = "";
   let modelId = "";
-  let baseURLValue = "";
+  /** 唯一的未保存内容：null 表示当前没有草稿（已保存且未改动）。 */
+  let draft: ProfileDraft | null = null;
+  let creating = false;
+  let savedFlashTimer: number | undefined;
   const advancedInputs: Array<
     [HTMLInputElement, HTMLInputElement, "temperature" | "max_tokens" | "top_p"]
   > = [
@@ -379,28 +537,34 @@ export function mountProfilesEditor(win: Window): void {
     keyStatus.dataset.kind = kind;
   };
 
-  /**
-   * 预设下拉与自定义地址输入框都常驻文档：change 只切输入框可见性，
-   * 不摘除下拉节点，否则展开中的原生下拉会被销毁（悬停高亮抖动）。
-   */
-  const setEndpointMode = (custom: boolean) => {
-    endpointInput.hidden = !custom;
-    endpointInput.disabled = !custom;
-    if (custom) {
-      endpointSelect.value = CUSTOM_ENDPOINT;
+  const showError = (slot: HTMLElement, message: string | undefined) => {
+    slot.textContent = message ?? "";
+    slot.hidden = !message;
+    slot.dataset.kind = "danger";
+  };
+
+  const clearErrors = () => {
+    for (const slot of [endpointError, keyError, extraParamsError]) {
+      showError(slot, undefined);
     }
-    backToPresets.hidden = !custom;
-  };
-
-  const updateEndpointHint = () => {
-    const base = baseURLValue.trim().replace(/\/+$/, "");
-    endpointHint.textContent = base
-      ? `GET ${base}/models`
-      : "选择预设后自动填入接口地址与配置名";
-  };
-
-  const markDirty = () => {
-    saveButton.disabled = !profileId;
+    for (const control of [
+      nameInput,
+      endpointInput,
+      keyInput,
+      extraParamsInput,
+      modelNameInput,
+      displayNameInput,
+      contextWindowInput,
+      reasoningParamsInput,
+      temperatureInput,
+      maxTokensInput,
+      topPInput,
+    ]) {
+      delete control.dataset.invalid;
+    }
+    if (status.dataset.kind === "danger") {
+      report("", "ok");
+    }
   };
 
   const selectedProfile = (): Profile | undefined =>
@@ -408,26 +572,81 @@ export function mountProfilesEditor(win: Window): void {
   const selectedModel = (): Model | undefined =>
     modelsOf(current, profileId).find((model) => model.id === modelId);
 
+  /** 模型详情区（本 ticket 只做最小保留）的改动同样算未保存修改。 */
+  const modelFormDirty = (): boolean => {
+    if (creating || !draft) {
+      return false;
+    }
+    const model = selectedModel();
+    const contextWindow = numberOrUndefined(contextWindowInput.value);
+    const savedContext =
+      typeof model?.contextWindow === "number"
+        ? model.contextWindow
+        : undefined;
+    return (
+      modelNameInput.value.trim() !== (model?.modelName ?? "") ||
+      displayNameInput.value.trim() !== (model?.displayName ?? "") ||
+      contextWindow !== savedContext ||
+      multimodal.input.checked !== (model?.multimodal ?? false) ||
+      showReasoning.input.checked !== (model?.showReasoning ?? true) ||
+      reasoningParamsInput.value !== jsonString(model?.reasoningParams ?? {})
+    );
+  };
+
+  /** 生成参数三项仍是配置级字段（归属迁移见 #35），改动同样算未保存修改。 */
+  const advancedFormDirty = (): boolean => {
+    if (creating || !draft) {
+      return false;
+    }
+    const saved = selectedProfile()?.advanced ?? {};
+    return advancedInputs.some(([input, toggle, key]) => {
+      const savedValue = saved[key];
+      const enabled = typeof savedValue === "number";
+      if (toggle.checked !== enabled) {
+        return true;
+      }
+      if (!enabled) {
+        return false;
+      }
+      const value = numberOrUndefined(input.value);
+      return value !== savedValue;
+    });
+  };
+
+  const isDirty = (): boolean =>
+    !!draft &&
+    (profileDraftIsDirty(draft, selectedProfile()) ||
+      modelFormDirty() ||
+      advancedFormDirty());
+
   const refreshProfileOptions = () => {
     profileSelect.replaceChildren();
-    if (!current.profiles.length) {
-      profileSelect.append(option(doc, "", "暂无配置，点新增"));
-    } else {
-      for (const profile of current.profiles) {
-        profileSelect.append(
-          option(doc, profile.id, profile.name || UNNAMED_PROFILE),
-        );
-      }
-      profileSelect.value = profileId;
+    if (creating) {
+      profileSelect.append(
+        option(doc, NEW_PROFILE_OPTION, "新建供应商配置（未保存）"),
+      );
     }
-    profileSelect.disabled = !current.profiles.length;
+    for (const profile of current.profiles) {
+      profileSelect.append(
+        option(doc, profile.id, profile.name || UNNAMED_PROFILE),
+      );
+    }
+    if (!current.profiles.length && !creating) {
+      profileSelect.append(option(doc, "", "暂无供应商配置"));
+    }
+    profileSelect.value = creating
+      ? NEW_PROFILE_OPTION
+      : current.profiles.some((profile) => profile.id === profileId)
+        ? profileId
+        : "";
+    profileSelect.disabled = !current.profiles.length && !creating;
   };
 
   const refreshModelOptions = () => {
     modelSelect.replaceChildren();
     const models = modelsOf(current, profileId);
     if (!models.length) {
-      modelSelect.append(option(doc, "", "暂无模型，先在②区添加"));
+      modelSelect.append(option(doc, "", "暂无模型"));
     } else {
       for (const model of models) {
         modelSelect.append(option(doc, model.id, modelLabel(model)));
@@ -438,50 +657,103 @@ export function mountProfilesEditor(win: Window): void {
   };
 
   const refreshActions = () => {
-    profileDelete.disabled = !selectedProfile();
-    modelAdd.disabled = !profileId;
-    modelDelete.disabled = !selectedModel();
+    profileDelete.disabled = !selectedProfile() || creating;
+    profileAdd.hidden = creating;
+    modelAdd.disabled = !profileId || creating;
+    modelDelete.disabled = !selectedModel() || creating;
     modelDefault.disabled = !selectedModel() || selectedModel()!.isDefault;
-    saveButton.disabled = !profileId;
   };
 
-  const refreshSelectors = () => {
+  const refreshSaveBar = () => {
+    const dirty = isDirty();
+    // 新建态即使还没填任何内容也显示保存栏：首个通过校验的保存才落盘。
+    saveBar.hidden = !dirty && !creating && savedFlashTimer === undefined;
+    saveButton.disabled = !dirty && !creating;
+    saveButton.textContent = creating ? "创建供应商配置" : "保存";
+    cancelButton.hidden = !dirty && !creating;
+    saveHint.textContent = creating
+      ? "新配置还没有保存"
+      : dirty
+        ? "有未保存的更改"
+        : "";
+  };
+
+  const updateEndpointHint = () => {
+    const base = (draft?.baseURL ?? "").trim().replace(/\/+$/, "");
+    endpointHint.textContent = base ? `GET ${base}/models` : "";
+  };
+
+  const updateEndpointSelect = () => {
+    endpointSelect.value = draft?.presetBaseURL || CUSTOM_ENDPOINT;
+  };
+
+  /** 已保存密钥只显示掩码；更换时输入框为空，不回显旧密钥。 */
+  const refreshKeyField = () => {
+    const editing = !!draft?.keyEditing;
+    keyMaskRow.hidden = editing;
+    keyInput.hidden = !editing;
+    keyToggle.hidden = !editing;
+    if (!editing) {
+      keyInput.value = "";
+      keyInput.type = "password";
+      keyToggle.textContent = "显示";
+    }
+    keyCancel.hidden = draft?.kind !== "edit" || !editing;
+    keyInput.placeholder = draft?.kind === "edit" ? "粘贴新的密钥" : "粘贴密钥";
+  };
+
+  const render = () => {
     refreshProfileOptions();
     refreshModelOptions();
     refreshActions();
+    refreshSaveBar();
+    updateEndpointHint();
+    updateEndpointSelect();
+    refreshKeyField();
+    void keyStatusFor(selectedProfile());
   };
 
-  /** 落盘里的默认模型是「当前模型」的唯一来源，UI 指针失效时就回退到它。 */
-  const syncModelSelection = () => {
-    const models = modelsOf(current, profileId);
-    if (models.some((model) => model.id === modelId)) {
+  /** 把表单值写回草稿；输入事件后调用，再按脏状态刷新保存栏。 */
+  const syncDraftFromInputs = () => {
+    if (!draft) {
       return;
     }
-    modelId = (models.find((model) => model.isDefault) ?? models[0])?.id ?? "";
+    draft = {
+      ...draft,
+      name: nameInput.value,
+      baseURL: endpointInput.value,
+      apiKey: keyInput.value,
+      extraParamsText: extraParamsInput.value,
+    };
   };
 
-  const fillForm = () => {
-    const profile = selectedProfile();
-    const model = selectedModel();
-    nameInput.value = profile?.name ?? "";
-    baseURLValue = profile?.baseURL ?? "";
-    endpointInput.value = baseURLValue;
-    const preset = presetForBaseURL(baseURLValue);
-    endpointSelect.value = preset?.baseURL ?? "";
-    setEndpointMode(!!baseURLValue.trim() && !preset);
-    updateEndpointHint();
-    keyInput.value = "";
-    keyInput.type = "password";
-    keyToggle.textContent = "显示";
+  const afterInput = () => {
+    syncDraftFromInputs();
+    refreshSaveBar();
+  };
+
+  const fillFormFromDraft = () => {
+    if (!draft) {
+      return;
+    }
+    nameInput.value = draft.name;
+    endpointInput.value = draft.baseURL;
+    keyInput.value = draft.apiKey;
+    extraParamsInput.value = draft.extraParamsText;
+    // 新建态用推荐值预填（与 createProfile 一致），编辑态回填已保存值。
+    const profile = draft.kind === "edit" ? selectedProfile() : undefined;
     for (const [input, toggle, key] of advancedInputs) {
       const value = profile?.advanced[key];
       input.value =
         typeof value === "number"
           ? String(value)
           : String(DEFAULT_ADVANCED[key] ?? "");
-      toggle.checked = typeof value === "number";
+      toggle.checked = typeof value === "number" || draft.kind === "new";
     }
-    extraParamsInput.value = profile ? jsonString(profile.extraParams) : "";
+  };
+
+  const fillModelForm = () => {
+    const model = creating ? undefined : selectedModel();
     modelNameInput.value = model?.modelName ?? "";
     displayNameInput.value = model?.displayName ?? "";
     contextWindowInput.value =
@@ -493,9 +765,41 @@ export function mountProfilesEditor(win: Window): void {
     reasoningParamsInput.value = model ? jsonString(model.reasoningParams) : "";
   };
 
+  /** 进入某个已保存配置的工作区：表单回到已保存值，没有未保存草稿。 */
+  const openSavedProfile = (
+    id: string,
+    keepModel: boolean,
+    rebuildProfileOptions = true,
+  ) => {
+    profileId = id;
+    if (!keepModel) {
+      modelId = "";
+    }
+    syncModelSelection();
+    const saved = selectedProfile();
+    // 没有可编辑的配置时直接落到普通新建表单（首次安装与删除最后一个配置共用）。
+    creating = !saved;
+    draft = saved
+      ? editDraftFromForm(saved, jsonString(saved.extraParams))
+      : newProfileDraft();
+    clearErrors();
+    fillFormFromDraft();
+    fillModelForm();
+    if (rebuildProfileOptions) {
+      refreshProfileOptions();
+    }
+    refreshModelOptions();
+    refreshActions();
+    refreshSaveBar();
+    updateEndpointHint();
+    updateEndpointSelect();
+    refreshKeyField();
+    void keyStatusFor(selectedProfile());
+  };
+
   const keyStatusFor = async (profile: Profile | undefined) => {
     if (!profile?.keyCipher) {
-      showKeyStatus("尚未设置密钥", "warning");
+      showKeyStatus(creating || !profile ? "" : "尚未设置密钥", "warning");
       return;
     }
     if (!isEncryptedKey(profile.keyCipher)) {
@@ -510,12 +814,6 @@ export function mountProfilesEditor(win: Window): void {
       invalid(keyInput);
       showKeyStatus(KEY_DECRYPT_SUMMARY, "danger");
     }
-  };
-
-  const render = () => {
-    refreshSelectors();
-    fillForm();
-    void keyStatusFor(selectedProfile());
   };
 
   const persist = async (next: ProfilesDocument): Promise<boolean> => {
@@ -536,53 +834,112 @@ export function mountProfilesEditor(win: Window): void {
     syncModelSelection();
   };
 
-  /** 下拉正在展开时重建它自己的 option 会销毁原生 popup，因此只刷新依赖部分。 */
+  /** 落盘里的默认模型是「当前模型」的唯一来源，UI 指针失效时就回退到它。 */
+  const syncModelSelection = () => {
+    const models = modelsOf(current, profileId);
+    if (models.some((model) => model.id === modelId)) {
+      return;
+    }
+    modelId = (models.find((model) => model.isDefault) ?? models[0])?.id ?? "";
+  };
+
+  const flashSaved = (text: string) => {
+    if (savedFlashTimer !== undefined) {
+      win.clearTimeout(savedFlashTimer);
+    }
+    saveBar.hidden = false;
+    saveHint.textContent = text;
+    cancelButton.hidden = true;
+    saveButton.disabled = true;
+    savedFlashTimer = win.setTimeout(() => {
+      savedFlashTimer = undefined;
+      refreshSaveBar();
+    }, SAVED_FLASH_MS);
+  };
+
+  /** 下拉正在展开时重建它自己的 option 会销毁原生 popup，因此切换配置时不动它的节点。 */
   profileSelect.addEventListener("change", () => {
-    profileId = profileSelect.value;
-    modelId = "";
-    syncModelSelection();
-    refreshModelOptions();
-    refreshActions();
-    fillForm();
-    void keyStatusFor(selectedProfile());
+    const value = profileSelect.value;
+    if (value === NEW_PROFILE_OPTION) {
+      return;
+    }
+    if (!value) {
+      profileSelect.value = creating ? NEW_PROFILE_OPTION : profileId;
+      return;
+    }
+    // 只有一份未保存内容：有未保存修改时先要求保存或取消，不让切换静默丢草稿。
+    if (isDirty()) {
+      profileSelect.value = creating ? NEW_PROFILE_OPTION : profileId;
+      report("请先保存或取消当前修改", "warning");
+      return;
+    }
+    openSavedProfile(value, false, false);
   });
 
   modelSelect.addEventListener("change", () => {
     modelId = modelSelect.value;
     refreshActions();
-    fillForm();
-    void keyStatusFor(selectedProfile());
+    fillModelForm();
+    refreshSaveBar();
   });
 
   endpointSelect.addEventListener("change", () => {
+    if (!draft) {
+      return;
+    }
     const value = endpointSelect.value;
-    if (value === CUSTOM_ENDPOINT) {
-      setEndpointMode(true);
-      markDirty();
-      return;
+    if (value !== CUSTOM_ENDPOINT) {
+      const preset = presetForBaseURL(value);
+      if (preset) {
+        draft = applyPresetToDraft(draft, preset);
+        nameInput.value = draft.name;
+        endpointInput.value = draft.baseURL;
+      }
+    } else {
+      draft = { ...draft, presetBaseURL: "" };
     }
-    const preset = presetForBaseURL(value);
-    if (!preset) {
-      return;
-    }
-    setEndpointMode(false);
-    baseURLValue = preset.baseURL;
-    endpointInput.value = preset.baseURL;
-    nameInput.value = preset.suggestedName;
+    showError(endpointError, undefined);
     updateEndpointHint();
-    markDirty();
+    afterInput();
   });
 
   endpointInput.addEventListener("input", () => {
-    baseURLValue = endpointInput.value;
+    if (!draft) {
+      return;
+    }
+    draft = addressEdited(draft, endpointInput.value);
+    showError(endpointError, undefined);
     updateEndpointHint();
-    markDirty();
+    updateEndpointSelect();
+    afterInput();
   });
 
-  backToPresets.addEventListener("click", () => {
-    endpointSelect.value = presetForBaseURL(baseURLValue)?.baseURL ?? "";
-    setEndpointMode(false);
-    updateEndpointHint();
+  nameInput.addEventListener("input", () => {
+    if (!draft) {
+      return;
+    }
+    draft = { ...draft, name: nameInput.value, nameTouched: true };
+    afterInput();
+  });
+
+  keyReplace.addEventListener("click", () => {
+    if (!draft) {
+      return;
+    }
+    draft = { ...draft, keyEditing: true, apiKey: "" };
+    refreshKeyField();
+    refreshSaveBar();
+    keyInput.focus();
+  });
+
+  keyCancel.addEventListener("click", () => {
+    if (!draft || draft.kind !== "edit") {
+      return;
+    }
+    draft = { ...draft, keyEditing: false, apiKey: "" };
+    showError(keyError, undefined);
+    refreshKeyField();
+    refreshSaveBar();
   });
 
   keyToggle.addEventListener("click", () => {
@@ -591,38 +948,52 @@ export function mountProfilesEditor(win: Window): void {
     keyToggle.textContent = visible ? "显示" : "隐藏";
   });
 
+  keyInput.addEventListener("input", () => {
+    showError(keyError, undefined);
+    afterInput();
+  });
+  extraParamsInput.addEventListener("input", () => {
+    showError(extraParamsError, undefined);
+    afterInput();
+  });
+
   for (const control of [
-    nameInput,
-    keyInput,
     modelNameInput,
     displayNameInput,
     contextWindowInput,
-    extraParamsInput,
     reasoningParamsInput,
   ]) {
-    control.addEventListener("input", markDirty);
+    control.addEventListener("input", refreshSaveBar);
   }
   for (const [input, toggle] of advancedInputs) {
-    input.addEventListener("input", markDirty);
-    toggle.addEventListener("change", markDirty);
+    input.addEventListener("input", refreshSaveBar);
+    toggle.addEventListener("change", refreshSaveBar);
   }
   for (const toggle of [multimodal.input, showReasoning.input]) {
-    toggle.addEventListener("change", markDirty);
+    toggle.addEventListener("change", refreshSaveBar);
   }
 
   profileAdd.addEventListener("click", () => {
-    void (async () => {
-      const draft = profileDraftFromForm(nameInput.value, baseURLValue);
-      const profile = createProfile(draft);
-      const next = upsertProfile(current, profile);
-      if (!(await persist(next))) {
-        return;
-      }
-      profileId = profile.id;
-      modelId = "";
-      render();
-      report("已新增配置，确认后保存连接", "ok");
-    })();
+    if (creating) {
+      return;
+    }
+    if (isDirty()) {
+      report("请先保存或取消当前修改", "warning");
+      return;
+    }
+    creating = true;
+    draft = newProfileDraft();
+    clearErrors();
+    fillFormFromDraft();
+    fillModelForm();
+    render();
+    report("", "ok");
+    nameInput.focus();
+  });
+
+  cancelButton.addEventListener("click", () => {
+    openSavedProfile(profileId, true);
+    report("", "ok");
   });
 
   profileDelete.addEventListener("click", () => {
@@ -635,13 +1006,13 @@ export function mountProfilesEditor(win: Window): void {
       if (readLastProfileId() === removed) {
         writeLastProfileId(profileId);
       }
-      render();
+      openSavedProfile(profileId, false);
       report("已删除配置及其模型", "ok");
     })();
   });
 
   modelAdd.addEventListener("click", () => {
-    if (!profileId) {
+    if (!profileId || creating) {
       return;
     }
     // 只进内存：空模型名落盘会留下一条既不能提问也不能删除的脏模型，
@@ -650,6 +1021,7 @@ export function mountProfilesEditor(win: Window): void {
     current = upsertModel(current, profileId, model);
     modelId = model.id;
     render();
+    fillModelForm();
     report("已新增模型，填写接口模型名后保存", "ok");
   });
 
@@ -665,7 +1037,7 @@ export function mountProfilesEditor(win: Window): void {
       if (!(await persist(next))) {
         return;
       }
-      render();
+      openSavedProfile(profileId, false);
       report("已删除模型", "ok");
     })();
   });
@@ -679,33 +1051,26 @@ export function mountProfilesEditor(win: Window): void {
       if (!(await persist(next))) {
         return;
       }
-      render();
+      openSavedProfile(profileId, true);
       report("已设为默认模型", "ok");
     })();
   });
 
   saveButton.addEventListener("click", () => {
     void (async () => {
-      const profile = selectedProfile();
-      if (!profile) {
-        report("请先新增配置", "danger");
+      if (!draft) {
         return;
       }
-
-      const name = nameInput.value.trim() || UNNAMED_PROFILE;
-      const baseURL = baseURLValue.trim();
-      if (baseURL && !/^https?:\/\//.test(baseURL)) {
-        invalid(endpointInput);
-        report("接口地址必须是以 http(s):// 开头的地址", "danger");
-        return;
-      }
-
-      const extraParams = parseJSONObjectField(extraParamsInput.value);
+      syncDraftFromInputs();
+      const saved = creating ? undefined : selectedProfile();
+      const extraParams = parseJSONObjectField(draft.extraParamsText);
       if (!extraParams.ok) {
+        showError(extraParamsError, extraParams.message);
         invalid(extraParamsInput);
-        report(`额外请求参数：${extraParams.message}`, "danger");
+        report("请先修正标出的字段", "danger");
         return;
       }
+      const errors = validateProfileDraft(draft);
 
       const advanced: AdvancedParams = {};
       for (const [input, toggle, key] of advancedInputs) {
@@ -723,7 +1088,7 @@ export function mountProfilesEditor(win: Window): void {
         }
       }
 
-      const model = selectedModel();
+      const model = creating ? undefined : selectedModel();
       const modelName = modelNameInput.value.trim();
       const contextWindow = numberOrUndefined(contextWindowInput.value);
       if (Number.isNaN(contextWindow)) {
@@ -738,23 +1103,44 @@ export function mountProfilesEditor(win: Window): void {
         return;
       }
 
-      let keyCipher = profile.keyCipher;
+      if (Object.keys(errors).length) {
+        showError(endpointError, errors.baseURL);
+        showError(keyError, errors.apiKey);
+        if (errors.baseURL) {
+          invalid(endpointInput);
+        }
+        if (errors.apiKey) {
+          invalid(keyInput);
+        }
+        report("请先修正标出的字段", "danger");
+        return;
+      }
+
+      let keyCipher = saved?.keyCipher ?? "";
       let plaintextFallback = false;
-      const keyText = keyInput.value.trim();
+      const keyText = draft.keyEditing ? draft.apiKey.trim() : "";
       if (keyText) {
         const encrypted = await encryptKey(keyText);
         keyCipher = encrypted.keyCipher;
         plaintextFallback = !encrypted.encrypted;
       }
 
-      const nextProfile: Profile = {
-        ...profile,
-        name,
-        baseURL,
-        keyCipher,
-        advanced,
-        extraParams: extraParams.value,
-      };
+      const name = profileNameOrDefault(draft.name);
+      const baseURL = draft.baseURL.trim();
+      const nextProfile: Profile = saved
+        ? {
+            ...saved,
+            name,
+            baseURL,
+            keyCipher,
+            advanced,
+            extraParams: extraParams.value,
+          }
+        : {
+            ...createProfile({ name, baseURL, keyCipher }),
+            advanced,
+            extraParams: extraParams.value,
+          };
       let next = upsertProfile(current, nextProfile);
 
       const applyModelFields = (target: Model): Model => {
@@ -778,42 +1164,51 @@ export function mountProfilesEditor(win: Window): void {
       };
       let newModelId = "";
       if (model) {
-        next = upsertModel(next, profile.id, {
+        next = upsertModel(next, nextProfile.id, {
           ...applyModelFields(model),
           modelName: modelName || model.modelName,
         });
-      } else if (modelName) {
+      } else if (modelName && !creating) {
         const created = createModel({
           modelName,
           displayName: displayNameInput.value.trim() || undefined,
           contextWindow:
             typeof contextWindow === "number" ? contextWindow : undefined,
         });
-        next = upsertModel(next, profile.id, applyModelFields(created));
+        next = upsertModel(next, nextProfile.id, applyModelFields(created));
         newModelId = created.id;
       }
 
-      const emptyError = emptyModelNameError(modelsOf(next, profileId));
+      const emptyError = emptyModelNameError(modelsOf(next, nextProfile.id));
       if (emptyError) {
         invalid(modelNameInput);
         report(emptyError, "danger");
         return;
       }
+      const shouldFetch = draftConnectionChanged(draft, saved);
       if (!(await persist(next))) {
         return;
       }
+      const wasCreating = creating;
+      profileId = nextProfile.id;
+      creating = false;
       if (newModelId) {
         modelId = newModelId;
       }
-      render();
+      openSavedProfile(profileId, true);
+      if (wasCreating && readLastProfileId() !== profileId) {
+        writeLastProfileId(profileId);
+      }
       if (plaintextFallback) {
         showNotice(KEY_STORE_UNAVAILABLE, "warning");
         report("已保存。密钥以明文保存在插件数据目录", "warning");
       } else {
         showNotice("", "ok");
-        report("已保存连接，正在自动拉取模型", "ok");
       }
-      win.dispatchEvent(new win.CustomEvent("zah-profiles-saved"));
+      flashSaved(shouldFetch ? "已保存，正在自动拉取模型" : "已保存");
+      if (shouldFetch) {
+        win.dispatchEvent(new win.CustomEvent("zah-profiles-saved"));
+      }
     })();
   });
 
@@ -822,7 +1217,13 @@ export function mountProfilesEditor(win: Window): void {
     onDocumentChanged: (document) => {
       current = document;
       syncModelSelection();
-      render();
+      if (draft) {
+        // 添加模型只改模型列表，表单里的草稿值原样保留。
+        render();
+        fillModelForm();
+      } else {
+        openSavedProfile(profileId, true);
+      }
     },
   });
 
@@ -834,7 +1235,7 @@ export function mountProfilesEditor(win: Window): void {
     .then((document) => {
       current = document;
       selectFallback();
-      render();
+      openSavedProfile(profileId, false);
     })
     .catch(() => report("读取配置失败，详情见 Zotero 日志", "danger"));
 }

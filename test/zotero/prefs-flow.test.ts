@@ -124,6 +124,15 @@ function withText<T extends HTMLElement>(
   });
 }
 
+/** 「取消」与「取消更换」同页共存，按按钮文案完全相等匹配。 */
+function exactButton(root: ParentNode, text: string): HTMLButtonElement {
+  const found = Array.from(root.querySelectorAll("button")).find(
+    (button) => (button.textContent ?? "").trim() === text,
+  );
+  expect(found, `缺少「${text}」按钮`).to.exist;
+  return found!;
+}
+
 function setValue(
   element: HTMLInputElement | HTMLSelectElement,
   value: string,
@@ -353,14 +362,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     probe = null;
   });
 
-  it("端点预设下拉切换后接口地址随之填入", function () {
-    const back = withText(
-      controls<HTMLButtonElement>(probe!.connection, "button"),
-      "返回预设",
-    );
-    expect(back, "自定义地址模式下缺少返回预设按钮").to.exist;
-    back!.click();
-
+  it("接口预设下拉与真实地址常驻可见；选预设填地址，手改地址自动切自定义", function () {
     const preset = controls<HTMLSelectElement>(
       probe!.connection,
       "select",
@@ -369,7 +371,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
         /^https?:\/\//.test(option.value),
       ),
     );
-    expect(preset, "连接区缺少端点预设下拉").to.exist;
+    expect(preset, "连接区缺少接口预设下拉").to.exist;
     const urlOptions = Array.from(preset!.options).filter((option) =>
       /^https?:\/\//.test(option.value),
     );
@@ -381,55 +383,116 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       (option.textContent ?? "").includes("自定义"),
     );
     expect(customOption, "端点预设缺少自定义选项").to.exist;
+    expect(preset!.hidden, "预设下拉应常驻可见").to.equal(false);
 
     const addressInput = () =>
       controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
-        /^https?:\/\//.test(input.value),
+        (input.placeholder ?? "").includes("https://"),
       );
     const hint = () =>
       controls<HTMLElement>(probe!.connection, ".zah-pref-hint").find((node) =>
         (node.textContent ?? "").includes("GET "),
       );
+    expect(addressInput(), "连接区缺少真实地址输入框").to.exist;
+    expect(addressInput()!.hidden, "真实地址应常驻可见").to.equal(false);
+    expect(addressInput()!.disabled).to.equal(false);
+    expect(preset!.value, "当前地址非预设时应显示自定义").to.equal(
+      customOption!.value,
+    );
 
     setValue(preset!, urlOptions[0].value);
     expect(
       hint()?.textContent,
       "选中第一个预设后未生成接口地址提示",
     ).to.contain(`GET ${urlOptions[0].value}/models`);
-    setValue(preset!, customOption!.value);
-    expect(addressInput()?.value, "选中第一个预设后接口地址未填入").to.equal(
+    expect(addressInput()!.value, "选中预设后地址未填入").to.equal(
       urlOptions[0].value,
     );
-
-    back!.click();
 
     setValue(preset!, urlOptions[1].value);
     expect(
       hint()?.textContent,
       "切换到第二个预设后地址提示未跟随变化",
     ).to.contain(`GET ${urlOptions[1].value}/models`);
-    setValue(preset!, customOption!.value);
-    expect(
-      addressInput()?.value,
-      "切换到第二个预设后接口地址未跟随变化",
-    ).to.equal(urlOptions[1].value);
+    expect(addressInput()!.value, "切换到第二个预设后地址未填入").to.equal(
+      urlOptions[1].value,
+    );
+
+    setValue(addressInput()!, "https://manual.example.com/v1");
+    expect(preset!.value, "手改地址后预设没有自动切为自定义").to.equal(
+      customOption!.value,
+    );
+    expect(addressInput()!.value).to.equal("https://manual.example.com/v1");
+    expect(hint()?.textContent, "手改地址后提示未跟随").to.contain(
+      "GET https://manual.example.com/v1/models",
+    );
   });
 
-  it("保存连接后自动拉取模型并渲染全部模型行", async function () {
+  it("已手改的名称不被预设覆盖；取消后名称、地址与预设回到已保存值", function () {
+    const nameInput = () =>
+      controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
+        (input.placeholder ?? "").includes("Magpie"),
+      );
+    const preset = controls<HTMLSelectElement>(
+      probe!.connection,
+      "select",
+    ).find((select) =>
+      Array.from(select.options).some((option) =>
+        /^https?:\/\//.test(option.value),
+      ),
+    )!;
+    const urlOptions = Array.from(preset.options).filter((option) =>
+      /^https?:\/\//.test(option.value),
+    );
+    const savedName = nameInput()!.value;
+    const customOption = Array.from(preset.options).find((option) =>
+      (option.textContent ?? "").includes("自定义"),
+    )!;
+    const addressInput = controls<HTMLInputElement>(
+      probe!.connection,
+      "input",
+    ).find((input) => (input.placeholder ?? "").includes("https://"))!;
+    const saveBar =
+      probe!.connection.querySelector<HTMLElement>(".zah-save-bar");
+    expect(saveBar, "连接区缺少保存栏").to.exist;
+    expect(saveBar!.hidden, "未改动前保存栏应隐藏").to.equal(true);
+
+    setValue(nameInput()!, "手写的名称");
+    setValue(preset, urlOptions[0].value);
+    expect(nameInput()!.value, "已手改的名称被预设覆盖").to.equal("手写的名称");
+    expect(saveBar!.hidden, "改动后保存栏应出现").to.equal(false);
+
+    exactButton(probe!.connection, "取消").click();
+    expect(nameInput()!.value, "取消后名称没有回到已保存值").to.equal(
+      savedName,
+    );
+    expect(addressInput.value).to.equal(BASE_URL);
+    expect(preset.value, "取消后预设没有回到已保存值").to.equal(
+      customOption.value,
+    );
+    expect(saveBar!.hidden, "取消后保存栏应隐藏").to.equal(true);
+  });
+
+  it("更换密钥后保存自动拉取模型并渲染全部模型行；拉取只发一次", async function () {
     payload = modelsPayload(3);
     const keyInput = controls<HTMLInputElement>(
       probe!.connection,
       "input[type=password]",
     )[0];
     expect(keyInput, "连接区缺少密钥输入框").to.exist;
+    expect(keyInput.hidden, "已有密钥时输入框应隐藏").to.equal(true);
+    expect(
+      controls<HTMLElement>(probe!.connection, ".zah-key-mask")[0]?.hidden,
+      "已有密钥时掩码应可见",
+    ).to.equal(false);
+    exactButton(probe!.connection, "更换密钥").click();
+    expect(keyInput.hidden, "点更换密钥后输入框应出现").to.equal(false);
+    expect(keyInput.value, "更换时输入框应为空").to.equal("");
     setValue(keyInput, TEST_KEY);
 
-    const save = withText(
-      controls<HTMLButtonElement>(probe!.host, "button"),
-      "保存",
-    );
-    expect(save, "连接区缺少保存连接按钮").to.exist;
-    expect(save!.disabled, "填写密钥后保存连接按钮仍不可用").to.equal(false);
+    const save = exactButton(probe!.host, "保存");
+    expect(save, "连接区缺少保存按钮").to.exist;
+    expect(save!.disabled, "填写密钥后保存按钮仍不可用").to.equal(false);
     save!.click();
 
     await until(
@@ -437,8 +500,24 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       "保存后自动拉取模型请求",
     );
     await until(() => probe!.rows().length === 3, "保存后模型清单渲染 3 行");
+    await until(
+      () => exactButton(probe!.host, "保存").disabled,
+      "保存完成后保存栏收起",
+    );
     expect(probe!.rows(), "模型行数与 payload 不一致").to.have.lengthOf(3);
     expect(probe!.status.textContent).to.contain("拉取到 3 个模型");
+    expect(
+      requests.filter((request) => request.url.endsWith("/models")),
+      "保存后自动拉取应只发一次",
+    ).to.have.lengthOf(1);
+    expect(
+      controls<HTMLElement>(probe!.connection, ".zah-key-mask")[0]?.hidden,
+      "保存后已有密钥仍应只显示掩码",
+    ).to.equal(false);
+    expect(
+      probe!.connection.textContent ?? "",
+      "界面不应出现明文密钥",
+    ).to.not.contain(TEST_KEY);
   });
 
   it("搜索过滤模型列表且跨搜索保持勾选状态", async function () {
@@ -533,7 +612,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     ).to.equal(true);
   });
 
-  it("高级参数预填 0.2 / 4096 / 1，取消发送某参数后保存不再写入该键", async function () {
+  it("高级参数预填 0.2 / 4096 / 1，取消发送某参数后保存不再写入该键且不触发拉取", async function () {
     const paramInputs = controls<HTMLInputElement>(
       probe!.advanced,
       ".zah-param-toggle input",
@@ -569,24 +648,26 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     targetBox!.checked = false;
     targetBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
 
-    const save = withText(
-      controls<HTMLButtonElement>(probe!.host, "button"),
-      "保存",
-    );
-    expect(save, "缺少保存连接按钮").to.exist;
+    const save = exactButton(probe!.host, "保存");
+    expect(save, "缺少保存按钮").to.exist;
     expect(save!.disabled, "取消发送参数后保存按钮仍不可用").to.equal(false);
     save!.click();
 
     const deadline = Date.now() + 5000;
-    while (!requests.some((request) => request.url.endsWith("/models"))) {
+    while (save!.disabled === false) {
       if (Date.now() > deadline) {
         const status =
           probe!.connection.querySelector(".zah-pref-status")?.textContent ??
           "";
-        throw new Error(`保存连接未触发自动拉取：${status}`);
+        throw new Error(`保存未完成：${status}`);
       }
       await Zotero.Promise.delay(20);
     }
+    await Zotero.Promise.delay(150);
+    expect(
+      requests.filter((request) => request.url.endsWith("/models")),
+      "只改生成参数不应触发模型拉取",
+    ).to.have.lengthOf(0);
 
     const saved = JSON.stringify(await readProfiles());
     expect(saved, "取消发送后配置仍写入该参数键").to.not.contain(

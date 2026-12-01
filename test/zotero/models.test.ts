@@ -413,7 +413,7 @@ describe("模型拉取与连接测试（Seam 2a）", function () {
     await until(() => Boolean(probe!.status.textContent), "引导反馈");
 
     expect(probe.status.textContent).to.equal(
-      "尚未配置模型：请先新增配置、填写接口地址并添加模型",
+      "尚未配置模型：请先新建供应商配置、填写接口地址与密钥，保存后添加模型",
     );
     expect(requests).to.have.lengthOf(0);
   });

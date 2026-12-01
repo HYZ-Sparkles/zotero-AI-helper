@@ -31,12 +31,6 @@ import {
   restoreConversation,
   sweepExpiredTrash,
 } from "../../src/modules/conversation/trash";
-import {
-  CLEAR_CONFIRM_SUMMARY,
-  CLEAR_CONVERSATIONS_BUTTON_ID,
-  CLEAR_STATUS_ID,
-  mountClearConversations,
-} from "../../src/modules/prefs/diagnostics";
 import { imageFilePath } from "../../src/modules/images/store";
 import { pluginDataPath } from "../../src/modules/storage/file";
 import {
@@ -441,9 +435,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     expect(await isolatedCopiesOf(brokenKey)).to.have.lengthOf(1);
   });
 
-  it("清空全部对话要二次确认，回收站一起清掉而模型配置保留", async function () {
-    const win = Zotero.getMainWindow();
-    const doc: Document = win.document;
+  it("清空全部对话会连回收站一起清掉，而模型配置与上次使用配置保留", async function () {
     const profilesPath = pluginDataPath("profiles.json");
     const profilesBefore = (await IOUtils.exists(profilesPath))
       ? await rawRead(profilesPath)
@@ -466,48 +458,17 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     );
     const image = await imageFixture("trash-clear-image");
 
-    const host = doc.createElement("div");
-    host.id = "zah-clear-probe";
-    const button = doc.createElement("button");
-    button.id = CLEAR_CONVERSATIONS_BUTTON_ID;
-    button.type = "button";
-    button.textContent = "清空全部对话";
-    const status = doc.createElement("div");
-    status.id = CLEAR_STATUS_ID;
-    status.setAttribute("role", "status");
-    host.append(button, status);
-    doc.documentElement.append(host);
-    mountClearConversations(win as Window);
-
-    try {
-      button.click();
-      expect(status.textContent).to.equal(CLEAR_CONFIRM_SUMMARY);
-      expect(await IOUtils.exists(conversationFilePath(liveKey))).to.equal(
-        true,
-      );
-
-      button.click();
-      for (let attempt = 0; attempt < 40; attempt += 1) {
-        if (status.dataset.kind === "ok") {
-          break;
-        }
-        await Zotero.Promise.delay(50);
-      }
-      expect(status.dataset.kind).to.equal("ok");
-      expect(await IOUtils.exists(conversationFilePath(liveKey))).to.equal(
-        false,
-      );
-      expect(await IOUtils.exists(conversationFilePath(trashKey))).to.equal(
-        false,
-      );
-      expect(await IOUtils.exists(imageFilePath(image))).to.equal(false);
-      if (profilesBefore) {
-        expect(await rawRead(profilesPath)).to.equal(profilesBefore);
-      }
-      expect(readLastProfileId()).to.equal(lastProfileBefore);
-    } finally {
-      host.remove();
+    const result = await clearAllConversations();
+    expect(result.attachments).to.be.greaterThan(0);
+    expect(await IOUtils.exists(conversationFilePath(liveKey))).to.equal(false);
+    expect(await IOUtils.exists(conversationFilePath(trashKey))).to.equal(
+      false,
+    );
+    expect(await IOUtils.exists(imageFilePath(image))).to.equal(false);
+    if (profilesBefore) {
+      expect(await rawRead(profilesPath)).to.equal(profilesBefore);
     }
+    expect(readLastProfileId()).to.equal(lastProfileBefore);
   });
 
   it("清空全部对话的报告里给出附件数量", async function () {
