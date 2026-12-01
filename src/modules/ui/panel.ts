@@ -116,8 +116,8 @@ export function panelFor(body: HTMLElement): PanelActivation | null {
 function headerLabel(body: HTMLElement): HTMLElement | null {
   const host = body.closest("item-pane-custom-section");
   return (
+    host?.querySelector<HTMLElement>("collapsible-section .head .title") ??
     host?.querySelector<HTMLElement>("collapsible-section .head .label") ??
-    host?.querySelector<HTMLElement>("collapsible-section .label") ??
     null
   );
 }

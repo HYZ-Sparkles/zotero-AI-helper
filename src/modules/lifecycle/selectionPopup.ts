@@ -7,14 +7,20 @@ import {
   type SelectionMaterial,
 } from "../context/materials";
 import { getPageText, type PdfDocumentLike } from "../context/pageText";
+import { sectionHost, sectionPaneKey } from "./readerSection";
 
-const PANE_ID = "aipanel";
 const TRIGGER_LABEL = "问 AI";
 const FOCUS_RETRY_MS = 50;
 const FOCUS_RETRY_LIMIT = 40;
 
 type ReaderInstance = _ZoteroTypes.ReaderInstance;
 type MainWindow = _ZoteroTypes.MainWindow;
+
+/** 宿主 sidenav 按钮只需读到 data-pane 并能派发点击。 */
+interface SidenavButton {
+  getAttribute(name: string): string | null;
+  dispatchEvent(event: Event): boolean;
+}
 
 function readerPdfDocument(reader: ReaderInstance): PdfDocumentLike | null {
   const view = reader._iframeWindow as
@@ -40,11 +46,7 @@ function sectionBody(win: MainWindow): Element | null {
   const itemDetails = win.document.getElementById(
     `${win.Zotero_Tabs.selectedID}-context`,
   );
-  return (
-    itemDetails?.querySelector(
-      `item-pane-custom-section[data-pane="${PANE_ID}"] [data-type="body"]`,
-    ) ?? null
-  );
+  return sectionHost(itemDetails)?.querySelector('[data-type="body"]') ?? null;
 }
 
 function expandContextPane(win: MainWindow): void {
@@ -56,9 +58,18 @@ function expandContextPane(win: MainWindow): void {
 
 /** 走宿主 sidenav 自己的点击处理，激活 AI Helper section。 */
 function activateSection(win: MainWindow): void {
-  const button = win.ZoteroContextPane?.sidenav?.querySelector(
-    `.btn[data-pane="${PANE_ID}"]`,
-  );
+  const key = sectionPaneKey();
+  if (!key) {
+    return;
+  }
+  const sidenav = win.ZoteroContextPane?.sidenav;
+  const buttons = sidenav?.querySelectorAll(".btn") as unknown as
+    ArrayLike<SidenavButton> | undefined;
+  const button = buttons
+    ? Array.from(buttons).find(
+        (element) => element.getAttribute("data-pane") === key,
+      )
+    : undefined;
   if (!button) {
     return;
   }

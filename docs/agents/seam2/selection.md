@@ -1,6 +1,6 @@
 # Seam 2 手工验收 · 划选「问 AI」（#18）
 
-覆盖：`test/zotero/selection.test.ts`（草稿选段 chip、新替旧、移除、材料条与提问上下文里只固定选段/页码）与 `test/seam1/selection.test.ts`；只能手工：真实划选与「问 AI」点击、跨页选段、流式中再次划选、重启后的材料条。
+覆盖：`test/zotero/selection.test.ts`（草稿选段 chip、新替旧、移除、材料条与提问上下文里只固定选段/页码）与 `test/seam1/selection.test.ts`；入口的 DOM 查找（section 主体与 sidenav 按钮）由 `test/zotero/header-entry.test.ts` 覆盖，见 `docs/adr/0001` 的「section 的 paneID 被宿主命名空间化」；只能手工：真实划选与「问 AI」点击、跨页选段、流式中再次划选、重启后的材料条。
 
 ## 场景 2b · 跨页选段与携带全文互斥
 

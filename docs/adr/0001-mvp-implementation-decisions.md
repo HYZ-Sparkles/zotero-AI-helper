@@ -49,3 +49,13 @@
 宿主可能在短时间内连续触发同一个 section 的 `onRender`（打开 Reader tab、切换条目、sidenav 定位都会触发）。两次 `mountPanel` 共用模板里的 `[data-zah="thread"]` / `[data-zah="composer"]` 容器：并发挂载会各自 `replaceChildren()` 再各自追加，留下两份输入区；更糟的是 `readerSection` 的代次守卫会在旧挂载晚到时就地 `dispose()`，而 `dispose()` 清的是共享容器，于是把**已挂载的新面板**一起清空——表现为「点开侧边栏一片空白」，且没有任何报错。
 
 因此 `ui/panel.ts` 对同一 body 的挂载排队执行（`mountQueues`），并给每次挂载一个 `mountId` 写进容器的 `data-zah-mount`：`dispose()` 只在自己仍是容器当前主人时才清空 DOM。`test/zotero/panel-mount-race.test.ts` 并发挂载两次后断言只留一份输入区、卸载旧 handle 不影响当前面板。
+
+### section 的 paneID 被宿主命名空间化
+
+外部约束（Zotero 10.0.8 `omni.ja`）：`chrome/content/zotero/xpcom/pluginAPI/pluginAPIBase.mjs#_namespacedMainKey` 把插件注册的 `paneID` 换成 `CSS.escape("<pluginID>-<paneID>")` 写回注册表；`elements/itemDetails.js#renderCustomSections` 用它设 `item-pane-custom-section` 的 `data-pane`，`elements/itemPaneSidenav.js#addPane` 用它设 sidenav 按钮的 `data-pane`。DOM 里的值因此是 `zotero-ai-helper\@local\.invalid-aipanel`，不是注册时写的 `aipanel`。
+
+所以从 DOM 找本插件的 section / sidenav 按钮不能用固定选择器：`[data-pane="aipanel"]` 与 `.btn[data-pane="aipanel"]` 永远取不到，且取不到时是静默 no-op——点划选弹窗的「问 AI」什么都不发生（`selectionPopup.ts` 在 `sectionBody()` 为 null 时直接 return），sidenav 也不会被激活。section 宿主改用插件自己打的 `zah-section` class 找（`readerSection.ts#sectionHost`），sidenav 按钮按 `registerSection` 的返回值比对（`sectionPaneKey`）。`test/zotero/header-entry.test.ts` 在真实 Reader tab 里覆盖这两处。
+
+### section header 的标题节点是 `.head .title`
+
+外部约束（Zotero 10.0.8 `omni.ja` 的 `elements/collapsibleSection.js#init`）：header 是 `.head > .title-box > .title`（加 `.summary`），另有 `.twisty` 与 `section-custom-button`，**没有** `.label` 节点。对话列表靠点标题打开，`ui/panel.ts#headerLabel` 因此取 `.head .title`（`.head .label` 只作旧版回退）；取错时标题点击根本不会挂上监听，表现为「对话管理打不开」且没有任何报错。`test/zotero/header-entry.test.ts` 用合成点击断言 popover 出现；真实鼠标点击仍按 `docs/agents/seam2/conversations.md` 手工验收。

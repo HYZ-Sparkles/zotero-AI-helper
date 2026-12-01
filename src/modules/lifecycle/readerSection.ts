@@ -8,6 +8,29 @@ const handles = new WeakMap<HTMLElement, PanelHandle>();
 let paneKey: string | false = false;
 let renderGeneration = 0;
 
+/**
+ * 宿主把插件 section 的 paneID 命名空间化成 `<pluginID>-<paneID>`，`data-pane` 与 sidenav
+ * 按钮都用这个值，见 docs/adr/0001「section 的 paneID 被宿主命名空间化」。
+ */
+export function sectionPaneKey(): string | false {
+  return paneKey;
+}
+
+/**
+ * 上下文面板里本插件的 section。宿主会把 section 的 paneID 命名空间化成
+ * `<pluginID>-<paneID>`，所以用插件自己打上的 `zah-section` class 找，不拼 paneID，
+ * 见 docs/adr/0001「section 的 paneID 被宿主命名空间化」。
+ */
+export function sectionHost(
+  itemDetails: ParentNode | null | undefined,
+): HTMLElement | null {
+  return (
+    itemDetails?.querySelector<HTMLElement>(
+      "item-pane-custom-section.zah-section",
+    ) ?? null
+  );
+}
+
 function isMainWindowDocument(doc: Document): boolean {
   return Zotero.getMainWindow()?.document === doc;
 }
@@ -115,6 +138,8 @@ function applyNoCollapse(body: HTMLElement): void {
   }
   section.setAttribute("no-collapse", "");
   section.setAttribute("open", "");
+  // 宿主的 twisty 只在 render() 里同步 hidden，属性变了不会自己重绘。
+  section.querySelector<HTMLElement>(".twisty")?.setAttribute("hidden", "");
 }
 
 async function register(): Promise<void> {
