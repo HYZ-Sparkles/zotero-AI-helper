@@ -340,7 +340,12 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
 
   async function closePane(): Promise<void> {
     trySilently(() => win?.close());
+    // window.closed 在 close() 当刻就变 true，但窗口还在卸载；不复用正在关闭的窗口
     await until(() => !win || win.closed === true, "偏好面板窗口关闭");
+    await until(
+      () => !Services.wm.getMostRecentWindow("zotero:pref"),
+      "偏好面板窗口从窗口管理器移除",
+    );
   }
 
   before(async function () {
@@ -919,13 +924,16 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "重开后公共参数没填回表单",
     ).to.equal("");
 
-    const keyStatus =
-      connectionSlot().querySelector(".zah-pref-hint[role=status]")
-        ?.textContent ?? "";
+    // 密钥状态是异步解密后才写上的，等它出现再断言
+    const keyStatus = () =>
+      connectionSlot()
+        .querySelector(".zah-pref-hint[role=status]")
+        ?.textContent?.trim() ?? "";
+    await until(() => keyStatus() !== "", "重开后密钥状态文案就绪");
     expect(
       ["密钥已加密保存", "密钥以明文保存（系统密钥库不可用）"],
       "重开后密钥状态文案不对",
-    ).to.include(keyStatus.trim());
+    ).to.include(keyStatus());
     expect(
       connectionSlot().querySelector<HTMLInputElement>("input[type=password]")
         ?.hidden,
@@ -1081,6 +1089,46 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     button(connectionSlot(), "取消").click();
   });
 
+  it("悬停接口地址下拉不处于过渡中，原生下拉不会逐帧重建选项", async function () {
+    const endpoint = endpointSelect(connectionSlot());
+    // 只观察悬停本身：先等挂载期的样式过渡结束
+    await until(
+      () => endpoint.getAnimations().length === 0,
+      "接口地址下拉挂载期过渡结束",
+    );
+    const utils = (win as any).windowUtils;
+    expect(utils, "宿主窗口没有 windowUtils").to.exist;
+    const rect = endpoint.getBoundingClientRect();
+    utils.sendMouseEvent(
+      "mousemove",
+      Math.round(rect.left + 10),
+      Math.round(rect.top + rect.height / 2),
+      0,
+      0,
+      0,
+      false,
+      0,
+      0,
+    );
+    await until(() => endpoint.matches(":hover"), "合成指针落到接口地址下拉上");
+    const running: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      for (const animation of endpoint.getAnimations()) {
+        running.push(
+          String(
+            (animation as unknown as { transitionProperty?: string })
+              .transitionProperty ?? animation.playState,
+          ),
+        );
+      }
+      await Zotero.Promise.delay(25);
+    }
+    expect(
+      running,
+      "悬停接口地址下拉时它在播过渡：原生下拉按它的计算样式逐帧重建选项，表现为悬停灰高亮闪动",
+    ).to.deep.equal([]);
+  });
+
   it("切换当前配置时不重建配置下拉本身，模型下拉跟着切换；新建后仍能切回旧配置", async function () {
     await startCreate();
     setValue(nameInput(connectionSlot()), "第二个配置");
@@ -1115,6 +1163,8 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       nameInput(connectionSlot()).value,
       "切换后名称没有回到已保存值",
     ).to.equal(PROFILE_NAME);
+    // 上一步保存留下的「已保存」提示要占 2s，等它收起再看保存栏；有未保存改动时它不会收起。
+    await untilSaveBarHidden();
     expect(
       saveBar(connectionSlot()).hidden,
       "切换到已保存配置后不应显示保存栏",

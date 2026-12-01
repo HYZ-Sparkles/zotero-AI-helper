@@ -521,7 +521,6 @@
 
 .zah-pref-input,
 .zah-pref-textarea,
-.zah-pref-select,
 .zah-model-search,
 .zah-pref-button,
 .zah-pref-save,
@@ -533,5 +532,12 @@
     border-color var(--zah-pref-dur) var(--zah-pref-ease),
     background var(--zah-pref-dur) var(--zah-pref-ease),
     color var(--zah-pref-dur) var(--zah-pref-ease),
+    box-shadow var(--zah-pref-dur) var(--zah-pref-ease);
+}
+
+/* 原生下拉打开时按 select 的计算样式逐帧同步选项，过渡 background/color 会让选项反复重建、悬停灰高亮闪动。 */
+.zah-pref-select {
+  transition:
+    border-color var(--zah-pref-dur) var(--zah-pref-ease),
     box-shadow var(--zah-pref-dur) var(--zah-pref-ease);
 }

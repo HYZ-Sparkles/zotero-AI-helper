@@ -58,3 +58,4 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
 - 改回收站、清空全部、损坏隔离、附件移动/重命名、写盘失败前读 `seam2/trash.md`、`seam2/persistence.md`。
 - 改排版、公式、跟随与回到最新、输入框焦点前读 `seam2/layout.md`。
 - 改模型配置、拉取、连接测试、密钥与密钥库前读 `seam2/models.md`。
+- 改接口地址预设下拉、原生 select 弹层与悬停样式前读 `seam2/endpoint-select-hover.md`。
