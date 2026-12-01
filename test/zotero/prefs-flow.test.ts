@@ -4,6 +4,7 @@ import {
   ADD_MODELS_ID,
   DIAGNOSTICS_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
+  MODEL_VIEW_ADDED_ID,
   MODEL_VIEW_ADD_ID,
 } from "../../src/modules/prefs/modelWorkspace";
 import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
@@ -99,6 +100,10 @@ interface Probe {
   boxes(): HTMLInputElement[];
   click(id: string): void;
   showAddView(): void;
+  showAddedView(): void;
+  fetchButton(): HTMLButtonElement | null;
+  fetchStatus(): HTMLElement | null;
+  dirtyHint(): HTMLElement | null;
   remove(): void;
 }
 
@@ -182,15 +187,49 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
   let originalLastProfileId = "";
   let hadAddonGlobal = false;
   let payload: unknown = null;
-  let requests: Array<{ url: string; body: any }> = [];
+  let requests: Array<{
+    url: string;
+    body: any;
+    authorization: string | undefined;
+  }> = [];
+  let fixture: ProfilesDocument;
+  let fixtureProfileId = "";
+  /** 下一条 /models 请求挂起，直到测试显式放行。 */
+  let holdNextModels = false;
+  let heldModels: Array<() => void> = [];
+  /** /models 一律失败，用于就近错误用例。 */
+  let failModels = false;
+
+  /** 请求头名大小写不敏感：按小写比对，断言不依赖写法。 */
+  const headerValue = (
+    headers: Record<string, string> | undefined,
+    name: string,
+  ): string | undefined =>
+    Object.entries(headers ?? {}).find(
+      ([key]) => key.toLowerCase() === name,
+    )?.[1];
 
   const responder: Transport = async (url, init) => {
+    const headers = (init.headers ?? {}) as Record<string, string>;
     requests.push({
       url,
       body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+      authorization: headerValue(headers, "authorization"),
     });
+    // 挂起期间 payload 可能被改，响应体按请求发出时的值算。
+    const responsePayload = payload;
     if (url.endsWith("/models")) {
-      return new Response(JSON.stringify(payload), {
+      if (failModels) {
+        return new Response(JSON.stringify({ error: { message: "boom" } }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (holdNextModels) {
+        holdNextModels = false;
+        await new Promise<void>((resolve) => heldModels.push(resolve));
+      }
+      return new Response(JSON.stringify(responsePayload), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -265,6 +304,19 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
         expect(button, "模型区缺少添加模型视图").to.exist;
         button!.click();
       },
+      showAddedView: () => {
+        const button = doc.getElementById(
+          MODEL_VIEW_ADDED_ID,
+        ) as HTMLButtonElement | null;
+        expect(button, "模型区缺少已添加视图").to.exist;
+        button!.click();
+      },
+      fetchButton: () =>
+        doc.getElementById(FETCH_MODELS_BUTTON_ID) as HTMLButtonElement | null,
+      fetchStatus: () =>
+        models.querySelector<HTMLElement>(".zah-model-fetch-status"),
+      dirtyHint: () =>
+        models.querySelector<HTMLElement>(".zah-model-dirty-hint"),
       remove: () => {
         host.remove();
       },
@@ -300,8 +352,8 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     let document = upsertProfile(emptyProfilesDocument(), profile);
     document = upsertModel(document, profile.id, model);
     document = setDefaultModel(document, profile.id, model.id);
-    await writeProfiles(document);
-    writeLastProfileId(profile.id);
+    fixture = document;
+    fixtureProfileId = profile.id;
   });
 
   after(async function () {
@@ -319,6 +371,11 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
   beforeEach(async function () {
     requests = [];
     payload = modelsPayload(3);
+    holdNextModels = false;
+    heldModels = [];
+    failModels = false;
+    await writeProfiles(fixture);
+    writeLastProfileId(fixtureProfileId);
     probe = mountProbe();
     await until(
       () =>
@@ -656,5 +713,209 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       `"${temperatureKey}"`,
     );
     expect(saved, "未取消的 top_p 未写入配置").to.contain(`"${topPKey}"`);
+  });
+
+  const addressInput = () =>
+    controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
+      (input.placeholder ?? "").includes("https://"),
+    )!;
+  const saveButton = () =>
+    probe!.host.querySelector<HTMLButtonElement>(
+      "#zah-connection-slot .zah-pref-save",
+    )!;
+  const savedAddress = () => `${BASE_URL}/models`;
+
+  it("未保存时拉取与测试只读上次已保存的配置，保存后才切到新值", async function () {
+    setValue(addressInput(), "http://127.0.0.1:9999/v1");
+    exactButton(probe!.connection, "更换密钥").click();
+    const keyInput = controls<HTMLInputElement>(
+      probe!.connection,
+      "input[type=password]",
+    )[0];
+    setValue(keyInput, "screen-only-key");
+
+    await until(
+      () => probe!.dirtyHint()?.hidden === false,
+      "模型区持续提示已保存来源",
+    );
+    expect(probe!.dirtyHint()!.textContent).to.contain("使用已保存配置");
+
+    requests = [];
+    probe!.showAddView();
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => requests.some((request) => request.url.endsWith("/models")),
+      "拉取请求",
+    );
+    const fetchRequest = requests.find((request) =>
+      request.url.endsWith("/models"),
+    )!;
+    expect(fetchRequest.url, "拉取读了屏幕草稿的地址").to.equal(savedAddress());
+    expect(fetchRequest.authorization, "拉取读了屏幕草稿的密钥").to.equal(
+      `Bearer ${TEST_KEY}`,
+    );
+
+    requests = [];
+    probe!.showAddedView();
+    exactButton(probe!.models, "测试").click();
+    await until(
+      () => (probe!.models.textContent ?? "").includes("连接成功"),
+      "测试结果",
+    );
+    const chatRequest = requests.find((request) =>
+      request.url.endsWith("/chat/completions"),
+    )!;
+    expect(chatRequest.url, "测试读了屏幕草稿的地址").to.equal(
+      `${BASE_URL}/chat/completions`,
+    );
+    expect(chatRequest.authorization, "测试读了屏幕草稿的密钥").to.equal(
+      `Bearer ${TEST_KEY}`,
+    );
+    expect(chatRequest.body.model, "测试没有用已保存的默认模型").to.equal(
+      "flow-seed",
+    );
+    expect(
+      chatRequest.body.temperature,
+      "测试没有带上已保存的生效参数",
+    ).to.equal(0.2);
+    expect(chatRequest.body.top_p).to.equal(1);
+    expect(chatRequest.body.max_tokens).to.equal(undefined);
+
+    // 保存成功后请求切到新值。
+    requests = [];
+    saveButton().click();
+    await until(
+      () =>
+        requests.some((request) =>
+          request.url.startsWith("http://127.0.0.1:9999/v1/models"),
+        ),
+      "保存后自动用新地址拉取",
+    );
+    const afterSave = requests.find((request) =>
+      request.url.startsWith("http://127.0.0.1:9999/v1/models"),
+    )!;
+    expect(afterSave.authorization, "保存后拉取仍用旧密钥").to.equal(
+      "Bearer screen-only-key",
+    );
+  });
+
+  it("飞行中保存以最新值胜出，旧响应静默丢弃且不产生第二个草稿", async function () {
+    payload = modelsPayload(3);
+    holdNextModels = true;
+    probe!.showAddView();
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "旧拉取开始",
+    );
+
+    // 飞行中改地址并保存：保存触发的新拉取用新修订号。
+    payload = modelsPayload(2);
+    setValue(addressInput(), "http://127.0.0.1:9999/v1");
+    await until(() => saveButton().disabled === false, "改地址后保存按钮可用");
+    requests = [];
+    saveButton().click();
+    await until(() => probe!.rows().length === 2, "新修订号的拉取结果落地");
+    expect(probe!.status.textContent).to.contain("拉取到 2 个模型");
+
+    await until(() => heldModels.length > 0, "旧请求已发出");
+    heldModels.shift()!();
+    await Zotero.Promise.delay(200);
+    expect(probe!.rows(), "旧响应覆盖了新结果").to.have.lengthOf(2);
+    expect(probe!.fetchStatus()?.hidden, "旧响应报了错").to.equal(true);
+    expect(probe!.status.textContent, "旧响应给出了成功提示").to.contain(
+      "拉取到 2 个模型",
+    );
+    await until(
+      () => probe!.host.querySelector(".zah-save-bar")?.hasAttribute("hidden"),
+      "保存后不留下第二个草稿",
+    );
+    const stored = await readProfiles();
+    expect(stored.profiles, "旧响应产生了第二个配置草稿").to.have.lengthOf(1);
+    expect(stored.profiles[0].baseURL).to.equal("http://127.0.0.1:9999/v1");
+  });
+
+  it("拉取失败只在按钮旁一处提示，改地址后旧错误清除且只留重试", async function () {
+    failModels = true;
+    probe!.showAddView();
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchStatus()?.hidden === false,
+      "拉取失败就近提示",
+    );
+    const error = probe!.fetchStatus()!;
+    expect(error.textContent).to.contain("拉取失败");
+    expect(error.textContent).to.contain("服务端错误 500");
+    expect(
+      probe!.status.textContent,
+      "拉取失败同时出现在页面状态槽",
+    ).to.not.contain("拉取失败");
+    expect(
+      probe!.fetchButton()!.textContent?.trim(),
+      "失败后只给重试",
+    ).to.equal("重试");
+
+    setValue(addressInput(), "http://127.0.0.1:9999/v1");
+    await until(
+      () => probe!.fetchStatus()?.hidden === true,
+      "改地址后清除旧拉取错误",
+    );
+  });
+
+  it("不同配置的拉取互不阻塞：切换后原配置的响应回到原配置", async function () {
+    const other = createProfile({
+      name: "第二个配置",
+      baseURL: BASE_URL,
+      keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
+    });
+    await writeProfiles(upsertProfile(await readProfiles(), other));
+    probe!.remove();
+    probe = mountProbe();
+    await until(
+      () =>
+        controls<HTMLSelectElement>(probe!.connection, "select").some(
+          (select) =>
+            Array.from(select.options).some((option) =>
+              (option.textContent ?? "").includes("第二个配置"),
+            ),
+        ),
+      "配置下拉读回第二个配置",
+    );
+
+    payload = modelsPayload(3);
+    holdNextModels = true;
+    probe!.showAddView();
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "原配置拉取开始",
+    );
+
+    const profileSelect = controls<HTMLSelectElement>(
+      probe!.connection,
+      "select",
+    ).find((select) =>
+      Array.from(select.options).some((option) =>
+        (option.textContent ?? "").includes("第二个配置"),
+      ),
+    )!;
+    setValue(profileSelect, other.id);
+    await until(
+      () => probe!.fetchButton()?.disabled === false,
+      "另一配置的拉取按钮不被阻塞",
+    );
+    expect(probe!.rows(), "切换后继承了原配置的远程清单").to.have.lengthOf(0);
+
+    await until(() => heldModels.length > 0, "原配置请求已发出");
+    heldModels.shift()!();
+    await Zotero.Promise.delay(200);
+    expect(probe!.rows(), "原配置的响应污染了当前视图").to.have.lengthOf(0);
+    expect(
+      probe!.status.textContent,
+      "原配置的响应在当前视图给出提示",
+    ).to.equal("");
+
+    setValue(profileSelect, fixtureProfileId);
+    await until(() => probe!.rows().length === 3, "切回原配置后清单回到原配置");
   });
 });

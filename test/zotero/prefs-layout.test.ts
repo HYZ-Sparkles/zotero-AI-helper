@@ -6,6 +6,7 @@ import {
   mountModelWorkspace,
 } from "../../src/modules/prefs/modelWorkspace";
 import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
+import { SavedRevisions } from "../../src/modules/prefs/savedConfig";
 import {
   createProfile,
   emptyProfilesDocument,
@@ -220,6 +221,8 @@ describe("偏好面板布局（Seam 2a）", function () {
       profileId: () => profileId,
       creating: () => false,
       document: () => document,
+      dirty: () => false,
+      revisions: new SavedRevisions(),
       transport,
     });
 
