@@ -59,3 +59,9 @@
 ### section header 的标题节点是 `.head .title`
 
 外部约束（Zotero 10.0.8 `omni.ja` 的 `elements/collapsibleSection.js#init`）：header 是 `.head > .title-box > .title`（加 `.summary`），另有 `.twisty` 与 `section-custom-button`，**没有** `.label` 节点。对话列表靠点标题打开，`ui/panel.ts#headerLabel` 因此取 `.head .title`（`.head .label` 只作旧版回退）；取错时标题点击根本不会挂上监听，表现为「对话管理打不开」且没有任何报错。`test/zotero/header-entry.test.ts` 用合成点击断言 popover 出现；真实鼠标点击仍按 `docs/agents/seam2/conversations.md` 手工验收。
+
+### section 的 no-collapse 必须给真值
+
+外部约束（Zotero 10.0.8 `omni.ja` 的 `elements/collapsibleSection.js`）：`collapsible` 取 `!this.getAttribute("no-collapse")`，空字符串是假值，因此 `setAttribute("no-collapse", "")` 仍然是可折叠的；`.twisty` 的 `hidden` 只在宿主自己 `render()` 时同步，属性改了不会立刻重绘。
+
+结果是 header 上留着折叠箭头，点标题（以及标题右侧空白）走宿主的 `_handleClick`，把整个 AI Helper section 收起来——用户看到的是「点标题没反应，面板反而消失」。`readerSection.ts#applyNoCollapse` 因此写 `no-collapse="true"` 并直接给 `.twisty` 打 `hidden`；`test/zotero/header-entry.test.ts` 断言这两点。

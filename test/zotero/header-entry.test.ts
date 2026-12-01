@@ -182,4 +182,18 @@ describe("section 头部的入口（Seam 2a）", function () {
       "sidenav 按钮靠宿主返回的 paneID 激活 section",
     ).to.equal(true);
   });
+
+  it("section header 不提供折叠入口", async function () {
+    const section = await openPanel();
+    const collapsible = section.querySelector("collapsible-section");
+
+    expect(
+      collapsible?.hasAttribute("no-collapse"),
+      "section 不参与折叠",
+    ).to.equal(true);
+    expect(
+      collapsible?.querySelector(".twisty")?.hasAttribute("hidden"),
+      "twisty 应在挂载时就隐藏，而不是等宿主下一次重绘",
+    ).to.equal(true);
+  });
 });

@@ -125,6 +125,8 @@ function parentMetadata(item: Zotero.Item): {
 /**
  * section 使用 no-collapse 去掉 twisty 与折叠态；宿主宽度与展开状态由
  * `ZoteroContextPane` 管理，插件不写任何布局 pref。
+ *
+ * 值必须是真值：宿主判断 `!this.getAttribute("no-collapse")`，空字符串仍是可折叠。
  */
 function applyNoCollapse(body: HTMLElement): void {
   const host = body.closest("item-pane-custom-section");
@@ -136,7 +138,7 @@ function applyNoCollapse(body: HTMLElement): void {
   if (!section) {
     return;
   }
-  section.setAttribute("no-collapse", "");
+  section.setAttribute("no-collapse", "true");
   section.setAttribute("open", "");
   // 宿主的 twisty 只在 render() 里同步 hidden，属性变了不会自己重绘。
   section.querySelector<HTMLElement>(".twisty")?.setAttribute("hidden", "");
