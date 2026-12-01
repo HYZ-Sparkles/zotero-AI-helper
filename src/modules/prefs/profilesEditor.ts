@@ -641,19 +641,16 @@ export function mountProfilesEditor(win: Window): void {
   });
 
   modelAdd.addEventListener("click", () => {
-    void (async () => {
-      if (!profileId) {
-        return;
-      }
-      const model = createModel({ modelName: "" });
-      const next = upsertModel(current, profileId, model);
-      if (!(await persist(next))) {
-        return;
-      }
-      modelId = model.id;
-      render();
-      report("已新增模型，填写接口模型名后保存", "ok");
-    })();
+    if (!profileId) {
+      return;
+    }
+    // 只进内存：空模型名落盘会留下一条既不能提问也不能删除的脏模型，
+    // 由保存时的 emptyModelNameError 拦住。
+    const model = createModel({ modelName: "" });
+    current = upsertModel(current, profileId, model);
+    modelId = model.id;
+    render();
+    report("已新增模型，填写接口模型名后保存", "ok");
   });
 
   modelDelete.addEventListener("click", () => {

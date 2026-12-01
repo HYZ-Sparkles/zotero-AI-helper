@@ -510,6 +510,52 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     ).to.equal(persistedDefault!.modelName);
   });
 
+  it("新增模型只进内存，填名保存后才落盘", async function () {
+    const before = modelsOf(await readProfiles(), profileId);
+    button(advancedSlot(), "新增模型").click();
+
+    const modelSelect = selectors(advancedSlot())[0];
+    const labels = Array.from(modelSelect.options).map(
+      (option) => option.textContent ?? "",
+    );
+    expect(labels.length, "新增模型后下拉没有多出一项").to.equal(
+      before.length + 1,
+    );
+
+    const storedAfterAdd = modelsOf(await readProfiles(), profileId);
+    expect(
+      storedAfterAdd.map((model) => model.modelName).sort(),
+      "新增的空模型直接落盘了",
+    ).to.deep.equal(before.map((model) => model.modelName).sort());
+
+    const modelNameInput = Array.from(
+      advancedSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
+    ).find((input) => (input.placeholder ?? "").includes("glm-4.6"));
+    expect(modelNameInput, "高级设置区缺少接口模型名输入框").to.exist;
+    setValue(modelNameInput!, "fake-manual");
+    doc
+      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .click();
+
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId).some(
+          (model) => model.modelName === "fake-manual",
+        ),
+      "手输模型名保存后落盘",
+    );
+
+    // 还原现场：后面的用例按落盘模型数量断言模型菜单。
+    button(advancedSlot(), "删除模型").click();
+    await until(
+      async () =>
+        !modelsOf(await readProfiles(), profileId).some(
+          (model) => model.modelName === "fake-manual",
+        ),
+      "删除手输模型后落盘不再包含它",
+    );
+  });
+
   it("选中模型设为默认后只有它被标记为默认", async function () {
     const modelSelect = selectors(advancedSlot())[0];
     const beta = Array.from(modelSelect.options).find((option) =>
