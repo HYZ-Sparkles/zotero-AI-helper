@@ -5,6 +5,7 @@ import {
   defaultModelOf,
   emptyProfilesDocument,
   findModel,
+  insertModelAt,
   modelsOf,
   newModelId,
   newProfileId,
@@ -219,6 +220,45 @@ describe("配置与模型 CRUD", () => {
     expect(modelsOf(withoutFirst, kimi)[0].isDefault).toBe(true);
     expect(defaultModelOf(withoutFirst, kimi)?.id).toBe(kimiModels[1].id);
     expect(modelsOf(withoutFirst, magpie)).toHaveLength(2);
+  });
+
+  it("撤销移除按原位置放回模型，恢复的默认由调用方指定", () => {
+    const { document, magpie, glm4, glm5 } = twoProfiles();
+    const middle = createModel({ modelName: "glm-4.5" });
+    const withMiddle = upsertModel(document, magpie, middle);
+    expect(modelsOf(withMiddle, magpie).map((model) => model.id)).toEqual([
+      glm4.id,
+      glm5.id,
+      middle.id,
+    ]);
+
+    const removed = removeModel(withMiddle, magpie, glm4.id);
+    const restored = insertModelAt(removed, magpie, glm4, 0);
+
+    expect(modelsOf(restored, magpie).map((model) => model.id)).toEqual([
+      glm4.id,
+      glm5.id,
+      middle.id,
+    ]);
+    expect(
+      modelsOf(restored, magpie).filter((model) => model.isDefault),
+    ).toEqual(modelsOf(removed, magpie).filter((model) => model.isDefault));
+    expect(
+      modelsOf(setDefaultModel(restored, magpie, glm4.id), magpie)
+        .filter((model) => model.isDefault)
+        .map((model) => model.id),
+    ).toEqual([glm4.id]);
+  });
+
+  it("撤销移除时越界索引夹到末尾，重复 id 不重复插入", () => {
+    const { document, magpie, glm4 } = twoProfiles();
+    const removed = removeModel(document, magpie, glm4.id);
+    const restored = insertModelAt(removed, magpie, glm4, 99);
+    expect(modelsOf(restored, magpie).map((model) => model.id)).toEqual([
+      modelsOf(removed, magpie)[0].id,
+      glm4.id,
+    ]);
+    expect(insertModelAt(restored, magpie, glm4, 0)).toBe(restored);
   });
 
   it("设为默认只保留一个默认模型", () => {

@@ -591,6 +591,52 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     ).to.equal(true);
   });
 
+  it("模型详情与配置编辑器互斥：详情打开时配置表单只读，配置有草稿时进不了详情", function () {
+    const row = controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
+    expect(row, "已添加视图缺少模型行").to.exist;
+    exactButton(row, "编辑").click();
+
+    const detail =
+      probe!.models.querySelector<HTMLElement>(".zah-model-detail");
+    expect(detail, "点编辑没有进入模型详情").to.exist;
+    const summary = probe!.connection.querySelector<HTMLElement>(
+      ".zah-config-summary",
+    );
+    expect(summary, "进详情后没有配置只读摘要").to.exist;
+    expect(summary!.hidden, "进详情后配置只读摘要没有显示").to.equal(false);
+    const nameField = withText(
+      controls<HTMLElement>(probe!.connection, "input"),
+      "Magpie",
+    )!;
+    expect(
+      nameField.closest<HTMLElement>(".zah-pref-field")!.hidden,
+      "进详情后配置名称仍可编辑",
+    ).to.equal(true);
+    expect(
+      exactButton(probe!.connection, "新建供应商配置").parentElement!.hidden,
+      "进详情后仍能新建配置",
+    ).to.equal(true);
+
+    // 无改动返回：详情收起，配置表单解锁。
+    exactButton(probe!.models, "← 返回模型列表").click();
+    expect(
+      probe!.models.querySelector(".zah-model-detail"),
+      "无改动返回后仍停在详情",
+    ).to.not.exist;
+    expect(summary!.hidden, "返回后配置摘要仍显示").to.equal(true);
+
+    // 配置有草稿时进不了详情，同一时刻只留一份未保存内容。
+    setValue(nameField, "没保存的配置名");
+    exactButton(row, "编辑").click();
+    expect(
+      probe!.models.querySelector(".zah-model-detail"),
+      "配置有草稿时仍进入了模型详情",
+    ).to.not.exist;
+    expect(probe!.status.textContent, "没有提示先处理配置草稿").to.contain(
+      "请先保存或取消当前修改",
+    );
+  });
+
   it("高级参数预填 0.2 / 4096 / 1，取消发送某参数后保存不再写入该键且不触发拉取", async function () {
     const paramInputs = controls<HTMLInputElement>(
       probe!.advanced,

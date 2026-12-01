@@ -397,6 +397,7 @@
 }
 
 .zah-model-added-main {
+  display: flex;
   flex: 1 1 160px;
   min-width: 0;
 }
@@ -657,4 +658,154 @@
   transition:
     border-color var(--zah-pref-dur) var(--zah-pref-ease),
     box-shadow var(--zah-pref-dur) var(--zah-pref-ease);
+}
+
+.zah-model-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.zah-model-row-main:focus-visible,
+.zah-dialog-actions button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(47, 94, 196, 0.28);
+}
+
+.zah-model-added-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.zah-model-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid #e4e2e0;
+  border-radius: 6px;
+  background: #f6f5f4;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-model-undo-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.zah-model-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zah-model-detail > .zah-pref-heading {
+  margin: 0;
+}
+
+.zah-model-detail-id {
+  overflow-wrap: anywhere;
+  color: #2b2a29;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.zah-model-detail-summary {
+  font-size: 12px;
+  color: #2b2a29;
+}
+
+.zah-config-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #e4e2e0;
+  border-radius: 6px;
+  background: #faf9f8;
+}
+
+.zah-config-summary[hidden] {
+  display: none;
+}
+
+.zah-config-summary-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zah-config-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.zah-config-summary-label {
+  flex: 0 0 72px;
+  color: #5c5956;
+}
+
+.zah-config-summary-value {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #2b2a29;
+}
+
+.zah-config-summary-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.zah-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(43, 42, 41, 0.32);
+}
+
+.zah-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  padding: 16px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(43, 42, 41, 0.24);
+}
+
+.zah-dialog-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2b2a29;
+}
+
+.zah-dialog p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
 }

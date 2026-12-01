@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createModel, createProfile } from "../../src/modules/profiles/schema";
+import { createProfile } from "../../src/modules/profiles/schema";
 import { ENDPOINT_PRESETS } from "../../src/modules/prefs/endpoints";
 import {
   addressEdited,
   applyPresetToDraft,
   draftConnectionChanged,
   editDraftFromForm,
-  emptyModelNameError,
   newProfileDraft,
   profileDraftIsDirty,
   profileNameOrDefault,
@@ -163,29 +162,5 @@ describe("保存后是否自动拉取", () => {
         profile,
       ),
     ).toBe(true);
-  });
-});
-
-describe("emptyModelNameError", () => {
-  it("空模型名或全空格返回非空提示", () => {
-    expect(
-      emptyModelNameError([
-        createModel({ modelName: "deepseek-chat" }),
-        createModel({ modelName: "" }),
-      ]),
-    ).toBeTruthy();
-    expect(
-      emptyModelNameError([createModel({ modelName: "   " })]),
-    ).toBeTruthy();
-  });
-
-  it("全部有效或无模型时返回 null", () => {
-    expect(
-      emptyModelNameError([
-        createModel({ modelName: "deepseek-chat" }),
-        createModel({ modelName: "deepseek-reasoner" }),
-      ]),
-    ).toBeNull();
-    expect(emptyModelNameError([])).toBeNull();
   });
 });

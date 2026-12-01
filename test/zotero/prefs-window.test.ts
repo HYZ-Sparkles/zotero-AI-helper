@@ -6,6 +6,7 @@ import {
   emptyProfilesDocument,
   modelsOf,
 } from "../../src/modules/profiles/schema";
+import { resolveModel } from "../../src/modules/profiles/resolve";
 import {
   readLastProfileId,
   readProfiles,
@@ -310,6 +311,17 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     "";
   const modelRows = () =>
     Array.from(modelsSlot().querySelectorAll(".zah-model-row"));
+  const addedRows = () =>
+    Array.from(
+      modelsSlot().querySelectorAll<HTMLElement>(".zah-model-added-row"),
+    );
+  /** 按「默认」徽标认默认行：「设为默认」按钮文案也含默认两字。 */
+  const defaultRow = () =>
+    addedRows().find((row) =>
+      Array.from(row.querySelectorAll(".zah-badge")).some(
+        (badge) => (badge.textContent ?? "").trim() === "默认",
+      ),
+    );
   const modelBoxes = () =>
     Array.from(
       modelsSlot().querySelectorAll<HTMLInputElement>("input[type=checkbox]"),
@@ -578,7 +590,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     ).to.equal(undefined);
   });
 
-  it("勾选模型并添加后模型下拉出现可选项", async function () {
+  it("勾选模型并添加后已添加视图列出模型，首个自动成为默认，没有第二个默认选择器", async function () {
     for (const id of ["fake-alpha", "fake-beta"]) {
       const box = modelBoxes().find((candidate) => candidate.value === id);
       expect(box, `模型清单缺少 ${id} 勾选项`).to.exist;
@@ -604,37 +616,30 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "拉取到的多模态标记没有写进模型",
     ).to.equal(true);
 
-    const modelSelect = selectors(advancedSlot())[0];
-    expect(modelSelect, "高级设置区缺少默认模型下拉").to.exist;
-    const labels = Array.from(modelSelect.options).map(
-      (option) => option.textContent ?? "",
-    );
-    expect(labels.join("|"), "模型下拉没有出现刚添加的模型").to.contain(
-      "Alpha",
-    );
-    expect(labels.join("|")).to.contain("Beta");
+    // 唯一的默认模型入口在已添加行：高级设置里不再有模型下拉。
+    expect(
+      selectors(advancedSlot()),
+      "高级设置区仍有第二个默认模型选择器",
+    ).to.have.lengthOf(0);
 
     const persistedDefault = models.find((model) => model.isDefault);
     expect(persistedDefault, "添加模型后落盘里没有默认模型").to.exist;
-    expect(
-      modelSelect.selectedIndex,
-      "添加模型后默认模型下拉没有选中任何项",
-    ).to.be.greaterThanOrEqual(0);
-    expect(modelSelect.value, "默认模型下拉选中的不是落盘的默认模型").to.equal(
-      persistedDefault!.id,
+    const rows = addedRows();
+    expect(rows, "已添加视图没有列出刚添加的模型").to.have.lengthOf(2);
+    const marked = defaultRow();
+    expect(marked, "已添加视图没有标出默认模型").to.exist;
+    expect(marked!.textContent).to.contain(
+      persistedDefault!.displayName ?? persistedDefault!.modelName,
     );
-
-    const modelNameInput = Array.from(
-      advancedSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
-    ).find((input) => (input.placeholder ?? "").includes("glm-4.6"));
-    expect(modelNameInput, "高级设置区缺少接口模型名输入框").to.exist;
     expect(
-      modelNameInput!.value,
-      "默认模型下拉里的模型没有填进模型详情表单",
-    ).to.equal(persistedDefault!.modelName);
+      Array.from(marked!.querySelectorAll("button")).map((candidate) =>
+        (candidate.textContent ?? "").trim(),
+      ),
+      "默认模型行的操作不对",
+    ).to.include("测试");
   });
 
-  it("没有手动新增模型入口：模型只能从拉取结果添加，详情表单只改当前模型", async function () {
+  it("模型详情只改当前模型：保存后不新增条目、不触发拉取，配置表单同时只读", async function () {
     const before = modelsOf(await readProfiles(), profileId);
     expect(
       buttons(advancedSlot(), "新增模型"),
@@ -645,24 +650,55 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(text, "仍有手输模型名的兜底文案").to.not.contain("兜底");
     expect(text).to.not.contain("接口不支持 /models");
 
-    // 详情表单改的是当前模型的显示名：保存后不新增模型条目。
-    const modelSelect = selectors(advancedSlot())[0];
-    const current = before.find((model) => model.id === modelSelect.value)!;
-    const displayNameInput = Array.from(
-      advancedSlot().querySelectorAll<HTMLInputElement>("input[type=text]"),
-    ).find((input) => (input.placeholder ?? "").includes("侧边栏显示用"))!;
-    expect(displayNameInput, "高级设置区缺少显示名输入框").to.exist;
+    const current = before.find((model) => model.isDefault)!;
+    const row = addedRows().find((candidate) =>
+      (candidate.textContent ?? "").includes(
+        current.displayName ?? current.modelName,
+      ),
+    )!;
+    expect(row, "已添加视图缺少默认模型行").to.exist;
+    button(row, "编辑").click();
+
+    const detail = modelsSlot().querySelector<HTMLElement>(".zah-model-detail");
+    expect(detail, "点编辑没有进入模型详情").to.exist;
+
+    // 配置编辑器与详情互斥：字段隐藏，只剩只读摘要，没有配置保存栏。
+    expect(
+      nameInput(connectionSlot()).closest<HTMLElement>(".zah-pref-field")!
+        .hidden,
+      "进详情后名称仍可编辑",
+    ).to.equal(true);
+    expect(
+      endpointInput(connectionSlot()).closest<HTMLElement>(".zah-pref-field")!
+        .hidden,
+      "进详情后接口地址仍可编辑",
+    ).to.equal(true);
+    expect(
+      extraParamsInput(connectionSlot()).closest<HTMLElement>(
+        ".zah-pref-field",
+      )!.hidden,
+      "进详情后接口公共参数仍可编辑",
+    ).to.equal(true);
+    const summary = connectionSlot().querySelector<HTMLElement>(
+      ".zah-config-summary",
+    );
+    expect(summary, "进详情后没有只读摘要").to.exist;
+    expect(summary!.hidden, "只读摘要没有显示").to.equal(false);
+    expect(summary!.textContent).to.contain(PROFILE_NAME);
+    expect(summary!.textContent).to.contain(FAKE_BASE_URL);
+    expect(summary!.textContent).to.contain("••••");
+    expect(summary!.textContent).to.contain("正在编辑模型详情");
+    expect(saveBar(connectionSlot()).hidden, "详情态仍显示配置保存栏").to.equal(
+      true,
+    );
+
+    const displayNameInput = detail!.querySelector<HTMLInputElement>(
+      'input[placeholder*="侧边栏显示用"]',
+    )!;
     const renamed = `${current.displayName ?? current.modelName} 改名`;
     setValue(displayNameInput, renamed);
     server.requests.length = 0;
-    await until(
-      () => saveBar(connectionSlot()).hidden === false,
-      "改模型详情后出现保存栏",
-    );
-    doc
-      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
-      .click();
-
+    button(detail!, "保存模型").click();
     await until(
       async () =>
         modelsOf(await readProfiles(), profileId).some(
@@ -685,16 +721,34 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "只改模型详情不应触发模型拉取",
     ).to.have.lengthOf(0);
 
-    // 还原现场：后面的用例按显示名断言模型菜单。
-    await untilSaveBarHidden();
-    setValue(displayNameInput, current.displayName ?? current.modelName);
+    // 保存后回到列表，配置表单解锁。
     await until(
-      () => saveBar(connectionSlot()).hidden === false,
-      "改回显示名后出现保存栏",
+      () => modelsSlot().querySelector(".zah-model-detail") === null,
+      "保存模型后回到列表",
     );
-    doc
-      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
-      .click();
+    expect(
+      nameInput(connectionSlot()).closest<HTMLElement>(".zah-pref-field")!
+        .hidden,
+      "返回后名称仍锁定",
+    ).to.equal(false);
+    expect(
+      connectionSlot().querySelector<HTMLElement>(".zah-config-summary")!
+        .hidden,
+      "返回后只读摘要仍显示",
+    ).to.equal(true);
+
+    // 还原现场：后面的用例按显示名断言模型菜单。
+    const renamedRow = addedRows().find((candidate) =>
+      (candidate.textContent ?? "").includes(renamed),
+    )!;
+    button(renamedRow, "编辑").click();
+    setValue(
+      modelsSlot().querySelector<HTMLInputElement>(
+        'input[placeholder*="侧边栏显示用"]',
+      )!,
+      current.displayName ?? current.modelName,
+    );
+    button(modelsSlot(), "保存模型").click();
     await until(
       async () =>
         modelsOf(await readProfiles(), profileId).some(
@@ -706,14 +760,16 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     );
   });
 
-  it("选中模型设为默认后只有它被标记为默认", async function () {
-    const modelSelect = selectors(advancedSlot())[0];
-    const beta = Array.from(modelSelect.options).find((option) =>
-      (option.textContent ?? "").includes("Beta"),
-    );
-    expect(beta, "模型下拉缺少 Beta").to.exist;
-    setValue(modelSelect, beta!.value);
-    button(advancedSlot(), "设为默认").click();
+  it("在已添加行设为默认后只有它被标记为默认，侧边栏解析到新默认", async function () {
+    expect(
+      selectors(advancedSlot()),
+      "高级设置仍有第二个默认模型选择器",
+    ).to.have.lengthOf(0);
+    const betaRow = addedRows().find((row) =>
+      (row.textContent ?? "").includes("Beta"),
+    )!;
+    expect(betaRow, "已添加视图缺少 Beta 行").to.exist;
+    button(betaRow, "设为默认").click();
 
     await until(
       async () =>
@@ -728,12 +784,20 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       models.filter((model) => model.isDefault).map((model) => model.modelName),
       "默认模型标记不唯一或落错",
     ).to.deep.equal(["fake-beta"]);
-    const labels = Array.from(selectors(advancedSlot())[0].options).map(
-      (option) => option.textContent ?? "",
-    );
-    expect(labels.join("|"), "默认模型没有在下拉里标出").to.contain(
-      "Beta（默认）",
-    );
+    const marked = defaultRow();
+    expect(marked, "已添加行没有把新默认标出来").to.exist;
+    expect(marked!.textContent, "新默认不是 Beta").to.contain("Beta");
+    expect(
+      Array.from(marked!.querySelectorAll("button")).map((candidate) =>
+        (candidate.textContent ?? "").trim(),
+      ),
+      "新默认行没有测试动作",
+    ).to.include("测试");
+    // 侧边栏按落盘解析默认模型：设默认后立刻生效。
+    expect(
+      resolveModel(await readProfiles(), profileId)?.model.modelName,
+      "侧边栏没有用新默认模型",
+    ).to.equal("fake-beta");
   });
 
   it("已有密钥只显示掩码与更换入口，更换时输入框为空，取消更换回到掩码", async function () {
@@ -945,21 +1009,19 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "重开后已有密钥仍应只显示掩码",
     ).to.equal(true);
 
-    const labels = Array.from(selectors(advancedSlot())[0].options).map(
-      (option) => option.textContent ?? "",
-    );
-    expect(labels.join("|"), "重开后模型下拉丢了模型").to.contain("Alpha");
-    expect(labels.join("|"), "重开后默认模型标记丢了").to.contain(
-      "Beta（默认）",
-    );
-    const reopenedSelect = selectors(advancedSlot())[0];
+    const reopened = addedRows();
     expect(
-      reopenedSelect.selectedIndex,
-      "重开后默认模型下拉没有选中默认模型",
-    ).to.be.greaterThanOrEqual(0);
+      reopened.map((row) => row.textContent ?? "").join("|"),
+      "重开后已添加视图丢了模型",
+    ).to.contain("Alpha");
     expect(
-      reopenedSelect.options[reopenedSelect.selectedIndex].textContent,
-    ).to.contain("Beta（默认）");
+      reopened.map((row) => row.textContent ?? "").join("|"),
+      "重开后默认模型标记丢了",
+    ).to.contain("Beta");
+    expect(
+      defaultRow()?.textContent ?? "",
+      "重开后标为默认的不是 Beta",
+    ).to.contain("Beta");
   });
 
   it("侧边栏模型菜单能切到面板里添加的模型", async function () {
@@ -1062,7 +1124,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       expect(round, "开关面板后 pane 里的挂载实例累积").to.deep.equal(first);
     }
     expect(first.pickers, "模型清单容器重复").to.equal(1);
-    expect(first.textareas, "textarea 数量异常").to.equal(2);
+    expect(first.textareas, "textarea 数量异常").to.equal(1);
   });
 
   it("浏览接口预设选项时下拉不被摘出文档，地址输入框常驻", function () {
@@ -1180,17 +1242,16 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "切换到已保存配置后不应显示保存栏",
     ).to.equal(true);
 
-    const modelSelect = selectors(advancedSlot())[0];
-    const labels = Array.from(modelSelect.options).map(
-      (option) => option.textContent ?? "",
-    );
-    expect(labels.join("|"), "切换配置后模型下拉没有跟着切换").to.contain(
-      "Alpha",
-    );
     expect(
-      modelSelect.options[modelSelect.selectedIndex].textContent,
-      "切换配置后选中的不是落盘默认模型",
-    ).to.contain("Beta（默认）");
+      addedRows()
+        .map((row) => row.textContent ?? "")
+        .join("|"),
+      "切换配置后模型区没有跟着切换",
+    ).to.contain("Alpha");
+    expect(
+      defaultRow()?.textContent ?? "",
+      "切换配置后标为默认的不是落盘默认模型",
+    ).to.contain("Beta");
 
     setValue(select, extraId);
     await until(
@@ -1201,10 +1262,52 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       nameInput(connectionSlot()).value,
       "切到第二个配置后名称不对",
     ).to.equal("第二个配置");
-    button(doc, "删除配置").click();
+
+    // 删除配置先出确认层：默认焦点在取消，危险按钮叫「删除配置」。
+    button(connectionSlot(), "删除这个配置…").click();
+    const dialog = () => doc.querySelector<HTMLElement>('[role="dialog"]');
+    await until(() => dialog() !== null, "删除配置的确认层出现");
+    expect(
+      dialog()!.textContent,
+      "没有模型时不应声称有模型被移除",
+    ).to.not.contain("个模型会一起移除");
+    expect(
+      dialog()!.textContent,
+      "确认层没有说明已有对话会回退到哪里",
+    ).to.contain("已有对话会保留，但会回退到「真实面板假接口」");
+    const cancelChoice = dialog()!.querySelector<HTMLButtonElement>(
+      '[data-choice="cancel"]',
+    )!;
+    expect(cancelChoice.textContent?.trim()).to.equal("取消");
+    expect(doc.activeElement, "删除配置确认层的默认焦点不在取消").to.equal(
+      cancelChoice,
+    );
+    const confirmChoice = dialog()!.querySelector<HTMLButtonElement>(
+      '[data-choice="confirm"]',
+    )!;
+    expect(confirmChoice.textContent?.trim(), "危险按钮名字不对").to.equal(
+      "删除配置",
+    );
+    expect(confirmChoice.className, "危险按钮没有危险样式").to.contain(
+      "zah-pref-danger",
+    );
+
+    // 取消不删除。
+    cancelChoice.click();
+    await until(() => dialog() === null, "点取消后确认层收起");
+    expect(
+      (await readProfiles()).profiles.length,
+      "取消后仍删除了配置",
+    ).to.equal(2);
+
+    button(connectionSlot(), "删除这个配置…").click();
+    await until(() => dialog() !== null, "再次打开确认层");
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="confirm"]')!
+      .click();
     await until(
       async () => (await readProfiles()).profiles.length === 1,
-      "删除多建的配置",
+      "确认后删除多建的配置",
     );
     expect(
       profileSelect(connectionSlot()).value,
@@ -1236,15 +1339,54 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(fieldValue(connectionSlot(), "名称"), "取消后不应残留报错").to.equal(
       "",
     );
-    const modelSelect = selectors(advancedSlot())[0];
     expect(
-      Array.from(modelSelect.options)
-        .map((o) => o.textContent ?? "")
+      addedRows()
+        .map((row) => row.textContent ?? "")
         .join("|"),
-      "取消新建后模型下拉应恢复",
+      "取消新建后已添加视图应恢复",
     ).to.contain("Alpha");
     expect((await readProfiles()).profiles.length, "取消新建不应落盘").to.equal(
       1,
     );
+  });
+
+  it("删除最后一个配置要确认，删除后回到普通空态表单", async function () {
+    const modelCount = modelsOf(await readProfiles(), profileId).length;
+    expect(modelCount, "预置模型数量").to.be.greaterThan(0);
+    button(connectionSlot(), "删除这个配置…").click();
+    const dialog = () => doc.querySelector<HTMLElement>('[role="dialog"]');
+    await until(() => dialog() !== null, "删除最后一个配置的确认层出现");
+    expect(
+      dialog()!.textContent,
+      "确认层没有说明这个配置下的模型会被移除",
+    ).to.contain(`这个配置下的 ${modelCount} 个模型会一起移除`);
+    expect(
+      dialog()!.textContent,
+      "没有其他可用配置时对话后果说明不准确",
+    ).to.contain("已有对话会保留，但新建有效配置前不能继续提问");
+    expect(dialog()!.textContent).to.not.contain("回退到");
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="confirm"]')!
+      .click();
+
+    await until(
+      async () => (await readProfiles()).profiles.length === 0,
+      "删除最后一个配置",
+    );
+    expect(
+      profileSelect(connectionSlot()).options[0].textContent,
+      "删除最后一个配置后没有回到普通空态表单",
+    ).to.contain("新建供应商配置（未保存）");
+    expect(nameInput(connectionSlot()).value).to.equal("");
+    expect(endpointInput(connectionSlot()).value).to.equal("");
+    expect(
+      doc.querySelector<HTMLButtonElement>(
+        "#zah-connection-slot .zah-pref-save",
+      )?.textContent,
+      "空态表单的保存按钮文案不对",
+    ).to.contain("创建供应商配置");
+    expect(modelRows().length, "空态仍渲染远程清单").to.equal(0);
+    expect(addedRows().length, "空态仍渲染已添加模型").to.equal(0);
+    expect(modelsSlot().textContent).to.contain("保存后自动拉取模型");
   });
 });

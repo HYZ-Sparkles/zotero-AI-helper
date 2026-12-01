@@ -117,9 +117,12 @@ interface Probe {
   remove(): void;
 }
 
-async function until(check: () => boolean, message: string): Promise<void> {
+async function until(
+  check: () => boolean | Promise<boolean>,
+  message: string,
+): Promise<void> {
   const deadline = Date.now() + 5000;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > deadline) {
       throw new Error(`等待超时：${message}`);
     }
@@ -175,6 +178,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       now?: () => number;
       profileId?: () => string;
       creating?: () => boolean;
+      profileDraftDirty?: () => boolean;
+      detailLog?: boolean[];
     } = {},
   ): Probe => {
     const doc: Document = win.document;
@@ -193,9 +198,11 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       profileId: options.profileId ?? (() => profileId),
       creating: options.creating ?? (() => false),
       document: () => document,
+      profileDraftDirty: options.profileDraftDirty,
       onDocumentChanged: (next) => {
         document = next;
       },
+      onDetailChanged: (open) => options.detailLog?.push(open),
       transport,
       now: options.now,
     };
@@ -551,11 +558,11 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(rows[0].textContent).to.contain("默认");
     exactButton(rows[0], "测试");
     expect(
-      Array.from(rows[1].querySelectorAll("button")).map((button) =>
-        (button.textContent ?? "").trim(),
-      ),
-      "非默认模型行不该有测试动作",
-    ).to.deep.equal([]);
+      Array.from(
+        rows[1].querySelectorAll(".zah-model-added-actions button"),
+      ).map((button) => (button.textContent ?? "").trim()),
+      "非默认模型行的操作不对",
+    ).to.deep.equal(["设为默认", "编辑", "移除"]);
   });
 
   it("唯一「全选」覆盖全部未添加模型：跨分页、忽略搜索，计数真实，清除清空全部", async function () {
@@ -592,6 +599,406 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     clear.click();
     await until(() => probe!.count().includes("已选 0 个"), "清除选择清空全部");
     expect(probe.count()).to.contain("共 11 个");
+  });
+
+  it("设默认的唯一入口在已添加行：默认行只有测试，其余行有设为默认；设完测试跟着换行", async function () {
+    const extra = createModel({
+      modelName: "seam2-extra",
+      displayName: "Extra",
+    });
+    document = upsertModel(document, profileId, extra);
+    probe = mountProbe(responder);
+
+    const actionsOf = (index: number) => {
+      const row = probe!.addedRows()[index];
+      return Array.from(
+        row.querySelectorAll(".zah-model-added-actions button"),
+      ).map((button) => (button.textContent ?? "").trim());
+    };
+    expect(actionsOf(0), "默认行的操作不对").to.include("测试");
+    expect(actionsOf(0), "默认行仍有第二个设默认入口").to.not.include(
+      "设为默认",
+    );
+    expect(actionsOf(1), "非默认行缺少设为默认").to.include("设为默认");
+    expect(actionsOf(1), "非默认行不该有测试动作").to.not.include("测试");
+    expect(actionsOf(1)).to.include("编辑");
+    expect(actionsOf(1)).to.include("移除");
+
+    exactButton(probe.addedRows()[1], "设为默认").click();
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId).some(
+          (model) => model.modelName === "seam2-extra" && model.isDefault,
+        ),
+      "设为默认后落盘",
+    );
+    const models = modelsOf(await readProfiles(), profileId);
+    expect(
+      models.filter((model) => model.isDefault).map((model) => model.modelName),
+      "默认模型标记不唯一",
+    ).to.deep.equal(["seam2-extra"]);
+
+    // 测试按钮跟着新的默认模型走。
+    expect(actionsOf(1), "设默认后新默认行没有测试动作").to.include("测试");
+    expect(actionsOf(0), "旧默认行仍留着测试动作").to.not.include("测试");
+    requests = [];
+    exactButton(probe.addedRows()[1], "测试").click();
+    await until(
+      () => (probe!.addedRows()[1]?.textContent ?? "").includes("连接"),
+      "新默认模型的测试反馈",
+    );
+    expect(requests[0].body.model, "测试没有跟随当前默认模型").to.equal(
+      "seam2-extra",
+    );
+  });
+
+  it("移除立即落盘并可撤销：撤销恢复原位置与原默认，提示说明对话回退", async function () {
+    const middle = createModel({
+      modelName: "seam2-middle",
+      displayName: "Middle",
+    });
+    const extra = createModel({
+      modelName: "seam2-extra",
+      displayName: "Extra",
+    });
+    document = upsertModel(document, profileId, middle);
+    document = upsertModel(document, profileId, extra);
+    const before = modelsOf(document, profileId);
+    probe = mountProbe(responder);
+    expect(probe.addedRows()).to.have.lengthOf(3);
+
+    exactButton(probe.addedRows()[1], "移除").click();
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 2,
+      "移除立即落盘",
+    );
+    expect(
+      modelsOf(await readProfiles(), profileId).map((model) => model.modelName),
+      "移除的模型不对",
+    ).to.deep.equal(["seam2-seed", "seam2-extra"]);
+
+    const undo = probe.slot.querySelector<HTMLElement>(".zah-model-undo");
+    expect(undo, "移除后没有撤销条").to.exist;
+    expect(undo!.textContent).to.contain("已移除「Middle」");
+    expect(undo!.textContent, "没有说明已有对话的去向").to.contain(
+      "已有对话会回退到默认模型「Seeded」",
+    );
+    exactButton(undo!, "撤销").click();
+
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 3,
+      "撤销后恢复模型",
+    );
+    const restored = modelsOf(await readProfiles(), profileId);
+    expect(
+      restored.map((model) => model.modelName),
+      "撤销没有恢复原位置",
+    ).to.deep.equal(before.map((model) => model.modelName));
+    expect(
+      restored
+        .filter((model) => model.isDefault)
+        .map((model) => model.modelName),
+      "撤销没有恢复原默认",
+    ).to.deep.equal(["seam2-seed"]);
+    expect(probe.slot.querySelector(".zah-model-undo"), "撤销后撤销条仍在").to
+      .not.exist;
+  });
+
+  it("移除默认模型时由现有规则接棒，撤销把默认一起恢复", async function () {
+    const extra = createModel({
+      modelName: "seam2-extra",
+      displayName: "Extra",
+    });
+    document = upsertModel(document, profileId, extra);
+    probe = mountProbe(responder);
+
+    exactButton(probe.addedRows()[0], "移除").click();
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId).some(
+          (model) => model.modelName === "seam2-extra" && model.isDefault,
+        ),
+      "默认接棒",
+    );
+    expect(
+      modelsOf(await readProfiles(), profileId).map((model) => model.modelName),
+    ).to.deep.equal(["seam2-extra"]);
+    expect(probe.slot.textContent, "接棒后没有把新默认标出来").to.contain(
+      "默认",
+    );
+
+    exactButton(
+      probe.slot.querySelector<HTMLElement>(".zah-model-undo")!,
+      "撤销",
+    ).click();
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 2,
+      "撤销恢复默认模型",
+    );
+    expect(
+      modelsOf(await readProfiles(), profileId)
+        .filter((model) => model.isDefault)
+        .map((model) => model.modelName),
+      "撤销没有把默认一起恢复",
+    ).to.deep.equal(["seam2-seed"]);
+  });
+
+  it("移除最后一个模型后提示该配置暂不可提问", async function () {
+    probe = mountProbe(responder);
+    exactButton(probe.addedRows()[0], "移除").click();
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 0,
+      "移除唯一模型",
+    );
+    const undo = probe.slot.querySelector<HTMLElement>(".zah-model-undo");
+    expect(undo, "移除后没有撤销条").to.exist;
+    expect(undo!.textContent).to.contain("已移除「Seeded」");
+    expect(undo!.textContent, "空配置的对话去向说明不准确").to.contain(
+      "已有对话会保留，但该配置下暂不可提问",
+    );
+    expect(probe.slot.textContent).to.contain("还没有添加模型");
+  });
+
+  it("打开已添加模型进详情：接口模型名只读、生成参数只给摘要、只有一条保存模型操作栏", function () {
+    const detailLog: boolean[] = [];
+    probe = mountProbe(responder, { detailLog });
+
+    const rowMain = probe
+      .addedRows()[0]
+      .querySelector<HTMLButtonElement>(".zah-model-row-main");
+    expect(rowMain, "已添加行缺少打开详情的入口").to.exist;
+    rowMain!.click();
+
+    const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail");
+    expect(detail, "点已添加行没有进入模型详情").to.exist;
+    expect(detailLog, "面板没有收到详情状态").to.deep.equal([true]);
+    expect(probe.addedRows(), "详情态仍渲染已添加列表").to.have.lengthOf(0);
+    expect(
+      win.document.getElementById("zah-model-view-added"),
+      "详情态仍有第二个视图切换入口",
+    ).to.not.exist;
+    expect(
+      win.document.getElementById("zah-model-detail-back")?.textContent,
+      "详情缺少返回模型列表的入口",
+    ).to.contain("返回模型列表");
+
+    // 接口模型名只读：详情里没有任何输入框承载它。
+    const readOnlyName = detail!.querySelector(".zah-model-detail-id");
+    expect(readOnlyName?.textContent, "详情没有显示接口模型名").to.equal(
+      "seam2-seed",
+    );
+    expect(
+      Array.from(detail!.querySelectorAll("input")).map((input) => input.value),
+      "接口模型名出现在可编辑输入框里",
+    ).to.not.include("seam2-seed");
+
+    // 生成参数只有可读摘要，没有开关与数值输入（属 #35）。
+    const gen = detail!.querySelector<HTMLElement>(".zah-model-detail-gen");
+    expect(gen, "详情缺少生成参数摘要").to.exist;
+    expect(gen!.textContent, "生成参数摘要不是 ADR 0002 的措辞").to.contain(
+      "未自定义（使用接口默认）",
+    );
+    expect(
+      gen!.querySelectorAll("input, select, textarea"),
+      "生成参数摘要里出现了可编辑控件",
+    ).to.have.lengthOf(0);
+    expect(detail!.textContent, "详情提前做了生成参数开关").to.not.contain(
+      "temperature",
+    );
+
+    // 只有一条保存模型操作栏。
+    const bars = detail!.querySelectorAll(".zah-save-bar");
+    expect(bars, "详情有多条保存栏").to.have.lengthOf(1);
+    const save = exactButton(detail!, "保存模型");
+    expect(save.disabled, "没有改动时保存模型仍可点").to.equal(true);
+    expect(detail!.textContent).to.contain("没有更改");
+  });
+
+  it("保存模型只提交显示名、上下文窗口、能力与思考参数，供应商配置不受影响", async function () {
+    const detailLog: boolean[] = [];
+    probe = mountProbe(responder, { detailLog });
+    const before = await readProfiles();
+    const beforeProfile = before.profiles[0];
+    const beforeModel = modelsOf(before, profileId)[0];
+
+    exactButton(probe.addedRows()[0], "编辑").click();
+    const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail")!;
+    const displayName = detail.querySelector<HTMLInputElement>(
+      'input[placeholder*="侧边栏显示用"]',
+    )!;
+    expect(displayName, "详情缺少显示名输入框").to.exist;
+    displayName.value = "改过的名字";
+    displayName.dispatchEvent(new win.Event("input", { bubbles: true }));
+    const contextWindow = detail.querySelector<HTMLInputElement>(
+      'input[placeholder*="token 数"]',
+    )!;
+    contextWindow.value = "64000";
+    contextWindow.dispatchEvent(new win.Event("input", { bubbles: true }));
+    const multimodal = Array.from(
+      detail.querySelectorAll<HTMLElement>(".zah-pref-checkbox"),
+    )
+      .find((label) => (label.textContent ?? "").includes("支持图片输入"))!
+      .querySelector("input")!;
+    multimodal.checked = false;
+    multimodal.dispatchEvent(new win.Event("change", { bubbles: true }));
+    const reasoning = detail.querySelector<HTMLTextAreaElement>("textarea")!;
+    reasoning.value = '{"reasoning_effort":"low"}';
+    reasoning.dispatchEvent(new win.Event("input", { bubbles: true }));
+
+    expect(
+      exactButton(detail, "保存模型").disabled,
+      "有改动后保存模型仍不可用",
+    ).to.equal(false);
+    exactButton(detail, "保存模型").click();
+
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId)[0]?.displayName ===
+        "改过的名字",
+      "保存模型落盘",
+    );
+    const after = await readProfiles();
+    const afterModel = modelsOf(after, profileId)[0];
+    expect(afterModel.modelName, "保存模型改了接口模型名").to.equal(
+      beforeModel.modelName,
+    );
+    expect(afterModel.contextWindow).to.equal(64000);
+    expect(afterModel.multimodal).to.equal(false);
+    expect(afterModel.showReasoning).to.equal(beforeModel.showReasoning);
+    expect(afterModel.reasoningParams).to.deep.equal({
+      reasoning_effort: "low",
+    });
+    expect(afterModel.isDefault, "保存模型改动了默认标记").to.equal(
+      beforeModel.isDefault,
+    );
+    expect(
+      modelsOf(after, profileId),
+      "保存模型多出或少了模型条目",
+    ).to.have.lengthOf(1);
+    expect(after.profiles[0], "保存模型改动了供应商配置").to.deep.equal(
+      beforeProfile,
+    );
+
+    await until(
+      () => probe!.slot.querySelector(".zah-model-detail") === null,
+      "保存模型后回到列表",
+    );
+    expect(detailLog, "面板没有收到详情关闭").to.deep.equal([true, false]);
+    const row = probe.addedRows()[0];
+    expect(row.textContent, "回到列表后没有显示新显示名").to.contain(
+      "改过的名字",
+    );
+    expect(row.textContent, "回到列表后没有显示新上下文窗口").to.contain("64K");
+  });
+
+  it("详情里无效的上下文窗口与思考参数留在原页并就近报错", async function () {
+    probe = mountProbe(responder);
+    exactButton(probe.addedRows()[0], "编辑").click();
+    const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail")!;
+    const contextWindow = detail.querySelector<HTMLInputElement>(
+      'input[placeholder*="token 数"]',
+    )!;
+    contextWindow.value = "很多";
+    contextWindow.dispatchEvent(new win.Event("input", { bubbles: true }));
+    exactButton(detail, "保存模型").click();
+
+    const contextError = contextWindow
+      .closest(".zah-pref-field")
+      ?.querySelector<HTMLElement>(".zah-pref-error");
+    expect(contextError?.hidden, "上下文窗口无效时没有就近报错").to.equal(
+      false,
+    );
+    expect(contextError!.textContent).to.contain("数字");
+    expect(probe.slot.querySelector(".zah-model-detail"), "无效保存离开了详情")
+      .to.exist;
+
+    contextWindow.value = "32000";
+    contextWindow.dispatchEvent(new win.Event("input", { bubbles: true }));
+    const reasoning = detail.querySelector<HTMLTextAreaElement>("textarea")!;
+    reasoning.value = "[1,2]";
+    reasoning.dispatchEvent(new win.Event("input", { bubbles: true }));
+    exactButton(detail, "保存模型").click();
+    const reasoningError = reasoning
+      .closest(".zah-pref-field")
+      ?.querySelector<HTMLElement>(".zah-pref-error");
+    expect(reasoningError?.hidden, "思考参数不是对象时没有就近报错").to.equal(
+      false,
+    );
+    expect(reasoningError!.textContent).to.contain("JSON");
+    expect(
+      modelsOf(await readProfiles(), profileId)[0].contextWindow,
+      "无效保存仍写入了上下文窗口",
+    ).to.equal(128000);
+  });
+
+  it("详情有未保存内容时返回被未保存保护拦住：取消留下，放弃修改才返回", async function () {
+    probe = mountProbe(responder);
+    exactButton(probe.addedRows()[0], "编辑").click();
+    const detail = () =>
+      probe!.slot.querySelector<HTMLElement>(".zah-model-detail");
+    const displayName = () =>
+      detail()!.querySelector<HTMLInputElement>(
+        'input[placeholder*="侧边栏显示用"]',
+      )!;
+    displayName().value = "没保存的名字";
+    displayName().dispatchEvent(new win.Event("input", { bubbles: true }));
+
+    const back = () =>
+      win.document.getElementById("zah-model-detail-back") as HTMLButtonElement;
+    back().click();
+    const dialog = () =>
+      probe!.slot.querySelector<HTMLElement>('[role="dialog"]');
+    expect(dialog(), "详情有未保存内容时返回没有被拦住").to.exist;
+    expect(dialog()!.textContent).to.contain("还有未保存的更改");
+    expect(dialog()!.textContent).to.contain("正在编辑的模型还没有保存");
+    const cancelChoice = dialog()!.querySelector<HTMLButtonElement>(
+      '[data-choice="cancel"]',
+    )!;
+    expect(win.document.activeElement, "未保存保护的默认焦点不在取消").to.equal(
+      cancelChoice,
+    );
+
+    cancelChoice.click();
+    expect(dialog(), "点取消后确认层没有收起").to.not.exist;
+    expect(detail(), "点取消后离开了详情").to.exist;
+    expect(displayName().value, "点取消后草稿丢了").to.equal("没保存的名字");
+
+    back().click();
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="discard"]')!
+      .click();
+    await until(() => detail() === null, "放弃修改后回到列表");
+    expect(
+      modelsOf(await readProfiles(), profileId)[0].displayName,
+      "放弃修改仍写入了落盘",
+    ).to.equal("Seeded");
+
+    // 「保存并继续」是另一条分支：先落盘再回到列表。
+    exactButton(probe.addedRows()[0], "编辑").click();
+    displayName().value = "保存并继续的名字";
+    displayName().dispatchEvent(new win.Event("input", { bubbles: true }));
+    back().click();
+    dialog()!.querySelector<HTMLButtonElement>('[data-choice="save"]')!.click();
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId)[0].displayName ===
+        "保存并继续的名字",
+      "保存并继续落盘",
+    );
+    await until(() => detail() === null, "保存并继续后回到列表");
+  });
+
+  it("配置编辑器有未保存草稿时进不了模型详情", function () {
+    probe = mountProbe(responder, { profileDraftDirty: () => true });
+    exactButton(probe.addedRows()[0], "编辑").click();
+    expect(
+      probe.slot.querySelector(".zah-model-detail"),
+      "有配置草稿时仍进入了模型详情",
+    ).to.not.exist;
+    expect(probe.status.textContent, "没有提示先处理配置草稿").to.contain(
+      "请先保存或取消当前修改",
+    );
+    expect(probe.addedRows(), "被拦住后列表不该消失").to.have.lengthOf(1);
   });
 
   it("重拉只更新远程清单：显示名、能力、思考参数与生成参数都不被覆盖，消失的模型仍可测试", async function () {

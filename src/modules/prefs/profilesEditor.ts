@@ -1,16 +1,13 @@
 import type { Transport } from "../pipeline/transport";
 import type { AdvancedParams } from "../profiles/schema";
-import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
+import type { Profile, ProfilesDocument } from "../profiles/schema";
 import {
   createProfile,
   DEFAULT_ADVANCED,
   emptyProfilesDocument,
   modelsOf,
   parseJSONObjectField,
-  removeModel,
   removeProfile,
-  setDefaultModel,
-  upsertModel,
   upsertProfile,
 } from "../profiles/schema";
 import { fallbackProfileId } from "../profiles/resolve";
@@ -27,6 +24,7 @@ import {
   writeProfiles,
 } from "../profiles/store";
 import { KEY_DECRYPT_SUMMARY, logKeyDecryptFailure } from "../pipeline/errors";
+import { openPrefsDialog } from "./dialog";
 import { mountModelWorkspace } from "./modelWorkspace";
 import type { ModelWorkspaceHandle } from "./modelWorkspace";
 import {
@@ -48,7 +46,6 @@ const KEY_STORE_UNAVAILABLE =
   "系统密钥库不可用，密钥只能以明文保存在插件数据目录";
 const PLAINTEXT_NOTICE = "密钥以明文保存（系统密钥库不可用）";
 const UNNAMED_PROFILE = "未命名配置";
-const UNNAMED_MODEL = "（未命名模型）";
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
@@ -327,18 +324,6 @@ export function draftConnectionChanged(
   );
 }
 
-/** US16：空模型名会让请求带 model: ""，保存前拦截并给内联提示。 */
-export function emptyModelNameError(models: Model[]): string | null {
-  return models.some((model) => !model.modelName.trim())
-    ? "接口模型名不能为空，请填写或删除空模型"
-    : null;
-}
-
-function modelLabel(model: Model): string {
-  const name = model.displayName || model.modelName || UNNAMED_MODEL;
-  return model.isDefault ? `${name}（默认）` : name;
-}
-
 export interface ProfilesEditorOptions {
   /** 拉取与测试用的传输层；默认走真实 HTTP。 */
   transport?: Transport;
@@ -374,7 +359,7 @@ export function mountProfilesEditor(
   const profileAdd = actionButton(doc, "新建供应商配置");
   const profileDelete = actionButton(
     doc,
-    "删除配置",
+    "删除这个配置…",
     "zah-pref-button zah-pref-danger",
   );
   const profileActions = htmlElement(doc, "div", "zah-pref-actions");
@@ -438,18 +423,6 @@ export function mountProfilesEditor(
   saveBar.setAttribute("aria-label", "保存更改");
   saveBar.append(saveHint, cancelButton, saveButton);
 
-  const modelSelect = htmlElement(doc, "select", "zah-pref-select");
-  const modelDelete = actionButton(
-    doc,
-    "删除模型",
-    "zah-pref-button zah-pref-danger",
-  );
-  const modelDefault = actionButton(doc, "设为默认");
-  const modelActions = htmlElement(doc, "div", "zah-pref-actions");
-  modelActions.append(modelDelete, modelDefault);
-  const modelField = selectField(doc, "当前默认模型", modelSelect);
-  modelField.append(modelActions);
-
   const temperatureInput = textInput(doc, { placeholder: "推荐 0.2" });
   const maxTokensInput = textInput(doc, { placeholder: "推荐 4096" });
   const topPInput = textInput(doc, { placeholder: "推荐 1" });
@@ -466,27 +439,36 @@ export function mountProfilesEditor(
   advancedHint.textContent =
     "少数推理模型不接受 temperature / top_p。若接口报错提示参数不支持，取消勾选对应项即可；清空输入框同样等于不发送。";
 
-  const reasoningParamsInput = textArea(
-    doc,
-    '思考参数 JSON 对象，例如 {"reasoning_effort":"medium"}；留空不发送',
-  );
-  const modelNameInput = textInput(doc, {
-    placeholder: "例如 glm-4.6",
-  });
-  const displayNameInput = textInput(doc, {
-    placeholder: "可选，侧边栏显示用",
-  });
-  const contextWindowInput = textInput(doc, { placeholder: "可选，token 数" });
-  const multimodal = checkbox(doc, "支持图片输入");
-  const showReasoning = checkbox(doc, "显示思考过程");
-  const modelRow = htmlElement(doc, "div", "zah-pref-row");
-  modelRow.append(
-    field(doc, "接口模型名", modelNameInput),
-    field(doc, "显示名", displayNameInput),
-    field(doc, "上下文窗口", contextWindowInput),
-  );
-  const toggleRow = htmlElement(doc, "div", "zah-pref-actions");
-  toggleRow.append(multimodal.wrapper, showReasoning.wrapper);
+  // 模型详情打开时配置表单只留这份只读摘要：接入参数不会被模型编辑悄悄改掉。
+  const summary = htmlElement(doc, "div", "zah-config-summary");
+  summary.hidden = true;
+  const summaryRows = htmlElement(doc, "div", "zah-config-summary-rows");
+  const summaryNote = htmlElement(doc, "div", "zah-pref-hint");
+  summaryNote.textContent =
+    "正在编辑模型详情，配置和高级请求参数先只读；返回模型列表后可继续修改。";
+  summary.append(summaryRows, summaryNote);
+  const summaryRow = (labelText: string, valueClass?: string) => {
+    const row = htmlElement(doc, "div", "zah-config-summary-row");
+    const label = htmlElement(doc, "span", "zah-config-summary-label");
+    label.textContent = labelText;
+    const value = htmlElement(
+      doc,
+      "span",
+      valueClass
+        ? `zah-config-summary-value ${valueClass}`
+        : "zah-config-summary-value",
+    );
+    row.append(label, value);
+    return { row, value };
+  };
+
+  const configFields = [
+    nameField,
+    presetField,
+    addressField,
+    keyField,
+    extraParamsField,
+  ];
 
   connectionRoot.append(
     notice,
@@ -496,21 +478,14 @@ export function mountProfilesEditor(
     addressField,
     keyField,
     extraParamsField,
+    summary,
     saveBar,
     status,
   );
-  advancedRoot.append(
-    advancedRow,
-    advancedHint,
-    field(doc, "思考参数", reasoningParamsInput),
-    modelField,
-    modelRow,
-    toggleRow,
-  );
+  advancedRoot.append(advancedRow, advancedHint);
 
   let current: ProfilesDocument = emptyProfilesDocument();
   let profileId = "";
-  let modelId = "";
   /** 唯一的未保存内容：null 表示当前没有草稿（已保存且未改动）。 */
   let draft: ProfileDraft | null = null;
   let creating = false;
@@ -555,10 +530,6 @@ export function mountProfilesEditor(
       endpointInput,
       keyInput,
       extraParamsInput,
-      modelNameInput,
-      displayNameInput,
-      contextWindowInput,
-      reasoningParamsInput,
       temperatureInput,
       maxTokensInput,
       topPInput,
@@ -572,29 +543,6 @@ export function mountProfilesEditor(
 
   const selectedProfile = (): Profile | undefined =>
     current.profiles.find((profile) => profile.id === profileId);
-  const selectedModel = (): Model | undefined =>
-    modelsOf(current, profileId).find((model) => model.id === modelId);
-
-  /** 模型详情区（本 ticket 只做最小保留）的改动同样算未保存修改。 */
-  const modelFormDirty = (): boolean => {
-    if (creating || !draft) {
-      return false;
-    }
-    const model = selectedModel();
-    const contextWindow = numberOrUndefined(contextWindowInput.value);
-    const savedContext =
-      typeof model?.contextWindow === "number"
-        ? model.contextWindow
-        : undefined;
-    return (
-      modelNameInput.value.trim() !== (model?.modelName ?? "") ||
-      displayNameInput.value.trim() !== (model?.displayName ?? "") ||
-      contextWindow !== savedContext ||
-      multimodal.input.checked !== (model?.multimodal ?? false) ||
-      showReasoning.input.checked !== (model?.showReasoning ?? true) ||
-      reasoningParamsInput.value !== jsonString(model?.reasoningParams ?? {})
-    );
-  };
 
   /** 生成参数三项仍是配置级字段（归属迁移见 #35），改动同样算未保存修改。 */
   const advancedFormDirty = (): boolean => {
@@ -616,11 +564,14 @@ export function mountProfilesEditor(
     });
   };
 
-  const isDirty = (): boolean =>
+  /** 只有供应商配置草稿：进模型详情前要处理的正是它。 */
+  const profileDirty = (): boolean =>
     !!draft &&
-    (profileDraftIsDirty(draft, selectedProfile()) ||
-      modelFormDirty() ||
-      advancedFormDirty());
+    (profileDraftIsDirty(draft, selectedProfile()) || advancedFormDirty());
+
+  /** 同一时刻只允许一份未保存内容：配置草稿或模型详情草稿。 */
+  const isDirty = (): boolean =>
+    profileDirty() || workspace?.detailDirty() === true;
 
   const refreshProfileOptions = () => {
     profileSelect.replaceChildren();
@@ -645,25 +596,40 @@ export function mountProfilesEditor(
     profileSelect.disabled = !current.profiles.length && !creating;
   };
 
-  const refreshModelOptions = () => {
-    modelSelect.replaceChildren();
-    const models = modelsOf(current, profileId);
-    if (!models.length) {
-      modelSelect.append(option(doc, "", "暂无模型"));
-    } else {
-      for (const model of models) {
-        modelSelect.append(option(doc, model.id, modelLabel(model)));
-      }
-      modelSelect.value = modelId;
-    }
-    modelSelect.disabled = !models.length;
-  };
-
   const refreshActions = () => {
     profileDelete.disabled = !selectedProfile() || creating;
     profileAdd.hidden = creating;
-    modelDelete.disabled = !selectedModel() || creating;
-    modelDefault.disabled = !selectedModel() || selectedModel()!.isDefault;
+  };
+
+  /** 模型详情与配置编辑器互斥：进详情时整块表单换成只读摘要。 */
+  const applyDetailLock = (open: boolean) => {
+    for (const node of configFields) {
+      node.hidden = open;
+    }
+    profileActions.hidden = open;
+    advancedRow.hidden = open;
+    advancedHint.hidden = open;
+    summary.hidden = !open;
+    if (open) {
+      renderSummary();
+    }
+    refreshSaveBar();
+  };
+
+  const renderSummary = () => {
+    const profile = selectedProfile();
+    summaryRows.replaceChildren();
+    const name = summaryRow("名称");
+    name.value.textContent = profile?.name || UNNAMED_PROFILE;
+    const address = summaryRow("接口地址", "zah-config-summary-mono");
+    address.value.textContent = profile?.baseURL ?? "";
+    const key = summaryRow("密钥");
+    const mask = htmlElement(doc, "span", "zah-key-mask");
+    mask.textContent = "••••••••";
+    const saved = htmlElement(doc, "span", "zah-pref-hint");
+    saved.textContent = "已安全保存";
+    key.value.append(mask, saved);
+    summaryRows.append(name.row, address.row, key.row);
   };
 
   const refreshSaveBar = () => {
@@ -706,7 +672,6 @@ export function mountProfilesEditor(
 
   const render = () => {
     refreshProfileOptions();
-    refreshModelOptions();
     refreshActions();
     refreshSaveBar();
     updateEndpointHint();
@@ -755,30 +720,9 @@ export function mountProfilesEditor(
     }
   };
 
-  const fillModelForm = () => {
-    const model = creating ? undefined : selectedModel();
-    modelNameInput.value = model?.modelName ?? "";
-    displayNameInput.value = model?.displayName ?? "";
-    contextWindowInput.value =
-      typeof model?.contextWindow === "number"
-        ? String(model.contextWindow)
-        : "";
-    multimodal.input.checked = model?.multimodal ?? false;
-    showReasoning.input.checked = model?.showReasoning ?? true;
-    reasoningParamsInput.value = model ? jsonString(model.reasoningParams) : "";
-  };
-
   /** 进入某个已保存配置的工作区：表单回到已保存值，没有未保存草稿。 */
-  const openSavedProfile = (
-    id: string,
-    keepModel: boolean,
-    rebuildProfileOptions = true,
-  ) => {
+  const openSavedProfile = (id: string, rebuildProfileOptions = true) => {
     profileId = id;
-    if (!keepModel) {
-      modelId = "";
-    }
-    syncModelSelection();
     const saved = selectedProfile();
     // 没有可编辑的配置时直接落到普通新建表单（首次安装与删除最后一个配置共用）。
     creating = !saved;
@@ -787,11 +731,9 @@ export function mountProfilesEditor(
       : newProfileDraft();
     clearErrors();
     fillFormFromDraft();
-    fillModelForm();
     if (rebuildProfileOptions) {
       refreshProfileOptions();
     }
-    refreshModelOptions();
     refreshActions();
     refreshSaveBar();
     updateEndpointHint();
@@ -834,17 +776,6 @@ export function mountProfilesEditor(
   const selectFallback = () => {
     const fallback = fallbackProfileId(current, readLastProfileId());
     profileId = fallback || (current.profiles[0]?.id ?? "");
-    modelId = "";
-    syncModelSelection();
-  };
-
-  /** 落盘里的默认模型是「当前模型」的唯一来源，UI 指针失效时就回退到它。 */
-  const syncModelSelection = () => {
-    const models = modelsOf(current, profileId);
-    if (models.some((model) => model.id === modelId)) {
-      return;
-    }
-    modelId = (models.find((model) => model.isDefault) ?? models[0])?.id ?? "";
   };
 
   const flashSaved = (text: string) => {
@@ -877,14 +808,7 @@ export function mountProfilesEditor(
       report("请先保存或取消当前修改", "warning");
       return;
     }
-    openSavedProfile(value, false, false);
-  });
-
-  modelSelect.addEventListener("change", () => {
-    modelId = modelSelect.value;
-    refreshActions();
-    fillModelForm();
-    refreshSaveBar();
+    openSavedProfile(value, false);
   });
 
   endpointSelect.addEventListener("change", () => {
@@ -961,19 +885,8 @@ export function mountProfilesEditor(
     afterInput();
   });
 
-  for (const control of [
-    modelNameInput,
-    displayNameInput,
-    contextWindowInput,
-    reasoningParamsInput,
-  ]) {
-    control.addEventListener("input", refreshSaveBar);
-  }
   for (const [input, toggle] of advancedInputs) {
     input.addEventListener("input", refreshSaveBar);
-    toggle.addEventListener("change", refreshSaveBar);
-  }
-  for (const toggle of [multimodal.input, showReasoning.input]) {
     toggle.addEventListener("change", refreshSaveBar);
   }
 
@@ -989,62 +902,64 @@ export function mountProfilesEditor(
     draft = newProfileDraft();
     clearErrors();
     fillFormFromDraft();
-    fillModelForm();
     render();
     report("", "ok");
     nameInput.focus();
   });
 
   cancelButton.addEventListener("click", () => {
-    openSavedProfile(profileId, true);
+    openSavedProfile(profileId);
     report("", "ok");
   });
 
-  profileDelete.addEventListener("click", () => {
-    void (async () => {
-      const removed = profileId;
-      if (!(await persist(removeProfile(current, removed)))) {
-        return;
-      }
-      selectFallback();
-      if (readLastProfileId() === removed) {
-        writeLastProfileId(profileId);
-      }
-      openSavedProfile(profileId, false);
-      report("已删除配置及其模型", "ok");
-    })();
-  });
+  /** 删除配置必须先确认：说明模型会被移除，以及已有对话会回退到哪里。 */
+  const requestDeleteProfile = async () => {
+    const profile = selectedProfile();
+    if (!profile || creating) {
+      return;
+    }
+    if (isDirty()) {
+      report("请先保存或取消当前修改", "warning");
+      return;
+    }
+    const remaining = removeProfile(current, profile.id);
+    const fallback = fallbackProfileId(remaining, readLastProfileId());
+    const target = remaining.profiles.find((item) => item.id === fallback);
+    const lines: string[] = [];
+    const modelCount = modelsOf(current, profile.id).length;
+    if (modelCount) {
+      lines.push(`这个配置下的 ${modelCount} 个模型会一起移除。`);
+    }
+    lines.push(
+      target
+        ? `已有对话会保留，但会回退到「${target.name || UNNAMED_PROFILE}」。`
+        : "已有对话会保留，但新建有效配置前不能继续提问。",
+    );
+    lines.push("删除后无法撤销。");
+    const choice = await openPrefsDialog(doc, connectionRoot, {
+      title: `删除供应商配置「${profile.name || UNNAMED_PROFILE}」？`,
+      body: lines,
+      choices: [
+        { value: "cancel", label: "取消", autofocus: true },
+        { value: "confirm", label: "删除配置", danger: true },
+      ],
+    });
+    if (choice !== "confirm") {
+      return;
+    }
+    const removed = profile.id;
+    if (!(await persist(remaining))) {
+      return;
+    }
+    selectFallback();
+    if (readLastProfileId() === removed) {
+      writeLastProfileId(profileId);
+    }
+    openSavedProfile(profileId);
+    report("已删除配置及其模型", "ok");
+  };
 
-  modelDelete.addEventListener("click", () => {
-    void (async () => {
-      if (!modelId) {
-        return;
-      }
-      const next = removeModel(current, profileId, modelId);
-      const remaining = modelsOf(next, profileId);
-      modelId =
-        (remaining.find((model) => model.isDefault) ?? remaining[0])?.id ?? "";
-      if (!(await persist(next))) {
-        return;
-      }
-      openSavedProfile(profileId, false);
-      report("已删除模型", "ok");
-    })();
-  });
-
-  modelDefault.addEventListener("click", () => {
-    void (async () => {
-      if (!modelId) {
-        return;
-      }
-      const next = setDefaultModel(current, profileId, modelId);
-      if (!(await persist(next))) {
-        return;
-      }
-      openSavedProfile(profileId, true);
-      report("已设为默认模型", "ok");
-    })();
-  });
+  profileDelete.addEventListener("click", () => void requestDeleteProfile());
 
   saveButton.addEventListener("click", () => {
     void (async () => {
@@ -1076,21 +991,6 @@ export function mountProfilesEditor(
         if (typeof value === "number") {
           advanced[key] = value;
         }
-      }
-
-      const model = creating ? undefined : selectedModel();
-      const modelName = modelNameInput.value.trim();
-      const contextWindow = numberOrUndefined(contextWindowInput.value);
-      if (Number.isNaN(contextWindow)) {
-        invalid(contextWindowInput);
-        report("上下文窗口必须是数字", "danger");
-        return;
-      }
-      const reasoningParams = parseJSONObjectField(reasoningParamsInput.value);
-      if (!reasoningParams.ok) {
-        invalid(reasoningParamsInput);
-        report(`思考参数：${reasoningParams.message}`, "danger");
-        return;
       }
 
       if (Object.keys(errors).length) {
@@ -1131,40 +1031,8 @@ export function mountProfilesEditor(
             advanced,
             extraParams: extraParams.value,
           };
-      let next = upsertProfile(current, nextProfile);
+      const next = upsertProfile(current, nextProfile);
 
-      const applyModelFields = (target: Model): Model => {
-        const nextModel: Model = {
-          ...target,
-          multimodal: multimodal.input.checked,
-          showReasoning: showReasoning.input.checked,
-          reasoningParams: reasoningParams.value,
-        };
-        if (displayNameInput.value.trim()) {
-          nextModel.displayName = displayNameInput.value.trim();
-        } else {
-          delete nextModel.displayName;
-        }
-        if (typeof contextWindow === "number") {
-          nextModel.contextWindow = contextWindow;
-        } else {
-          delete nextModel.contextWindow;
-        }
-        return nextModel;
-      };
-      if (model) {
-        next = upsertModel(next, nextProfile.id, {
-          ...applyModelFields(model),
-          modelName: modelName || model.modelName,
-        });
-      }
-
-      const emptyError = emptyModelNameError(modelsOf(next, nextProfile.id));
-      if (emptyError) {
-        invalid(modelNameInput);
-        report(emptyError, "danger");
-        return;
-      }
       const shouldFetch = draftConnectionChanged(draft, saved);
       if (!(await persist(next))) {
         return;
@@ -1172,7 +1040,7 @@ export function mountProfilesEditor(
       const wasCreating = creating;
       profileId = nextProfile.id;
       creating = false;
-      openSavedProfile(profileId, true);
+      openSavedProfile(profileId);
       if (wasCreating && readLastProfileId() !== profileId) {
         writeLastProfileId(profileId);
       }
@@ -1193,17 +1061,17 @@ export function mountProfilesEditor(
     profileId: () => profileId,
     creating: () => creating,
     document: () => current,
+    profileDraftDirty: profileDirty,
     onDocumentChanged: (document) => {
       current = document;
-      syncModelSelection();
       if (draft) {
-        // 添加模型只改模型列表，表单里的草稿值原样保留。
+        // 模型操作只改模型列表，表单里的草稿值原样保留。
         render();
-        fillModelForm();
       } else {
-        openSavedProfile(profileId, true);
+        openSavedProfile(profileId);
       }
     },
+    onDetailChanged: applyDetailLock,
     transport: options.transport,
     now: options.now,
   });
@@ -1216,7 +1084,7 @@ export function mountProfilesEditor(
     .then((document) => {
       current = document;
       selectFallback();
-      openSavedProfile(profileId, false);
+      openSavedProfile(profileId);
     })
     .catch(() => report("读取配置失败，详情见 Zotero 日志", "danger"));
 }
