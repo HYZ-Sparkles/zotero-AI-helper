@@ -1253,11 +1253,26 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "切换配置后标为默认的不是落盘默认模型",
     ).to.contain("Beta");
 
+    // 详情是干净的：切配置会收起详情并解锁配置表单。
+    button(addedRows()[0], "编辑").click();
+    expect(
+      modelsSlot().querySelector(".zah-model-detail"),
+      "点编辑没有进入模型详情",
+    ).to.exist;
     setValue(select, extraId);
     await until(
       () => profileSelect(connectionSlot()).value === extraId,
       "选中多建的配置",
     );
+    expect(
+      modelsSlot().querySelector(".zah-model-detail"),
+      "切配置后详情没有收起",
+    ).to.not.exist;
+    expect(
+      nameInput(connectionSlot()).closest<HTMLElement>(".zah-pref-field")!
+        .hidden,
+      "切配置后配置表单仍被详情锁定",
+    ).to.equal(false);
     expect(
       nameInput(connectionSlot()).value,
       "切到第二个配置后名称不对",
