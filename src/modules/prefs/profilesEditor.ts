@@ -25,6 +25,17 @@ import {
 } from "../profiles/store";
 import { KEY_DECRYPT_SUMMARY, logKeyDecryptFailure } from "../pipeline/errors";
 import { openPrefsDialog } from "./dialog";
+import {
+  actionButton,
+  checkbox,
+  field,
+  fieldError,
+  htmlElement,
+  jsonString,
+  showError,
+  textArea,
+  textInput,
+} from "./form";
 import { mountModelWorkspace } from "./modelWorkspace";
 import type { ModelWorkspaceHandle } from "./modelWorkspace";
 import {
@@ -34,8 +45,6 @@ import {
   endpointLabel,
   presetForBaseURL,
 } from "./endpoints";
-
-const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
 const CONNECTION_SLOT_ID = "zah-connection-slot";
 const ADVANCED_SLOT_ID = "zah-advanced-slot";
@@ -48,84 +57,6 @@ const PLAINTEXT_NOTICE = "密钥以明文保存（系统密钥库不可用）";
 const UNNAMED_PROFILE = "未命名配置";
 
 type FeedbackKind = "ok" | "warning" | "danger";
-
-function htmlElement<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  className?: string,
-): HTMLElementTagNameMap[K] {
-  const element = doc.createElementNS(
-    XHTML_NS,
-    tag,
-  ) as HTMLElementTagNameMap[K];
-  if (className) {
-    element.className = className;
-  }
-  return element;
-}
-
-function textInput(
-  doc: Document,
-  options: { type?: string; placeholder?: string } = {},
-): HTMLInputElement {
-  const input = htmlElement(doc, "input", "zah-pref-input");
-  input.type = options.type ?? "text";
-  if (options.placeholder) {
-    input.placeholder = options.placeholder;
-  }
-  input.addEventListener("input", () => {
-    delete input.dataset.invalid;
-  });
-  return input;
-}
-
-function textArea(doc: Document, placeholder: string): HTMLTextAreaElement {
-  const area = htmlElement(doc, "textarea", "zah-pref-textarea");
-  area.placeholder = placeholder;
-  area.rows = 2;
-  area.addEventListener("input", () => {
-    delete area.dataset.invalid;
-  });
-  return area;
-}
-
-function checkbox(
-  doc: Document,
-  labelText: string,
-): { input: HTMLInputElement; wrapper: HTMLElement } {
-  const wrapper = htmlElement(doc, "label", "zah-pref-checkbox");
-  const input = htmlElement(doc, "input");
-  input.type = "checkbox";
-  const text = htmlElement(doc, "span");
-  text.textContent = labelText;
-  wrapper.append(input, text);
-  return { input, wrapper };
-}
-
-function actionButton(
-  doc: Document,
-  labelText: string,
-  className = "zah-pref-button",
-): HTMLButtonElement {
-  const button = htmlElement(doc, "button", className);
-  button.type = "button";
-  button.textContent = labelText;
-  return button;
-}
-
-function field(
-  doc: Document,
-  labelText: string,
-  control: HTMLElement,
-): HTMLElement {
-  const wrapper = htmlElement(doc, "div", "zah-pref-field");
-  const label = htmlElement(doc, "label", "zah-pref-label");
-  const text = htmlElement(doc, "span");
-  text.textContent = labelText;
-  label.append(text, control);
-  wrapper.append(label);
-  return wrapper;
-}
 
 function selectField(
   doc: Document,
@@ -156,13 +87,6 @@ function paramField(
   return wrapper;
 }
 
-function fieldError(doc: Document): HTMLElement {
-  const slot = htmlElement(doc, "div", "zah-pref-error");
-  slot.setAttribute("role", "alert");
-  slot.hidden = true;
-  return slot;
-}
-
 function option(doc: Document, value: string, text: string): HTMLOptionElement {
   const element = htmlElement(doc, "option");
   element.value = value;
@@ -181,10 +105,6 @@ function numberOrUndefined(value: string): number | undefined {
   }
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
-}
-
-function jsonString(value: Record<string, unknown>): string {
-  return Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
 }
 
 /**
@@ -513,12 +433,6 @@ export function mountProfilesEditor(
   const showKeyStatus = (text: string, kind: FeedbackKind) => {
     keyStatus.textContent = text;
     keyStatus.dataset.kind = kind;
-  };
-
-  const showError = (slot: HTMLElement, message: string | undefined) => {
-    slot.textContent = message ?? "";
-    slot.hidden = !message;
-    slot.dataset.kind = "danger";
   };
 
   const clearErrors = () => {

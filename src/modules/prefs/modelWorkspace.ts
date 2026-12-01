@@ -19,6 +19,17 @@ import { decryptKey } from "../profiles/secrets";
 import { readLastProfileId, writeProfiles } from "../profiles/store";
 import { openPrefsDialog } from "./dialog";
 import {
+  actionButton,
+  checkbox,
+  field,
+  fieldError,
+  htmlElement,
+  jsonString,
+  showError,
+  textArea,
+  textInput,
+} from "./form";
+import {
   addRemoteModels,
   connectionTest,
   DIAGNOSTICS_GUIDANCE,
@@ -51,7 +62,6 @@ export const MODEL_VIEW_ADDED_ID = "zah-model-view-added";
 export const MODEL_VIEW_ADD_ID = "zah-model-view-add";
 
 const MODELS_SLOT_ID = "zah-models-slot";
-const XHTML_NS = "http://www.w3.org/1999/xhtml";
 const ADD_HINT = "第一个添加的模型会成为默认模型。";
 const UNNAMED_MODEL = "（未命名模型）";
 /** ADR 0002 的可读摘要：启用开关与数值属于 #35，这里只说当前没有自定义。 */
@@ -82,98 +92,8 @@ export interface ModelWorkspaceHandle {
   dispose(): void;
 }
 
-function htmlElement<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  className?: string,
-): HTMLElementTagNameMap[K] {
-  const element = doc.createElementNS(
-    XHTML_NS,
-    tag,
-  ) as HTMLElementTagNameMap[K];
-  if (className) {
-    element.className = className;
-  }
-  return element;
-}
-
-function actionButton(
-  doc: Document,
-  text: string,
-  className = "zah-pref-button",
-): HTMLButtonElement {
-  const button = htmlElement(doc, "button", className);
-  button.type = "button";
-  button.textContent = text;
-  return button;
-}
-
 function modelName(model: Model): string {
   return model.displayName || model.modelName || UNNAMED_MODEL;
-}
-
-function jsonString(value: Record<string, unknown>): string {
-  return Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
-}
-
-function prefInput(doc: Document, placeholder: string): HTMLInputElement {
-  const input = htmlElement(doc, "input", "zah-pref-input");
-  input.type = "text";
-  input.placeholder = placeholder;
-  input.addEventListener("input", () => {
-    delete input.dataset.invalid;
-  });
-  return input;
-}
-
-function prefTextarea(doc: Document, placeholder: string): HTMLTextAreaElement {
-  const area = htmlElement(doc, "textarea", "zah-pref-textarea");
-  area.placeholder = placeholder;
-  area.rows = 2;
-  area.addEventListener("input", () => {
-    delete area.dataset.invalid;
-  });
-  return area;
-}
-
-function checkRow(
-  doc: Document,
-  labelText: string,
-): { input: HTMLInputElement; wrapper: HTMLElement } {
-  const wrapper = htmlElement(doc, "label", "zah-pref-checkbox");
-  const input = htmlElement(doc, "input");
-  input.type = "checkbox";
-  const text = htmlElement(doc, "span");
-  text.textContent = labelText;
-  wrapper.append(input, text);
-  return { input, wrapper };
-}
-
-function labeledField(
-  doc: Document,
-  labelText: string,
-  control: HTMLElement,
-): HTMLElement {
-  const wrapper = htmlElement(doc, "div", "zah-pref-field");
-  const label = htmlElement(doc, "label", "zah-pref-label");
-  const text = htmlElement(doc, "span");
-  text.textContent = labelText;
-  label.append(text, control);
-  wrapper.append(label);
-  return wrapper;
-}
-
-function inlineError(doc: Document): HTMLElement {
-  const slot = htmlElement(doc, "div", "zah-pref-error");
-  slot.setAttribute("role", "alert");
-  slot.hidden = true;
-  return slot;
-}
-
-function showError(slot: HTMLElement, message: string | undefined): void {
-  slot.textContent = message ?? "";
-  slot.hidden = !message;
-  slot.dataset.kind = "danger";
 }
 
 /** 模型详情的唯一草稿：与供应商配置编辑器互斥，同一时刻只有一份未保存内容。 */
@@ -300,8 +220,8 @@ export function mountModelWorkspace(
   const detailRoot = htmlElement(doc, "div", "zah-model-detail");
   const detailTitle = htmlElement(doc, "h3", "zah-pref-heading");
   detailTitle.textContent = "编辑模型";
-  const detailNameInput = prefInput(doc, "可选，侧边栏显示用");
-  const detailNameField = labeledField(doc, "显示名", detailNameInput);
+  const detailNameInput = textInput(doc, { placeholder: "可选，侧边栏显示用" });
+  const detailNameField = field(doc, "显示名", detailNameInput);
   const detailIdValue = htmlElement(doc, "div", "zah-model-detail-id");
   const detailIdField = htmlElement(doc, "div", "zah-pref-field");
   const detailIdLabel = htmlElement(doc, "span", "zah-pref-label");
@@ -311,28 +231,20 @@ export function mountModelWorkspace(
   const detailIdHint = htmlElement(doc, "div", "zah-pref-hint");
   detailIdHint.textContent = "模型只能从拉取结果里添加，接口模型名不可改。";
   detailIdField.append(detailIdLabel, detailIdValue, detailIdHint);
-  const detailContextInput = prefInput(doc, "可选，token 数");
-  const detailContextError = inlineError(doc);
-  const detailContextField = labeledField(
-    doc,
-    "上下文窗口",
-    detailContextInput,
-  );
+  const detailContextInput = textInput(doc, { placeholder: "可选，token 数" });
+  const detailContextError = fieldError(doc);
+  const detailContextField = field(doc, "上下文窗口", detailContextInput);
   detailContextField.append(detailContextError);
-  const detailMultimodal = checkRow(doc, "支持图片输入");
-  const detailShowReasoning = checkRow(doc, "显示思考过程");
+  const detailMultimodal = checkbox(doc, "支持图片输入");
+  const detailShowReasoning = checkbox(doc, "显示思考过程");
   const detailToggleRow = htmlElement(doc, "div", "zah-pref-actions");
   detailToggleRow.append(detailMultimodal.wrapper, detailShowReasoning.wrapper);
-  const detailReasoningInput = prefTextarea(
+  const detailReasoningInput = textArea(
     doc,
     '思考参数 JSON 对象，例如 {"reasoning_effort":"medium"}；留空不发送',
   );
-  const detailReasoningError = inlineError(doc);
-  const detailReasoningField = labeledField(
-    doc,
-    "思考参数",
-    detailReasoningInput,
-  );
+  const detailReasoningError = fieldError(doc);
+  const detailReasoningField = field(doc, "思考参数", detailReasoningInput);
   detailReasoningField.append(detailReasoningError);
   const detailGenField = htmlElement(
     doc,
