@@ -37,3 +37,9 @@
 外部约束（Zotero 10.0.8 `omni.ja`）：Reader 的上下文面板把全部 section 纵向叠放在 `.zotero-view-item`（`display: flex; flex-direction: column; overflow-y: scroll`，高度确定）里，由 sidenav 滚动定位；原生 section 的 `min-height` 为 `auto`，不会被压缩。自定义 section 一旦同时声明 `overflow: hidden` 与 `min-height: 0`，就成了唯一可压缩的 flex item：只要上方原生 section 的总高超过面板（信息区通常就已超过），默认的 `flex-shrink: 1` 会把它压到 0px，已渲染的面板被整体裁掉，表现为「sidenav 入口可见、面板一片空白」。
 
 因此 `.zah-section` 显式 `flex-shrink: 0` 并保留 `height: 100%`：section 始终等于一屏可视高度，线程在内部滚动，不随上方 section 的多少变化。`test/zotero/readerPane.test.ts` 打开真实 Reader tab 复现这一布局并量 section 与输入区的高度。
+
+### 插件沙箱缺失的 Web 全局
+
+外部约束（Zotero 10.0.8 `omni.ja` 的 `chrome/content/zotero/xpcom/plugins.js#_loadScope`）：插件代码跑在一个 `Cu.Sandbox` 里，Web 全局只按 `wantGlobalProperties` 白名单注入——`atob`、`btoa`、`Blob`、`crypto`、`CSS`、`ChromeUtils`、`DOMParser`、`fetch`、`File`、`FileReader`、`TextDecoder`、`TextEncoder`、`URL`、`URLSearchParams`、`XMLHttpRequest`，再加上 `Zotero`、`IOUtils`、`PathUtils`、`Services`、`Localization` 等宿主对象。`AbortController` / `AbortSignal` 不在白名单里，直接 `new AbortController()` 会抛 `ReferenceError`；而 `send()` 是 async 函数，这个抛错变成未处理的 promise rejection，表现为「点发送完全没反应、草稿还在、日志里只有一行 ReferenceError」。
+
+因此需要 AbortController 时走 `utils/abort.ts#createAbortController`，从窗口作用域取构造函数（窗口一定有）。同类风险对任何未列入白名单的 Web 全局都成立：新增 Web API 调用前先确认它在白名单里，取 DOM 相关对象一律经由 `body.ownerDocument.defaultView`。Seam 2a 的测试跑在宿主自己的 mocha 作用域里，那个作用域**有** AbortController，所以这个缺陷只有真机日志能暴露；`test/zotero/sandbox-globals.test.ts` 通过在测试作用域里摘掉该全局复现。

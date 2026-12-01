@@ -1,3 +1,4 @@
+import { createAbortController } from "../../utils/abort";
 import type { Conversation } from "../conversation/schema";
 import type { Model, Profile } from "../profiles/schema";
 import {
@@ -55,7 +56,7 @@ export interface TitleRequest {
 }
 
 function withTimeout(ms: number) {
-  const controller = new AbortController();
+  const controller = createAbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   return {
     signal: controller.signal,

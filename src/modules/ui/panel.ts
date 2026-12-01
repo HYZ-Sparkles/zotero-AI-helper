@@ -50,6 +50,7 @@ import {
   readProfiles,
   writeLastProfileId,
 } from "../profiles/store";
+import { createAbortController } from "../../utils/abort";
 import { createComposer, parseComposerCommand } from "./composer";
 import {
   createConversationList,
@@ -304,8 +305,14 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       renderComposer();
     },
     onSend: () => {
-      session.askTask = send();
-      void session.askTask;
+      // send 内部只兜住请求阶段；这里兜住它自己抛出的异常，避免静默无响应。
+      session.askTask = send().catch((error) => {
+        logError(error);
+        session.streaming = false;
+        session.controller = null;
+        setNotice("请求未能发出，详情见日志", "danger");
+        render();
+      });
     },
     onStop: () => {
       session.controller?.abort();
@@ -756,7 +763,7 @@ export async function mountPanel(context: PanelContext): Promise<PanelHandle> {
       return;
     }
 
-    const controller = new AbortController();
+    const controller = createAbortController(win);
     session.controller = controller;
     session.streaming = true;
     session.pending = { content: "", reasoning: "" };
