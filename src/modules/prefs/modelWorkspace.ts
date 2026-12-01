@@ -17,18 +17,6 @@ import {
 } from "../profiles/schema";
 import { decryptKey } from "../profiles/secrets";
 import { readLastProfileId, writeProfiles } from "../profiles/store";
-import { openPrefsDialog } from "./dialog";
-import {
-  actionButton,
-  checkbox,
-  field,
-  fieldError,
-  htmlElement,
-  jsonString,
-  showError,
-  textArea,
-  textInput,
-} from "./form";
 import {
   addRemoteModels,
   connectionTest,
@@ -49,6 +37,20 @@ import {
   selectedModels,
   type ModelPage,
 } from "./modelList";
+import { openPrefsDialog } from "./dialog";
+import {
+  actionButton,
+  checkbox,
+  field,
+  fieldError,
+  htmlElement,
+  jsonString,
+  showError,
+  textArea,
+  textInput,
+} from "./form";
+import { savedConfigFingerprint } from "./savedConfig";
+import type { SavedRevisions } from "./savedConfig";
 
 export const MODEL_WORKSPACE_ID = "zah-model-picker";
 export const MODEL_ITEMS_ID = "zah-model-items";
@@ -69,27 +71,25 @@ const GENERATION_PARAMS_SUMMARY = "未自定义（使用接口默认）";
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
-export interface ModelWorkspaceHost {
-  /** 偏好面板里当前选中的配置。 */
-  profileId(): string;
-  /** 待保存的新建配置：模型区只留标题与一句说明。 */
-  creating(): boolean;
-  /** 与面板同源的已保存文档。 */
-  document(): ProfilesDocument;
-  /** 供应商配置编辑器是否持有未保存草稿：有草稿时先处理它才能进模型详情。 */
-  profileDraftDirty?(): boolean;
-  onDocumentChanged?(document: ProfilesDocument): void;
-  /** 模型详情与配置编辑器互斥：进详情时锁定配置表单，返回时解除。 */
-  onDetailChanged?(open: boolean): void;
-  transport?: Transport;
-  now?: () => number;
+interface TestResult {
+  modelId: string;
+  kind: "ok" | "danger";
+  text: string;
 }
 
-export interface ModelWorkspaceHandle {
-  refresh(): void;
-  /** 模型详情里是否有未保存内容：面板据此判断能否切配置或删除。 */
-  detailDirty(): boolean;
-  dispose(): void;
+/** 单个配置的异步结果与就近反馈：切换、新建、取消都不互相污染。 */
+interface ProfileViewState {
+  remote: RemoteModel[];
+  selected: Set<string>;
+  /** 拉取失败的文案：只出现在拉取按钮旁，成功或相关输入变化后清空。 */
+  fetchError: string;
+  /** 该配置正在拉取：只禁用它的拉取按钮。 */
+  fetching: boolean;
+  /** 正在测试的模型：只禁用那一行的测试按钮。 */
+  testingModelId: string;
+  testResult: TestResult | null;
+  /** 上次测试成功时的已保存配置指纹；与当前指纹不同就是「未验证」。 */
+  verifiedFingerprint: string;
 }
 
 function modelName(model: Model): string {
@@ -114,6 +114,35 @@ interface ModelRemoval {
   wasDefault: boolean;
 }
 
+export interface ModelWorkspaceHost {
+  /** 偏好面板里当前选中的配置。 */
+  profileId(): string;
+  /** 待保存的新建配置：模型区只留标题与一句说明。 */
+  creating(): boolean;
+  /** 与面板同源的已保存文档：拉取与测试只读它，不读屏幕草稿。 */
+  document(): ProfilesDocument;
+  /** 当前配置有未保存修改：请求仍读已保存值，但要持续提示来源。 */
+  dirty(): boolean;
+  /** 每个配置的保存修订号：响应只有同身份同修订号才能落地。 */
+  revisions: SavedRevisions;
+  /** 供应商配置编辑器是否持有未保存草稿：有草稿时先处理它才能进模型详情。 */
+  profileDraftDirty?(): boolean;
+  onDocumentChanged?(document: ProfilesDocument, profileId: string): void;
+  /** 模型详情与配置编辑器互斥：进详情时锁定配置表单，返回时解除。 */
+  onDetailChanged?(open: boolean): void;
+  transport?: Transport;
+  now?: () => number;
+}
+
+export interface ModelWorkspaceHandle {
+  refresh(): void;
+  /** 地址或密钥一改，上一次拉取的错误就不再对应当前配置。 */
+  clearFetchError(): void;
+  /** 模型详情里是否有未保存内容：面板据此判断能否切配置或删除。 */
+  detailDirty(): boolean;
+  dispose(): void;
+}
+
 const savedListeners = new WeakMap<Window, EventListener>();
 
 /**
@@ -131,6 +160,7 @@ export function mountModelWorkspace(
   ) as HTMLElement | null;
   const noop: ModelWorkspaceHandle = {
     refresh() {},
+    clearFetchError() {},
     detailDirty: () => false,
     dispose() {},
   };
@@ -154,8 +184,11 @@ export function mountModelWorkspace(
   const note = htmlElement(doc, "span", "zah-model-note");
   note.textContent = "保存后自动拉取模型";
   head.append(heading, views, note);
+  const dirtyHint = htmlElement(doc, "div", "zah-model-dirty-hint");
+  dirtyHint.textContent = "使用已保存配置；当前有未保存更改";
+  dirtyHint.hidden = true;
   const body = htmlElement(doc, "div", "zah-model-body");
-  root.append(head, body);
+  root.append(head, dirtyHint, body);
   slot.append(root);
 
   const addedViewButton = actionButton(doc, "已添加", "zah-model-view");
@@ -174,7 +207,11 @@ export function mountModelWorkspace(
   const count = htmlElement(doc, "span", "zah-model-count");
   const fetchButton = actionButton(doc, "拉取模型列表");
   fetchButton.id = FETCH_MODELS_BUTTON_ID;
-  searchBar.append(search, count, fetchButton);
+  const fetchStatus = htmlElement(doc, "span", "zah-model-fetch-status");
+  fetchStatus.setAttribute("role", "status");
+  fetchStatus.dataset.kind = "danger";
+  fetchStatus.hidden = true;
+  searchBar.append(search, count, fetchButton, fetchStatus);
 
   const toolbar = htmlElement(doc, "div", "zah-model-toolbar");
   const showAddedLabel = htmlElement(doc, "label", "zah-pref-checkbox");
@@ -283,25 +320,39 @@ export function mountModelWorkspace(
   const backButton = actionButton(doc, "← 返回模型列表", "zah-model-view");
   backButton.id = "zah-model-detail-back";
 
-  let remote: RemoteModel[] = [];
-  const selected = new Set<string>();
+  const profileViews = new Map<string, ProfileViewState>();
+  const viewOf = (profileId: string): ProfileViewState => {
+    let state = profileViews.get(profileId);
+    if (!state) {
+      state = {
+        remote: [],
+        selected: new Set<string>(),
+        fetchError: "",
+        fetching: false,
+        testingModelId: "",
+        testResult: null,
+        verifiedFingerprint: "",
+      };
+      profileViews.set(profileId, state);
+    }
+    return state;
+  };
+
   let query = "";
   let page = 0;
   let showAdded = false;
   let view: "added" | "add" = "added";
   let mountedView: "added" | "add" | "detail" | null = null;
-  let busy = false;
-  let fetchFailed = false;
-  let testingId = "";
+  let adding = false;
   let visibleTotal = 0;
+  /** 设默认、移除、撤销与保存模型都在写盘：写盘期间不再接受第二个操作。 */
+  let mutating = false;
   let removal: ModelRemoval | null = null;
   let detail: ModelDraft | null = null;
   let detailProfileId = "";
-  let testResult: {
-    modelId: string;
-    kind: "ok" | "danger";
-    text: string;
-  } | null = null;
+  let requestSeq = 0;
+  /** 某个配置最近一次拉取的请求序号：只有它还拥有按钮的进行中状态。 */
+  const activeFetch = new Map<string, number>();
 
   const report = (text: string, kind: FeedbackKind) => {
     status.textContent = text;
@@ -314,6 +365,10 @@ export function mountModelWorkspace(
       host.profileId(),
       readLastProfileId(),
     );
+
+  /** 当前视图所属配置；没有配置（新建态）时为空串。 */
+  const activeId = (): string =>
+    host.creating() ? "" : (activeProfile()?.id ?? "");
 
   const addedModels = (): Model[] => {
     const profile = activeProfile();
@@ -339,7 +394,12 @@ export function mountModelWorkspace(
     note.hidden = !creating;
   };
 
-  const renderAddedView = (models: Model[]) => {
+  const renderAddedView = (profileId: string, models: Model[]) => {
+    const state = viewOf(profileId);
+    const verified =
+      state.verifiedFingerprint !== "" &&
+      state.verifiedFingerprint ===
+        savedConfigFingerprint(host.document(), profileId);
     addedRoot.replaceChildren();
     if (!models.length) {
       const hint = htmlElement(doc, "div", "zah-model-empty");
@@ -358,7 +418,9 @@ export function mountModelWorkspace(
       return;
     }
     const list = htmlElement(doc, "div", "zah-model-list");
-    const rows = new Map(addedModelRows(models).map((row) => [row.id, row]));
+    const rows = new Map(
+      addedModelRows(models, verified).map((row) => [row.id, row]),
+    );
     for (const model of models) {
       const row = rows.get(model.id)!;
       const element = htmlElement(doc, "div", "zah-model-added-row");
@@ -371,7 +433,7 @@ export function mountModelWorkspace(
       const sub = htmlElement(doc, "div", "zah-model-sub");
       sub.textContent = row.sub;
       open.append(name, sub);
-      open.addEventListener("click", () => void openDetail(model.id));
+      open.addEventListener("click", () => openDetail(model.id));
       main.append(open);
       element.append(main);
       for (const badge of row.badges) {
@@ -385,39 +447,43 @@ export function mountModelWorkspace(
       }
       const actions = htmlElement(doc, "div", "zah-model-added-actions");
       if (row.isDefault) {
-        const testButton = actionButton(
-          doc,
-          testingId === row.id ? "正在测试…" : "测试",
+        const testing = state.testingModelId === row.id;
+        const testButton = actionButton(doc, testing ? "正在测试…" : "测试");
+        testButton.disabled = testing;
+        testButton.addEventListener(
+          "click",
+          () => void runTest(profileId, row.id),
         );
-        testButton.disabled = busy;
-        testButton.addEventListener("click", () => void runTest());
         actions.append(testButton);
       } else {
         const makeDefault = actionButton(doc, "设为默认");
-        makeDefault.disabled = busy;
+        makeDefault.disabled = mutating;
         makeDefault.addEventListener(
           "click",
-          () => void runSetDefault(model.id),
+          () => void runSetDefault(profileId, model.id),
         );
         actions.append(makeDefault);
       }
       const edit = actionButton(doc, "编辑");
-      edit.disabled = busy;
-      edit.addEventListener("click", () => void openDetail(model.id));
+      edit.disabled = mutating;
+      edit.addEventListener("click", () => openDetail(model.id));
       const removeButton = actionButton(
         doc,
         "移除",
         "zah-pref-button zah-pref-danger",
       );
-      removeButton.disabled = busy;
-      removeButton.addEventListener("click", () => void runRemove(model.id));
+      removeButton.disabled = mutating;
+      removeButton.addEventListener(
+        "click",
+        () => void runRemove(profileId, model.id),
+      );
       actions.append(edit, removeButton);
       element.append(actions);
-      if (testResult && testResult.modelId === row.id) {
+      if (state.testResult && state.testResult.modelId === row.id) {
         const line = htmlElement(doc, "div", "zah-model-row-status");
         line.setAttribute("role", "status");
-        line.dataset.kind = testResult.kind;
-        line.textContent = testResult.text;
+        line.dataset.kind = state.testResult.kind;
+        line.textContent = state.testResult.text;
         element.append(line);
       }
       list.append(element);
@@ -447,48 +513,53 @@ export function mountModelWorkspace(
     const text = htmlElement(doc, "span", "zah-model-undo-text");
     text.textContent = removalText();
     const undo = actionButton(doc, "撤销", "zah-pref-link");
-    undo.disabled = busy;
+    undo.disabled = mutating;
     undo.addEventListener("click", () => void runUndo());
     bar.append(text, undo);
     return bar;
   };
 
-  const addPageState = () =>
-    buildModelPage({
-      models: remote,
+  const addPageState = (profileId: string) => {
+    const state = viewOf(profileId);
+    return buildModelPage({
+      models: state.remote,
       known: new Set(addedModels().map((model) => model.modelName)),
-      selected,
+      selected: state.selected,
       query,
       page,
       showAdded,
     });
+  };
 
   /** 只刷新计数、按钮与分页：勾选/搜索时不重建行，键盘焦点留在原控件上。 */
-  const updateAddControls = (pageView: ModelPage) => {
+  const updateAddControls = (pageView: ModelPage, profileId: string) => {
+    const state = viewOf(profileId);
     page = pageView.page;
     visibleTotal = pageView.total;
     count.textContent = formatCount(pageView.total, pageView.selectedCount);
-    fetchButton.textContent = busy
+    fetchButton.textContent = state.fetching
       ? "正在拉取…"
-      : fetchFailed
+      : state.fetchError
         ? "重试"
-        : remote.length
+        : state.remote.length
           ? "重新拉取模型列表"
           : "拉取模型列表";
-    fetchButton.disabled = busy;
-    search.disabled = busy;
+    fetchButton.disabled = state.fetching;
+    fetchStatus.textContent = state.fetchError;
+    fetchStatus.hidden = !state.fetchError;
     showAddedBox.checked = showAdded;
     showAddedText.textContent = `显示已添加（${pageView.addedCount}）`;
-    selectAllLink.disabled = busy || remote.length === 0;
-    clearLink.disabled = busy || pageView.selectedCount === 0;
-    addButton.disabled = busy || pageView.selectedCount === 0;
+    selectAllLink.disabled = state.remote.length === 0;
+    clearLink.disabled = pageView.selectedCount === 0;
+    addButton.disabled = adding || pageView.selectedCount === 0;
     pager.hidden = pageView.total === 0;
     pageLabel.textContent = `${pageView.page + 1} / ${pageView.pageCount}`;
-    prevButton.disabled = busy || pageView.page <= 0;
-    nextButton.disabled = busy || pageView.page >= pageView.pageCount - 1;
+    prevButton.disabled = pageView.page <= 0;
+    nextButton.disabled = pageView.page >= pageView.pageCount - 1;
   };
 
-  const renderAddRows = (pageView: ModelPage) => {
+  const renderAddRows = (pageView: ModelPage, profileId: string) => {
+    const state = viewOf(profileId);
     list.replaceChildren();
     list.hidden = pageView.rows.length === 0;
     empty.hidden = pageView.rows.length > 0;
@@ -504,14 +575,14 @@ export function mountModelWorkspace(
       box.type = "checkbox";
       box.value = row.id;
       box.checked = row.checked;
-      box.disabled = row.added || busy;
+      box.disabled = row.added;
       box.addEventListener("change", () => {
         if (box.checked) {
-          selected.add(row.id);
+          state.selected.add(row.id);
         } else {
-          selected.delete(row.id);
+          state.selected.delete(row.id);
         }
-        updateAddControls(addPageState());
+        updateAddControls(addPageState(profileId), profileId);
       });
       const name = htmlElement(doc, "div", "zah-model-name");
       name.textContent = row.name;
@@ -532,10 +603,10 @@ export function mountModelWorkspace(
     }
   };
 
-  const renderAddView = () => {
-    const pageView = addPageState();
-    updateAddControls(pageView);
-    renderAddRows(pageView);
+  const renderAddView = (profileId: string) => {
+    const pageView = addPageState(profileId);
+    updateAddControls(pageView, profileId);
+    renderAddRows(pageView, profileId);
   };
 
   const render = () => {
@@ -552,7 +623,12 @@ export function mountModelWorkspace(
       detail = null;
       host.onDetailChanged?.(false);
     }
+    if (removal && removal.profileId !== (profile?.id ?? "")) {
+      removal = null;
+    }
     renderHead(creating, models.length);
+    // 有未保存修改时拉取与测试仍读已保存配置，但来源要一直可见。
+    dirtyHint.hidden = !profile || !!detail || !host.dirty();
     if (!profile) {
       body.replaceChildren();
       mountedView = null;
@@ -572,9 +648,9 @@ export function mountModelWorkspace(
       mountedView = view;
     }
     if (view === "added") {
-      renderAddedView(models);
+      renderAddedView(profile.id, models);
     } else {
-      renderAddView();
+      renderAddView(profile.id);
     }
   };
 
@@ -588,46 +664,53 @@ export function mountModelWorkspace(
     }
   };
 
-  const runFetch = async () => {
-    if (busy) {
+  /** 拉取与测试只读已保存文档：有未保存修改时仍然发请求，但请求值不变。 */
+  const runFetch = async (supersede = false) => {
+    const profile = activeProfile();
+    if (!profile) {
+      report(DIAGNOSTICS_GUIDANCE, "warning");
       return;
     }
-    busy = true;
-    fetchFailed = false;
+    const state = viewOf(profile.id);
+    if (state.fetching && !supersede) {
+      return;
+    }
+    const ticket = host.revisions.ticket(profile.id);
+    const seq = ++requestSeq;
+    activeFetch.set(profile.id, seq);
+    state.fetching = true;
+    state.fetchError = "";
     render();
     try {
-      const document = host.document();
-      const profile = activeProfile();
-      if (!profile) {
-        report(DIAGNOSTICS_GUIDANCE, "warning");
-        return;
-      }
       const apiKey = await decryptOf(profile.keyCipher);
       if (apiKey === null) {
         return;
       }
       const result = await fetchModelsForProfile({
-        document,
+        document: host.document(),
         profileId: profile.id,
         lastProfileId: readLastProfileId(),
         apiKey,
         transport: host.transport,
       });
-      if (result.status === "error") {
-        remote = [];
-        fetchFailed = true;
-        selected.clear();
-        report(result.text, "danger");
+      // 保存过、配置已删或被更新的请求取代：旧响应静默丢弃，不报错也不改视图。
+      if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
       }
-      remote = result.models;
+      if (result.status === "error") {
+        state.remote = [];
+        state.fetchError = result.text;
+        state.selected.clear();
+        return;
+      }
+      state.remote = result.models;
       const known = new Set(
-        modelsOf(document, profile.id).map((model) => model.modelName),
+        modelsOf(host.document(), profile.id).map((model) => model.modelName),
       );
-      const ids = new Set(remote.map((model) => model.id));
-      for (const id of Array.from(selected)) {
+      const ids = new Set(state.remote.map((model) => model.id));
+      for (const id of Array.from(state.selected)) {
         if (!ids.has(id) || known.has(id)) {
-          selected.delete(id);
+          state.selected.delete(id);
         }
       }
       page = 0;
@@ -635,166 +718,93 @@ export function mountModelWorkspace(
       if (!known.size) {
         view = "add";
       }
-      report(
-        formatFetchReport(result.models.length, result.existing.length),
-        "ok",
-      );
+      if (activeId() === profile.id) {
+        report(
+          formatFetchReport(result.models.length, result.existing.length),
+          "ok",
+        );
+      }
     } catch (error) {
+      if (!host.revisions.isCurrent(ticket, host.document())) {
+        return;
+      }
       logError(error);
-      fetchFailed = true;
-      report(formatFailure("拉取失败", describeError(error).summary), "danger");
+      state.fetchError = formatFailure(
+        "拉取失败",
+        describeError(error).summary,
+      );
     } finally {
-      busy = false;
+      if (activeFetch.get(profile.id) === seq) {
+        activeFetch.delete(profile.id);
+        state.fetching = false;
+      }
       render();
     }
   };
 
-  /** 模型区自己的写盘出口：失败只在一处报错，成功后把新文档交回面板。 */
-  const persist = async (next: ProfilesDocument): Promise<boolean> => {
-    try {
-      await writeProfiles(next);
-    } catch (error) {
-      logError(error);
-      report("保存失败，详情见 Zotero 日志", "danger");
-      return false;
-    }
-    host.onDocumentChanged?.(next);
-    return true;
-  };
-
   const runAdd = async () => {
-    if (busy) {
+    const profile = activeProfile();
+    if (!profile) {
+      report(DIAGNOSTICS_GUIDANCE, "warning");
       return;
     }
-    const chosen = selectedModels(remote, selected);
+    if (adding) {
+      return;
+    }
+    const state = viewOf(profile.id);
+    const chosen = selectedModels(state.remote, state.selected);
     if (!chosen.length) {
       report("请先勾选要添加的模型", "warning");
       return;
     }
-    busy = true;
+    adding = true;
     render();
     try {
-      const document = host.document();
-      const profile = activeProfile();
-      if (!profile) {
-        report(DIAGNOSTICS_GUIDANCE, "warning");
-        return;
-      }
-      const outcome = addRemoteModels(document, profile.id, chosen);
-      if (!(await persist(outcome.document))) {
+      const outcome = addRemoteModels(host.document(), profile.id, chosen);
+      try {
+        await writeProfiles(outcome.document);
+      } catch (error) {
+        logError(error);
+        report("保存失败，详情见 Zotero 日志", "danger");
         return;
       }
       for (const model of outcome.added) {
-        selected.delete(model.modelName);
+        state.selected.delete(model.modelName);
       }
       for (const id of outcome.skipped) {
-        selected.delete(id);
+        state.selected.delete(id);
       }
+      host.onDocumentChanged?.(outcome.document, profile.id);
       view = "added";
       report(
         formatAddReport(outcome.added.length, outcome.skipped.length),
         outcome.added.length ? "ok" : "warning",
       );
     } finally {
-      busy = false;
+      adding = false;
       render();
     }
   };
 
-  /** 设默认的唯一入口：已添加行，立即落盘，侧边栏下次解析就是新默认。 */
-  const runSetDefault = async (modelId: string) => {
-    if (busy) {
-      return;
-    }
-    const profile = activeProfile();
-    if (!profile) {
-      report(DIAGNOSTICS_GUIDANCE, "warning");
-      return;
-    }
-    busy = true;
-    render();
-    try {
-      const next = setDefaultModel(host.document(), profile.id, modelId);
-      if (!(await persist(next))) {
-        return;
-      }
-      testResult = null;
-      removal = null;
-    } finally {
-      busy = false;
-      render();
-    }
-  };
-
-  const runRemove = async (modelId: string) => {
-    if (busy) {
-      return;
-    }
-    const profile = activeProfile();
-    const models = profile ? modelsOf(host.document(), profile.id) : [];
-    const index = models.findIndex((model) => model.id === modelId);
-    if (!profile || index < 0) {
-      return;
-    }
-    const model = models[index];
-    busy = true;
-    render();
-    try {
-      const next = removeModel(host.document(), profile.id, modelId);
-      if (!(await persist(next))) {
-        return;
-      }
-      removal = {
-        profileId: profile.id,
-        model,
-        index,
-        wasDefault: model.isDefault,
-      };
-      testResult = null;
-    } finally {
-      busy = false;
-      render();
-    }
-  };
-
-  const runUndo = async () => {
-    if (busy || !removal) {
-      return;
-    }
-    const { profileId: target, model, index, wasDefault } = removal;
-    busy = true;
-    try {
-      let next = insertModelAt(host.document(), target, model, index);
-      if (wasDefault) {
-        next = setDefaultModel(next, target, model.id);
-      }
-      if (!(await persist(next))) {
-        return;
-      }
-      removal = null;
-    } finally {
-      busy = false;
-      render();
-    }
-  };
-
-  const runTest = async () => {
-    if (busy) {
+  const runTest = async (profileId: string, modelId: string) => {
+    const state = viewOf(profileId);
+    if (state.testingModelId) {
       return;
     }
     const target = resolveModel(
       host.document(),
-      host.profileId(),
-      undefined,
+      profileId,
+      modelId,
       readLastProfileId(),
     );
     if (!target) {
       report(DIAGNOSTICS_GUIDANCE, "warning");
       return;
     }
-    busy = true;
-    testingId = target.model.id;
-    testResult = null;
+    const ticket = host.revisions.ticket(profileId);
+    const fingerprint = savedConfigFingerprint(host.document(), profileId);
+    state.testingModelId = modelId;
+    state.testResult = null;
     render();
     try {
       const apiKey = await decryptOf(target.profile.keyCipher);
@@ -803,27 +813,119 @@ export function mountModelWorkspace(
       }
       const result = await connectionTest({
         document: host.document(),
-        profileId: host.profileId(),
+        profileId,
         lastProfileId: readLastProfileId(),
         apiKey,
         transport: host.transport,
         now: host.now,
       });
-      testResult = {
-        modelId: target.model.id,
+      if (!host.revisions.isCurrent(ticket, host.document())) {
+        return;
+      }
+      state.testResult = {
+        modelId,
         kind: result.ok ? "ok" : "danger",
         text: result.text,
       };
+      if (result.ok) {
+        state.verifiedFingerprint = fingerprint;
+      }
     } catch (error) {
+      if (!host.revisions.isCurrent(ticket, host.document())) {
+        return;
+      }
       logError(error);
-      testResult = {
-        modelId: target.model.id,
+      state.testResult = {
+        modelId,
         kind: "danger",
         text: formatFailure("连接失败", describeError(error).summary),
       };
     } finally {
-      busy = false;
-      testingId = "";
+      if (state.testingModelId === modelId) {
+        state.testingModelId = "";
+      }
+      render();
+    }
+  };
+
+  /** 模型区自己的写盘出口：失败只在一处报错，成功后把新文档与配置身份交回面板。 */
+  const persist = async (
+    next: ProfilesDocument,
+    profileId: string,
+  ): Promise<boolean> => {
+    try {
+      await writeProfiles(next);
+    } catch (error) {
+      logError(error);
+      report("保存失败，详情见 Zotero 日志", "danger");
+      return false;
+    }
+    host.onDocumentChanged?.(next, profileId);
+    return true;
+  };
+
+  /** 设默认的唯一入口：已添加行，立即落盘，侧边栏下次解析就是新默认。 */
+  const runSetDefault = async (profileId: string, modelId: string) => {
+    if (mutating) {
+      return;
+    }
+    mutating = true;
+    render();
+    try {
+      const next = setDefaultModel(host.document(), profileId, modelId);
+      if (!(await persist(next, profileId))) {
+        return;
+      }
+      viewOf(profileId).testResult = null;
+      removal = null;
+    } finally {
+      mutating = false;
+      render();
+    }
+  };
+
+  const runRemove = async (profileId: string, modelId: string) => {
+    if (mutating) {
+      return;
+    }
+    const models = modelsOf(host.document(), profileId);
+    const index = models.findIndex((model) => model.id === modelId);
+    if (index < 0) {
+      return;
+    }
+    const model = models[index];
+    mutating = true;
+    render();
+    try {
+      const next = removeModel(host.document(), profileId, modelId);
+      if (!(await persist(next, profileId))) {
+        return;
+      }
+      removal = { profileId, model, index, wasDefault: model.isDefault };
+      viewOf(profileId).testResult = null;
+    } finally {
+      mutating = false;
+      render();
+    }
+  };
+
+  const runUndo = async () => {
+    if (mutating || !removal) {
+      return;
+    }
+    const { profileId: target, model, index, wasDefault } = removal;
+    mutating = true;
+    try {
+      let next = insertModelAt(host.document(), target, model, index);
+      if (wasDefault) {
+        next = setDefaultModel(next, target, model.id);
+      }
+      if (!(await persist(next, target))) {
+        return;
+      }
+      removal = null;
+    } finally {
+      mutating = false;
       render();
     }
   };
@@ -877,13 +979,13 @@ export function mountModelWorkspace(
   const refreshDetailBar = () => {
     const dirty = detailDirty();
     detailSaveHint.textContent = dirty ? "有未保存的更改" : "没有更改";
-    detailSave.disabled = !dirty || busy;
-    detailCancel.disabled = busy;
-    backButton.disabled = busy;
+    detailSave.disabled = !dirty || mutating;
+    detailCancel.disabled = mutating;
+    backButton.disabled = mutating;
   };
 
   const openDetail = (modelId: string) => {
-    if (busy || detail) {
+    if (mutating || detail) {
       return;
     }
     const profile = activeProfile();
@@ -928,7 +1030,7 @@ export function mountModelWorkspace(
   const runSaveDetail = async (): Promise<boolean> => {
     const profile = activeProfile();
     const model = detailModel();
-    if (busy || !detail || !profile || !model) {
+    if (mutating || !detail || !profile || !model) {
       return false;
     }
     clearDetailErrors();
@@ -964,18 +1066,18 @@ export function mountModelWorkspace(
     } else {
       delete nextModel.contextWindow;
     }
-    busy = true;
+    mutating = true;
     try {
       const next = upsertModel(host.document(), profile.id, nextModel);
-      if (!(await persist(next))) {
+      if (!(await persist(next, profile.id))) {
         return false;
       }
-      testResult = null;
+      viewOf(profile.id).testResult = null;
       detail = null;
       host.onDetailChanged?.(false);
       return true;
     } finally {
-      busy = false;
+      mutating = false;
       render();
     }
   };
@@ -1063,46 +1165,49 @@ export function mountModelWorkspace(
   search.addEventListener("input", () => {
     query = search.value;
     page = 0;
-    renderAddView();
+    renderAddView(activeId());
   });
   showAddedBox.addEventListener("change", () => {
     showAdded = showAddedBox.checked;
     page = 0;
-    renderAddView();
+    renderAddView(activeId());
   });
   selectAllLink.addEventListener("click", () => {
+    const profileId = activeId();
+    const state = viewOf(profileId);
     const next = selectAllUnadded({
-      models: remote,
+      models: state.remote,
       known: new Set(addedModels().map((model) => model.modelName)),
-      selected,
+      selected: state.selected,
       query,
       page,
       showAdded,
     });
-    selected.clear();
+    state.selected.clear();
     for (const id of next) {
-      selected.add(id);
+      state.selected.add(id);
     }
-    renderAddView();
+    renderAddView(profileId);
   });
   clearLink.addEventListener("click", () => {
-    selected.clear();
-    renderAddView();
+    viewOf(activeId()).selected.clear();
+    renderAddView(activeId());
   });
   prevButton.addEventListener("click", () => {
     page = clampPage(page - 1, visibleTotal);
-    renderAddView();
+    renderAddView(activeId());
   });
   nextButton.addEventListener("click", () => {
     page = clampPage(page + 1, visibleTotal);
-    renderAddView();
+    renderAddView(activeId());
   });
 
   const previous = savedListeners.get(win);
   if (previous) {
     win.removeEventListener("zah-profiles-saved", previous);
   }
-  const onSaved: EventListener = () => void runFetch();
+  // 保存后自动拉取用新修订号取代在飞的旧请求：最新保存值胜出。
+  const onSaved: EventListener = () => void runFetch(true);
   savedListeners.set(win, onSaved);
   win.addEventListener("zah-profiles-saved", onSaved);
 
@@ -1111,6 +1216,19 @@ export function mountModelWorkspace(
   return {
     refresh: render,
     detailDirty,
+    clearFetchError() {
+      const profile = activeProfile();
+      // 新建态的输入属于还没落盘的草稿，不该动旧配置的提示。
+      if (!profile || host.creating()) {
+        return;
+      }
+      const state = viewOf(profile.id);
+      if (!state.fetchError) {
+        return;
+      }
+      state.fetchError = "";
+      render();
+    },
     dispose() {
       win.removeEventListener("zah-profiles-saved", onSaved);
       if (savedListeners.get(win) === onSaved) {

@@ -38,6 +38,7 @@ import {
 } from "./form";
 import { mountModelWorkspace } from "./modelWorkspace";
 import type { ModelWorkspaceHandle } from "./modelWorkspace";
+import { SavedRevisions } from "./savedConfig";
 import {
   CUSTOM_ENDPOINT,
   ENDPOINT_PRESETS,
@@ -411,6 +412,8 @@ export function mountProfilesEditor(
   let creating = false;
   let savedFlashTimer: number | undefined;
   let workspace: ModelWorkspaceHandle | null = null;
+  /** 每个配置的保存修订号：拉取与测试的响应按它判新旧。 */
+  const revisions = new SavedRevisions();
   const advancedInputs: Array<
     [HTMLInputElement, HTMLInputElement, "temperature" | "max_tokens" | "top_p"]
   > = [
@@ -560,6 +563,12 @@ export function mountProfilesEditor(
         : "";
   };
 
+  /** 脏状态变了：保存栏与模型区（已保存来源提示）一起刷新。 */
+  const refreshDirtyState = () => {
+    refreshSaveBar();
+    workspace?.refresh();
+  };
+
   const updateEndpointHint = () => {
     const base = (draft?.baseURL ?? "").trim().replace(/\/+$/, "");
     endpointHint.textContent = base ? `GET ${base}/models` : "";
@@ -611,7 +620,7 @@ export function mountProfilesEditor(
 
   const afterInput = () => {
     syncDraftFromInputs();
-    refreshSaveBar();
+    refreshDirtyState();
   };
 
   const fillFormFromDraft = () => {
@@ -676,7 +685,10 @@ export function mountProfilesEditor(
     }
   };
 
-  const persist = async (next: ProfilesDocument): Promise<boolean> => {
+  const persist = async (
+    next: ProfilesDocument,
+    changedProfileId: string,
+  ): Promise<boolean> => {
     try {
       await writeProfiles(next);
     } catch {
@@ -684,6 +696,7 @@ export function mountProfilesEditor(
       return false;
     }
     current = next;
+    revisions.bump(changedProfileId);
     return true;
   };
 
@@ -743,6 +756,7 @@ export function mountProfilesEditor(
     showError(endpointError, undefined);
     updateEndpointHint();
     afterInput();
+    workspace?.clearFetchError();
   });
 
   endpointInput.addEventListener("input", () => {
@@ -754,6 +768,7 @@ export function mountProfilesEditor(
     updateEndpointHint();
     updateEndpointSelect();
     afterInput();
+    workspace?.clearFetchError();
   });
 
   nameInput.addEventListener("input", () => {
@@ -793,6 +808,7 @@ export function mountProfilesEditor(
   keyInput.addEventListener("input", () => {
     showError(keyError, undefined);
     afterInput();
+    workspace?.clearFetchError();
   });
   extraParamsInput.addEventListener("input", () => {
     showError(extraParamsError, undefined);
@@ -800,8 +816,8 @@ export function mountProfilesEditor(
   });
 
   for (const [input, toggle] of advancedInputs) {
-    input.addEventListener("input", refreshSaveBar);
-    toggle.addEventListener("change", refreshSaveBar);
+    input.addEventListener("input", refreshDirtyState);
+    toggle.addEventListener("change", refreshDirtyState);
   }
 
   profileAdd.addEventListener("click", () => {
@@ -862,9 +878,10 @@ export function mountProfilesEditor(
       return;
     }
     const removed = profile.id;
-    if (!(await persist(remaining))) {
+    if (!(await persist(remaining, removed))) {
       return;
     }
+    revisions.forget(removed);
     selectFallback();
     if (readLastProfileId() === removed) {
       writeLastProfileId(profileId);
@@ -948,7 +965,7 @@ export function mountProfilesEditor(
       const next = upsertProfile(current, nextProfile);
 
       const shouldFetch = draftConnectionChanged(draft, saved);
-      if (!(await persist(next))) {
+      if (!(await persist(next, nextProfile.id))) {
         return;
       }
       const wasCreating = creating;
@@ -975,9 +992,12 @@ export function mountProfilesEditor(
     profileId: () => profileId,
     creating: () => creating,
     document: () => current,
+    dirty: isDirty,
     profileDraftDirty: profileDirty,
-    onDocumentChanged: (document) => {
+    revisions,
+    onDocumentChanged: (document, changedProfileId) => {
       current = document;
+      revisions.bump(changedProfileId);
       if (draft) {
         // 模型操作只改模型列表，表单里的草稿值原样保留。
         render();

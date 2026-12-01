@@ -367,6 +367,16 @@
   display: none;
 }
 
+.zah-model-dirty-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #767270;
+}
+
+.zah-model-dirty-hint[hidden] {
+  display: none;
+}
+
 .zah-model-empty {
   display: flex;
   flex-wrap: wrap;
@@ -414,6 +424,16 @@
 
 .zah-model-row-status[data-kind="danger"] {
   color: #b3372b;
+}
+
+.zah-model-fetch-status {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: #b3372b;
+}
+
+.zah-model-fetch-status[hidden] {
+  display: none;
 }
 
 .zah-model-search-toolbar {

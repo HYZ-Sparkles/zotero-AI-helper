@@ -24,6 +24,7 @@ import {
 } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import { encryptKey } from "../../src/modules/profiles/secrets";
+import { SavedRevisions } from "../../src/modules/prefs/savedConfig";
 import {
   readLastProfileId,
   readProfiles,
@@ -112,6 +113,8 @@ interface Probe {
   addedRows(): HTMLElement[];
   checkboxes(): HTMLInputElement[];
   count(): string;
+  fetchStatus(): HTMLElement | null;
+  fetchButton(): HTMLButtonElement | null;
   click(id: string): void;
   showView(view: "added" | "add"): void;
   remove(): void;
@@ -150,6 +153,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
   let probe: Probe | null = null;
   let requests: Array<{ url: string; body: any }> = [];
   let payload: unknown = MODELS_PAYLOAD;
+  let revisions = new SavedRevisions();
 
   const responder: Transport = async (url, init) => {
     requests.push({
@@ -180,6 +184,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       creating?: () => boolean;
       profileDraftDirty?: () => boolean;
       detailLog?: boolean[];
+      dirty?: () => boolean;
+      revisions?: SavedRevisions;
     } = {},
   ): Probe => {
     const doc: Document = win.document;
@@ -199,8 +205,11 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       creating: options.creating ?? (() => false),
       document: () => document,
       profileDraftDirty: options.profileDraftDirty,
-      onDocumentChanged: (next) => {
+      dirty: options.dirty ?? (() => false),
+      revisions: options.revisions ?? revisions,
+      onDocumentChanged: (next, changedProfileId) => {
         document = next;
+        revisions.bump(changedProfileId);
       },
       onDetailChanged: (open) => options.detailLog?.push(open),
       transport,
@@ -228,6 +237,10 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
         ),
       count: () =>
         slot.querySelector(".zah-model-count")?.textContent?.trim() ?? "",
+      fetchStatus: () =>
+        slot.querySelector<HTMLElement>(".zah-model-fetch-status"),
+      fetchButton: () =>
+        slot.querySelector<HTMLButtonElement>(`#${FETCH_MODELS_BUTTON_ID}`),
       click: (id: string) => {
         const button = doc.getElementById(id) as HTMLButtonElement | null;
         expect(button, `缺少按钮 ${id}`).to.exist;
@@ -283,6 +296,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
   beforeEach(async function () {
     requests = [];
     payload = MODELS_PAYLOAD;
+    revisions = new SavedRevisions();
     await writeProfiles(baseline);
     document = baseline;
     if (probe) {
@@ -298,11 +312,14 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     }
   });
 
-  /** 状态槽会保留上一次结果，先清空才能等到这一次的反馈。 */
-  const fetchOnce = async (expected = "拉取到", message = "拉取反馈") => {
+  /** 拉取按钮从「正在拉取…」回到常态即一次拉取结束，成功与失败都等到这一刻。 */
+  const fetchOnce = async (message = "拉取反馈") => {
     probe!.status.textContent = "";
     probe!.click(FETCH_MODELS_BUTTON_ID);
-    await until(() => probe!.status.textContent!.startsWith(expected), message);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() !== "正在拉取…",
+      message,
+    );
   };
 
   it("待保存的新建配置只在标题同行说明保存后自动拉取，不渲染任何模型控件", function () {
@@ -349,7 +366,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
         (badge.textContent ?? "").trim(),
       ),
       "能力信息没有直接可见",
-    ).to.deep.equal(["默认", "图片", "思考"]);
+    ).to.deep.equal(["默认", "未验证", "图片", "思考"]);
     exactButton(rows[0], "测试");
 
     expect(
@@ -380,7 +397,9 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     );
     expect(fetchButton, "拉取按钮不在搜索工具行里").to.exist;
     expect(
-      Array.from(fetchButton!.parentElement!.children).at(-1),
+      Array.from(fetchButton!.parentElement!.children)
+        .filter((child) => child.localName === "button")
+        .at(-1),
       "拉取按钮不在搜索工具行右侧",
     ).to.equal(fetchButton);
     expect(
@@ -406,6 +425,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     await fetchOnce();
 
     expect(requests[0].url).to.equal("http://127.0.0.1:8787/v1/models");
+    expect(probe.fetchStatus()?.hidden, "成功时仍显示拉取错误").to.equal(true);
     expect(probe.status.textContent).to.equal("拉取到 3 个模型，可勾选添加");
     expect(probe.status.dataset.kind).to.equal("ok");
 
@@ -489,7 +509,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
 
     // 重拉：已添加的 3 个默认从添加视图隐藏，打开「显示已添加」后只读置灰。
     probe.showView("add");
-    await fetchOnce("拉取到 3 个模型，其中", "第二次拉取反馈");
+    await fetchOnce("第二次拉取反馈");
     expect(probe.status.textContent).to.equal(
       "拉取到 3 个模型，其中 3 个已添加",
     );
@@ -1059,15 +1079,21 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     };
     probe = mountProbe(notFound);
     probe.showView("add");
-    await fetchOnce("拉取失败", "拉取失败反馈");
+    await fetchOnce("拉取失败反馈");
 
-    expect(probe.status.textContent).to.contain("接口地址不可用");
-    expect(probe.status.textContent).to.contain("HTTP 404");
-    expect(probe.status.textContent).not.to.contain(TEST_KEY);
-    expect(probe.status.textContent, "失败态仍有手输兜底").to.not.contain(
-      "手填",
-    );
-    expect(probe.status.textContent).to.not.contain("新增模型");
+    // 失败只出现在拉取按钮旁一处，不串到页面状态槽。
+    const error = probe.fetchStatus();
+    expect(error, "拉取失败没有就近提示").to.exist;
+    expect(error!.hidden, "拉取失败提示被隐藏").to.equal(false);
+    expect(error!.textContent).to.contain("接口地址不可用");
+    expect(error!.textContent).to.contain("HTTP 404");
+    expect(error!.textContent).not.to.contain(TEST_KEY);
+    expect(error!.textContent, "失败态仍有手输兜底").to.not.contain("手填");
+    expect(error!.textContent).to.not.contain("新增模型");
+    expect(
+      probe.status.textContent,
+      "拉取失败同时出现在页面状态槽",
+    ).to.not.contain("拉取失败");
     expect(probe.slot.textContent, "失败态出现手动新增模型入口").to.not.contain(
       "新增模型",
     );
@@ -1150,6 +1176,283 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       await writeProfiles(next);
       document = await readProfiles();
     }
+  });
+
+  it("有未保存修改时持续提示请求读的是已保存配置，拉取与测试仍然可用", function () {
+    let dirty = true;
+    probe = mountProbe(responder, { dirty: () => dirty });
+    const hint = () =>
+      probe!.slot.querySelector<HTMLElement>(".zah-model-dirty-hint");
+    expect(hint(), "模型区缺少已保存来源提示").to.exist;
+    expect(hint()!.hidden, "有未保存修改时来源提示被隐藏").to.equal(false);
+    expect(hint()!.textContent).to.contain("使用已保存配置");
+
+    probe.showView("add");
+    expect(probe.fetchButton()!.disabled, "未保存时拉取按钮被禁用").to.equal(
+      false,
+    );
+    probe.showView("added");
+    expect(
+      exactButton(probe.addedRows()[0], "测试").disabled,
+      "未保存时测试按钮被禁用",
+    ).to.equal(false);
+
+    dirty = false;
+    probe.workspace.refresh();
+    expect(hint()!.hidden, "没有未保存修改时仍显示来源提示").to.equal(true);
+  });
+
+  it("飞行中保存后旧修订号的响应静默丢弃，下一次请求用新修订号落地", async function () {
+    const releases: Array<() => void> = [];
+    let modelsCalls = 0;
+    const held: Transport = async (url, init) => {
+      requests.push({
+        url,
+        body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+      if (!url.endsWith("/models")) {
+        return chatResponse("OK");
+      }
+      modelsCalls += 1;
+      if (modelsCalls === 1) {
+        await new Promise<void>((resolve) => releases.push(resolve));
+        return jsonResponse({
+          object: "list",
+          data: [{ id: "stale-model", object: "model" }],
+        });
+      }
+      return jsonResponse(MODELS_PAYLOAD);
+    };
+    probe = mountProbe(held);
+    probe.showView("add");
+    probe.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "拉取开始",
+    );
+
+    // 飞行中保存：已保存文档与修订号都变了。
+    document = {
+      ...document,
+      profiles: [{ ...document.profiles[0], name: "保存后的名称" }],
+    };
+    revisions.bump(profileId);
+    probe.workspace.refresh();
+
+    await until(() => releases.length > 0, "旧请求已发出");
+    releases.shift()!();
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() !== "正在拉取…",
+      "旧响应结束",
+    );
+    expect(probe.fetchStatus()?.hidden, "旧响应报了错").to.equal(true);
+    expect(probe.rows(), "旧响应污染了远程清单").to.have.lengthOf(0);
+    expect(probe.status.textContent, "旧响应给出了成功提示").to.equal("");
+
+    // 新修订号的请求正常落地。
+    await fetchOnce("重新拉取");
+    expect(probe.rows()).to.have.lengthOf(3);
+  });
+
+  it("切换到另一配置后，旧配置的响应回到原配置而不污染当前视图", async function () {
+    const other = createProfile({
+      name: "另一配置",
+      baseURL: "http://127.0.0.1:8787/v1",
+      keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
+    });
+    document = upsertProfile(document, other);
+    const releases: Array<() => void> = [];
+    let modelsCalls = 0;
+    const held: Transport = async (url, init) => {
+      requests.push({
+        url,
+        body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+      if (!url.endsWith("/models")) {
+        return chatResponse("OK");
+      }
+      modelsCalls += 1;
+      if (modelsCalls === 1) {
+        await new Promise<void>((resolve) => releases.push(resolve));
+      }
+      return jsonResponse(MODELS_PAYLOAD);
+    };
+    let active = profileId;
+    probe = mountProbe(held, { profileId: () => active });
+    probe.showView("add");
+    probe.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "拉取开始",
+    );
+
+    // 飞行中切到另一配置：它的拉取按钮不受原配置请求影响。
+    active = other.id;
+    probe.workspace.refresh();
+    expect(
+      probe.fetchButton()!.disabled,
+      "另一个配置的拉取按钮被原配置的请求阻塞",
+    ).to.equal(false);
+    expect(probe.rows(), "切换后继承了原配置的远程清单").to.have.lengthOf(0);
+
+    await until(() => releases.length > 0, "旧请求已发出");
+    releases.shift()!();
+    await Zotero.Promise.delay(150);
+    expect(probe.fetchStatus()?.hidden, "旧配置的响应在当前视图报错").to.equal(
+      true,
+    );
+    expect(probe.rows(), "旧配置的响应污染了当前视图").to.have.lengthOf(0);
+    expect(probe.status.textContent, "旧配置的响应在当前视图给出提示").to.equal(
+      "",
+    );
+
+    // 回到原配置：属于它的清单还在。
+    active = profileId;
+    probe.workspace.refresh();
+    expect(probe.rows(), "原配置的响应没有回到原配置").to.have.lengthOf(3);
+  });
+
+  it("新建与取消创建期间，原配置的响应回到原配置且不污染新建态", async function () {
+    const releases: Array<() => void> = [];
+    let creating = false;
+    let modelsCalls = 0;
+    const held: Transport = async (url, init) => {
+      requests.push({
+        url,
+        body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+      if (!url.endsWith("/models")) {
+        return chatResponse("OK");
+      }
+      modelsCalls += 1;
+      if (modelsCalls === 1) {
+        await new Promise<void>((resolve) => releases.push(resolve));
+      }
+      return jsonResponse(MODELS_PAYLOAD);
+    };
+    probe = mountProbe(held, { creating: () => creating });
+    probe.showView("add");
+    probe.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "原配置拉取开始",
+    );
+
+    creating = true;
+    probe.workspace.refresh();
+    expect(
+      probe.host.querySelectorAll("button"),
+      "新建态渲染了模型控件",
+    ).to.have.lengthOf(0);
+
+    await until(() => releases.length > 0, "原配置请求已发出");
+    releases.shift()!();
+    await Zotero.Promise.delay(150);
+    expect(probe.status.textContent, "新建态收到原配置的反馈").to.equal("");
+    expect(
+      probe.host.querySelectorAll("button"),
+      "新建态被异步响应塞回控件",
+    ).to.have.lengthOf(0);
+
+    creating = false;
+    probe.workspace.refresh();
+    expect(probe.rows(), "取消创建后原配置的清单没有回来").to.have.lengthOf(3);
+  });
+
+  it("进行中只禁用对应的按钮：拉取时搜索、勾选、添加与测试仍可用", async function () {
+    const releases: Array<() => void> = [];
+    let modelsCalls = 0;
+    const held: Transport = async (url, init) => {
+      requests.push({
+        url,
+        body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+      if (!url.endsWith("/models")) {
+        return chatResponse("OK");
+      }
+      modelsCalls += 1;
+      if (modelsCalls === 2) {
+        await new Promise<void>((resolve) => releases.push(resolve));
+      }
+      return jsonResponse(MODELS_PAYLOAD);
+    };
+    probe = mountProbe(held);
+    probe.showView("add");
+    await fetchOnce();
+    const box = probe.checkboxes()[0];
+    box.checked = true;
+    box.dispatchEvent(new win.Event("change", { bubbles: true }));
+    const addButton = probe.host.querySelector<HTMLButtonElement>(
+      `#${ADD_MODELS_ID}`,
+    )!;
+    expect(addButton.disabled, "勾选后添加按钮应可用").to.equal(false);
+
+    probe.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "第二次拉取开始",
+    );
+    expect(probe.fetchButton()!.disabled, "拉取中按钮没有禁用").to.equal(true);
+    expect(
+      probe.slot.querySelector<HTMLInputElement>(".zah-model-search")!.disabled,
+      "拉取中搜索框被禁用",
+    ).to.equal(false);
+    expect(addButton.disabled, "拉取中添加按钮被禁用").to.equal(false);
+    expect(probe.checkboxes()[0].disabled, "拉取中勾选框被禁用").to.equal(
+      false,
+    );
+    probe.showView("added");
+    expect(
+      exactButton(probe.addedRows()[0], "测试").disabled,
+      "拉取中测试按钮被禁用",
+    ).to.equal(false);
+
+    await until(() => releases.length > 0, "第二次请求已发出");
+    releases.shift()!();
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() !== "正在拉取…",
+      "第二次拉取结束",
+    );
+  });
+
+  it("测试成功后默认模型不再标未验证，影响请求的保存值变了才标回未验证", async function () {
+    probe = mountProbe(responder, { now: () => 1_000 });
+    const badges = () =>
+      Array.from(probe!.addedRows()[0].querySelectorAll(".zah-badge")).map(
+        (badge) => (badge.textContent ?? "").trim(),
+      );
+    expect(badges(), "从未测试过的默认模型没有标未验证").to.contain("未验证");
+
+    exactButton(probe.addedRows()[0], "测试").click();
+    await until(
+      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接成功"),
+      "测试成功",
+    );
+    expect(badges(), "测试成功后仍标未验证").to.not.contain("未验证");
+
+    // 只改名称：验证状态不变。
+    document = {
+      ...document,
+      profiles: [{ ...document.profiles[0], name: "改过的名称" }],
+    };
+    revisions.bump(profileId);
+    probe.workspace.refresh();
+    expect(badges(), "改名后验证状态失效").to.not.contain("未验证");
+
+    // 改接口地址：影响请求，重新标未验证，但测试按钮仍可用。
+    document = {
+      ...document,
+      profiles: [
+        { ...document.profiles[0], baseURL: "http://127.0.0.1:9999/v1" },
+      ],
+    };
+    revisions.bump(profileId);
+    probe.workspace.refresh();
+    expect(badges(), "改地址保存后没有标回未验证").to.contain("未验证");
+    expect(
+      exactButton(probe.addedRows()[0], "测试").disabled,
+      "标未验证后测试按钮被禁用",
+    ).to.equal(false);
   });
 
   describe("需手工验收（Seam 2b）", function () {

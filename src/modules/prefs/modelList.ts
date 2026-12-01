@@ -195,11 +195,17 @@ export function selectedModels(
 }
 
 /** 已添加模型只按落盘顺序列出，不引入任何推荐排序。 */
-export function addedModelRows(models: Model[]): AddedModelRow[] {
+export function addedModelRows(
+  models: Model[],
+  verified = true,
+): AddedModelRow[] {
   return models.map((model) => {
     const badges: RemoteBadge[] = model.isDefault
       ? [{ text: "默认", muted: false }]
       : [];
+    if (model.isDefault && !verified) {
+      badges.push({ text: "未验证", muted: true });
+    }
     badges.push(...storedCapabilityBadges(model));
     const window = model.contextWindow;
     return {
