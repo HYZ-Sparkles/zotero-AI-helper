@@ -24,7 +24,7 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
 
 ## 测试材料
 
-带文本层的多页 PDF 在**第 2 页正文**写标记句 `SEAM2-FULLTEXT-7Q`（第 1 页不要出现），只放隔离数据目录、不入库；「① 连接」选「自定义…」填 `http://127.0.0.1:8787/v1` 与测试密钥 `seam2-test-key` 后点「保存连接」（成功后「② 模型」区**自动拉取一次**），清单**默认全不选**，勾 `seam2-echo` 与 `seam2-text-only` 后「添加勾选的模型」（假服务不提供 `/models` 时在「③ 高级设置」手填 `seam2-echo`）；请求体写入 `.seam2/logs/requests.jsonl`（`Authorization` 已脱敏成 `Bearer ***`），回答正文回显「命中的材料标记：…」，命中项取自下表标记句是否出现在请求里。触发器：提问里包含 `SEAM2-TRIGGER-HTTP400` 时服务返回 HTTP 400；包含 `SEAM2-TRIGGER-SLOW` 时按 260ms/字推流，用来手工测试停止。
+带文本层的多页 PDF 在**第 2 页正文**写标记句 `SEAM2-FULLTEXT-7Q`（第 1 页不要出现），只放隔离数据目录、不入库；「供应商配置」选「自定义…」填 `http://127.0.0.1:8787/v1` 与测试密钥 `seam2-test-key` 后点「创建供应商配置」（成功后模型区**自动拉取一次**并进入「添加模型」视图），清单**默认全不选**，勾 `seam2-echo` 与 `seam2-text-only` 后「添加勾选的模型」（模型只能从拉取结果添加，没有手填兜底）；请求体写入 `.seam2/logs/requests.jsonl`（`Authorization` 已脱敏成 `Bearer ***`），回答正文回显「命中的材料标记：…」，命中项取自下表标记句是否出现在请求里。触发器：提问里包含 `SEAM2-TRIGGER-HTTP400` 时服务返回 HTTP 400；包含 `SEAM2-TRIGGER-SLOW` 时按 260ms/字推流，用来手工测试停止。
 
 <!-- prettier-ignore -->
 | 标记句 | 出现在哪里 | 用来证明 |

@@ -1,12 +1,11 @@
 // Seam 2a：偏好面板连接配置、模型清单搜索/分页与高级参数的真机交互。
-// 用主窗口 probe DOM 挂载产品 mountProfilesEditor / mountDiagnostics，不打开真实偏好面板窗口。
+// 用主窗口 probe DOM 挂载产品 mountProfilesEditor（内含模型工作区），不打开真实偏好面板窗口。
 import {
   ADD_MODELS_ID,
   DIAGNOSTICS_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
-  mountDiagnostics,
-  TEST_CONNECTION_BUTTON_ID,
-} from "../../src/modules/prefs/diagnostics";
+  MODEL_VIEW_ADD_ID,
+} from "../../src/modules/prefs/modelWorkspace";
 import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
 import { mountProfilesEditor } from "../../src/modules/prefs/profilesEditor";
 import {
@@ -99,6 +98,7 @@ interface Probe {
   rows(): HTMLElement[];
   boxes(): HTMLInputElement[];
   click(id: string): void;
+  showAddView(): void;
   remove(): void;
 }
 
@@ -229,24 +229,6 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     models.id = "zah-models-slot";
 
-    const actions = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    actions.className = "zah-pref-actions";
-    const fetchButton = doc.createElementNS(
-      XHTML_NS,
-      "button",
-    ) as HTMLButtonElement;
-    fetchButton.id = FETCH_MODELS_BUTTON_ID;
-    fetchButton.type = "button";
-    fetchButton.textContent = "从接口拉取模型";
-    const testButton = doc.createElementNS(
-      XHTML_NS,
-      "button",
-    ) as HTMLButtonElement;
-    testButton.id = TEST_CONNECTION_BUTTON_ID;
-    testButton.type = "button";
-    testButton.textContent = "测试连接";
-    actions.append(fetchButton, testButton);
-
     const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     status.id = DIAGNOSTICS_STATUS_ID;
     status.className = "zah-pref-status";
@@ -257,24 +239,11 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     const clearStatus = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     clearStatus.id = "zah-clear-status";
 
-    host.append(
-      connection,
-      advanced,
-      models,
-      actions,
-      status,
-      clearSlot,
-      clearStatus,
-    );
+    host.append(connection, advanced, models, status, clearSlot, clearStatus);
     doc.documentElement.append(host);
 
     expect(styleLink, "产品 preferences.css 未加载").to.exist;
-    // mountDiagnostics 以状态槽 dataset 做幂等保护，必须先注入 responder 再挂编辑器。
-    mountDiagnostics(win as Window, {
-      profileId: () => readLastProfileId(),
-      transport: responder,
-    });
-    mountProfilesEditor(win as Window);
+    mountProfilesEditor(win as Window, { transport: responder });
 
     return {
       host,
@@ -289,9 +258,15 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
         expect(button, `probe 缺少按钮 ${id}`).to.exist;
         button.click();
       },
+      showAddView: () => {
+        const button = doc.getElementById(
+          MODEL_VIEW_ADD_ID,
+        ) as HTMLButtonElement | null;
+        expect(button, "模型区缺少添加模型视图").to.exist;
+        button!.click();
+      },
       remove: () => {
         host.remove();
-        doc.getElementById(ADD_MODELS_ID)?.remove();
       },
     };
   };
@@ -499,6 +474,8 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       () => requests.some((request) => request.url.endsWith("/models")),
       "保存后自动拉取模型请求",
     );
+    // 远程清单只在「添加模型」视图里渲染。
+    probe!.showAddView();
     await until(() => probe!.rows().length === 3, "保存后模型清单渲染 3 行");
     await until(
       () => exactButton(probe!.host, "保存").disabled,
@@ -522,12 +499,13 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
 
   it("搜索过滤模型列表且跨搜索保持勾选状态", async function () {
     payload = SEARCH_PAYLOAD;
+    probe!.showAddView();
     probe!.click(FETCH_MODELS_BUTTON_ID);
     await until(() => probe!.rows().length === 4, "搜索前渲染 4 行");
     await until(
       () =>
         win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
-        "从接口拉取模型",
+        "重新拉取模型列表",
       "模型拉取结束",
     );
 
@@ -555,6 +533,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
 
   it("模型清单首屏 20 行、可翻页且跨页保持勾选状态", async function () {
     payload = modelsPayload(23);
+    probe!.showAddView();
     probe!.click(FETCH_MODELS_BUTTON_ID);
     await until(
       () => probe!.rows().length === MODEL_PAGE_SIZE,
@@ -563,7 +542,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     await until(
       () =>
         win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
-        "从接口拉取模型",
+        "重新拉取模型列表",
       "模型拉取结束",
     );
     expect(MODEL_PAGE_SIZE).to.equal(20);

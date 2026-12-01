@@ -2,9 +2,9 @@
 import {
   DIAGNOSTICS_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
-  mountDiagnostics,
-  TEST_CONNECTION_BUTTON_ID,
-} from "../../src/modules/prefs/diagnostics";
+  MODEL_VIEW_ADD_ID,
+  mountModelWorkspace,
+} from "../../src/modules/prefs/modelWorkspace";
 import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
 import {
   createProfile,
@@ -124,6 +124,11 @@ describe("偏好面板布局（Seam 2a）", function () {
   let styleLink: HTMLLinkElement | null = null;
   let host: HTMLElement | null = null;
   let original: ProfilesDocument | null = null;
+  let document: ProfilesDocument = {
+    schemaVersion: 1,
+    profiles: [],
+    models: {},
+  };
   let originalLastProfileId = "";
   let profileId = "";
 
@@ -139,7 +144,8 @@ describe("偏好面板布局（Seam 2a）", function () {
       baseURL: "http://127.0.0.1:8787/v1",
       keyCipher: (await encryptKey("seam2-layout-key")).keyCipher,
     });
-    await writeProfiles(upsertProfile(emptyProfilesDocument(), profile));
+    document = upsertProfile(emptyProfilesDocument(), profile);
+    await writeProfiles(document);
     writeLastProfileId(profile.id);
     profileId = profile.id;
   });
@@ -192,27 +198,10 @@ describe("偏好面板布局（Seam 2a）", function () {
 
     const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     models.id = "zah-models-slot";
-    const actions = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    actions.className = "zah-pref-actions";
-    const fetchButton = doc.createElementNS(
-      XHTML_NS,
-      "button",
-    ) as HTMLButtonElement;
-    fetchButton.id = FETCH_MODELS_BUTTON_ID;
-    fetchButton.type = "button";
-    fetchButton.textContent = "重新拉取";
-    const testButton = doc.createElementNS(
-      XHTML_NS,
-      "button",
-    ) as HTMLButtonElement;
-    testButton.id = TEST_CONNECTION_BUTTON_ID;
-    testButton.type = "button";
-    testButton.textContent = "测试连接";
-    actions.append(fetchButton, testButton);
     const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     status.id = DIAGNOSTICS_STATUS_ID;
     status.className = "zah-pref-status";
-    root.append(models, actions, status);
+    root.append(models, status);
     doc.documentElement.append(root);
 
     const transport: Transport = async (url) => {
@@ -227,14 +216,18 @@ describe("偏好面板布局（Seam 2a）", function () {
         { status: 200, headers: { "content-type": "application/json" } },
       );
     };
-    mountDiagnostics(win as Window, {
+    mountModelWorkspace(win as Window, {
       profileId: () => profileId,
+      creating: () => false,
+      document: () => document,
       transport,
     });
 
     const rows = () =>
       Array.from(root.querySelectorAll<HTMLElement>(".zah-model-row"));
-    fetchButton.click();
+    // 拉取按钮只在添加视图里；远程清单也只在添加视图里渲染。
+    (doc.getElementById(MODEL_VIEW_ADD_ID) as HTMLButtonElement).click();
+    (doc.getElementById(FETCH_MODELS_BUTTON_ID) as HTMLButtonElement).click();
     await until(
       () => rows().length === MODEL_PAGE_SIZE,
       `模型清单首屏渲染 ${MODEL_PAGE_SIZE} 行`,

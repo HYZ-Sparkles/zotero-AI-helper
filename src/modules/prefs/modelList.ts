@@ -1,4 +1,5 @@
 import type { RemoteModel } from "./diagnostics";
+import type { Model } from "../profiles/schema";
 
 /** 产品每页只渲染 20 条，DOM 节点数恒定；原型截图用的 8 条不进产品。 */
 export const MODEL_PAGE_SIZE = 20;
@@ -24,15 +25,27 @@ export interface ModelListState {
   selected: Set<string>;
   query: string;
   page: number;
+  /** 添加视图默认隐藏已添加模型，打开后才以只读置灰行列出。 */
+  showAdded: boolean;
 }
 
 export interface ModelPage {
   rows: ModelRow[];
   total: number;
+  /** 当前搜索命中的远程模型里已添加的数量，用于「显示已添加（n）」与全添加过的空态。 */
+  addedCount: number;
   selectedCount: number;
   page: number;
   pageCount: number;
   emptyText: string;
+}
+
+export interface AddedModelRow {
+  id: string;
+  name: string;
+  sub: string;
+  badges: RemoteBadge[];
+  isDefault: boolean;
 }
 
 /** 接口只返回 id 时没有任何能力元数据，按插件默认值处理。 */
@@ -114,41 +127,48 @@ export function clampPage(page: number, total: number): number {
 
 /** 搜索与分页都只影响当前渲染，勾选状态留在 state.selected 里跨页/跨搜索保留。 */
 export function buildModelPage(state: ModelListState): ModelPage {
-  const filtered = filterModels(state.models, state.query);
-  const total = filtered.length;
+  const matched = filterModels(state.models, state.query);
+  const addedCount = matched.filter((model) =>
+    state.known.has(model.id),
+  ).length;
+  const visible = state.showAdded
+    ? matched
+    : matched.filter((model) => !state.known.has(model.id));
+  const total = visible.length;
   const pages = pageCount(total);
   const page = clampPage(state.page, total);
-  const visible = filtered.slice(
-    page * MODEL_PAGE_SIZE,
-    (page + 1) * MODEL_PAGE_SIZE,
-  );
-  const rows = visible.map((remote) => {
-    const added = state.known.has(remote.id);
-    const idOnly = !hasCapabilityMetadata(remote);
-    return {
-      id: remote.id,
-      name: `${remote.displayName || remote.id}${added ? " · 已添加" : ""}`,
-      sub: added
-        ? "已添加，不重复创建"
-        : idOnly
-          ? "仅返回 ID，能力按默认值处理"
-          : remote.displayName
-            ? remote.id
-            : "接口模型名即显示名",
-      hover: remoteHint(remote),
-      badges: remoteBadges(remote),
-      added,
-      checked: !added && state.selected.has(remote.id),
-    };
-  });
+  const rows = visible
+    .slice(page * MODEL_PAGE_SIZE, (page + 1) * MODEL_PAGE_SIZE)
+    .map((remote) => {
+      const added = state.known.has(remote.id);
+      const idOnly = !hasCapabilityMetadata(remote);
+      return {
+        id: remote.id,
+        name: `${remote.displayName || remote.id}${added ? " · 已添加" : ""}`,
+        sub: added
+          ? "已添加，不重复创建"
+          : idOnly
+            ? "仅返回 ID，能力按默认值处理"
+            : remote.displayName
+              ? remote.id
+              : "接口模型名即显示名",
+        hover: remoteHint(remote),
+        badges: remoteBadges(remote),
+        added,
+        checked: !added && state.selected.has(remote.id),
+      };
+    });
   const emptyText = !state.models.length
-    ? "尚未拉取模型；保存接口地址与密钥后会自动拉取"
-    : !total
-      ? "没有匹配的模型"
-      : "";
+    ? "还没有拉取到模型。点「拉取模型列表」从已保存的配置拉取。"
+    : !total && addedCount
+      ? "匹配的模型都已经添加过了。勾选「显示已添加」可以查看。"
+      : !total
+        ? "没有匹配的模型"
+        : "";
   return {
     rows,
     total,
+    addedCount,
     selectedCount: state.selected.size,
     page,
     pageCount: pages,
@@ -156,10 +176,10 @@ export function buildModelPage(state: ModelListState): ModelPage {
   };
 }
 
-/** 「全选当前结果」只作用于当前筛选结果，且跳过已添加项。 */
-export function selectAllFiltered(state: ModelListState): Set<string> {
+/** 唯一的「全选」：当前供应商远程清单里全部未添加模型，跨分页且忽略搜索。 */
+export function selectAllUnadded(state: ModelListState): Set<string> {
   const next = new Set(state.selected);
-  for (const model of filterModels(state.models, state.query)) {
+  for (const model of state.models) {
     if (!state.known.has(model.id)) {
       next.add(model.id);
     }
@@ -172,4 +192,37 @@ export function selectedModels(
   selected: Set<string>,
 ): RemoteModel[] {
   return models.filter((model) => selected.has(model.id));
+}
+
+/** 已添加模型只按落盘顺序列出，不引入任何推荐排序。 */
+export function addedModelRows(models: Model[]): AddedModelRow[] {
+  return models.map((model) => {
+    const badges: RemoteBadge[] = model.isDefault
+      ? [{ text: "默认", muted: false }]
+      : [];
+    badges.push(...storedCapabilityBadges(model));
+    const window = model.contextWindow;
+    return {
+      id: model.id,
+      name: model.displayName || model.modelName,
+      sub:
+        typeof window === "number" && window > 0
+          ? `${model.modelName} · ${Math.round(window / 1000)}K`
+          : model.modelName,
+      badges,
+      isDefault: model.isDefault,
+    };
+  });
+}
+
+/** 能力徽标来自落盘的模型字段：重拉不会改动它们，能力信息因此不依赖悬停。 */
+function storedCapabilityBadges(model: Model): RemoteBadge[] {
+  const badges: RemoteBadge[] = [];
+  if (model.multimodal) {
+    badges.push({ text: "图片", muted: false });
+  }
+  if (model.showReasoning) {
+    badges.push({ text: "思考", muted: false });
+  }
+  return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
 }

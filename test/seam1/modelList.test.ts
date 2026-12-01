@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { RemoteModel } from "../../src/modules/prefs/diagnostics";
+import { createModel } from "../../src/modules/profiles/schema";
 import {
+  addedModelRows,
   buildModelPage,
   clampPage,
   filterModels,
@@ -9,7 +11,7 @@ import {
   pageCount,
   remoteBadges,
   remoteHint,
-  selectAllFiltered,
+  selectAllUnadded,
   selectedModels,
 } from "../../src/modules/prefs/modelList";
 import type { ModelListState } from "../../src/modules/prefs/modelList";
@@ -31,6 +33,7 @@ function state(models: RemoteModel[]): ModelListState {
     selected: new Set<string>(),
     query: "",
     page: 0,
+    showAdded: false,
   };
 }
 
@@ -88,7 +91,7 @@ describe("分页边界", () => {
     const empty = buildModelPage(state([]));
     expect(empty.rows).toHaveLength(0);
     expect(empty.pageCount).toBe(1);
-    expect(empty.emptyText).toContain("尚未拉取模型");
+    expect(empty.emptyText).toContain("还没有拉取到模型");
     expect(
       buildModelPage({ ...state([remote("a")]), query: "zzz" }).emptyText,
     ).toBe("没有匹配的模型");
@@ -112,7 +115,7 @@ describe("搜索与勾选", () => {
     expect(filterModels(models, "nope")).toEqual([]);
   });
 
-  it("跨页、跨搜索保留勾选，全选只作用于当前筛选结果", () => {
+  it("跨页、跨搜索保留勾选，计数始终反映真实选择", () => {
     const models = Array.from({ length: 45 }, (_, index) =>
       remote(
         index < 20
@@ -144,7 +147,7 @@ describe("搜索与勾选", () => {
     ).toEqual(["alpha-00", "alpha-19", "beta-20"]);
   });
 
-  it("selectAllFiltered 跳过已添加项且不改动原状态", () => {
+  it("selectAllUnadded 跳过已添加项、忽略搜索与分页且不改动原状态", () => {
     const models = [
       remote("a"),
       remote("b"),
@@ -155,11 +158,25 @@ describe("搜索与勾选", () => {
     current.known.add("b");
     current.selected.add("a");
     current.query = "chat";
+    current.page = 1;
 
-    const next = selectAllFiltered(current);
+    const next = selectAllUnadded(current);
     expect([...next].sort()).toEqual(["a", "chat-1", "chat-2"]);
     expect(next.has("b")).toBe(false);
     expect([...current.selected]).toEqual(["a"]);
+  });
+
+  it("全选覆盖 100+ 模型里全部未添加项，跨分页且不受搜索影响", () => {
+    const models = many(103);
+    const current = state(models);
+    current.known.add("model-000");
+    current.query = "model-01";
+    current.page = 3;
+
+    const next = selectAllUnadded(current);
+    expect(next.size).toBe(102);
+    expect(next.has("model-000")).toBe(false);
+    expect(next.has("model-102")).toBe(true);
   });
 
   it("selectedModels 按接口顺序返回并忽略未知勾选", () => {
@@ -178,12 +195,111 @@ describe("搜索与勾选", () => {
       selected: new Set(["a", "b"]),
       query: "",
       page: 0,
+      showAdded: true,
     });
     expect(view.rows[0].added).toBe(true);
     expect(view.rows[0].checked).toBe(false);
     expect(view.rows[0].name).toContain("已添加");
     expect(view.rows[0].sub).toBe("已添加，不重复创建");
     expect(view.rows[1].checked).toBe(true);
+  });
+});
+
+describe("已添加与添加模型两个视图", () => {
+  it("添加视图默认隐藏已添加模型，打开显示已添加后只读置灰", () => {
+    const models = [remote("a"), remote("b"), remote("c")];
+    const hidden = buildModelPage({
+      models,
+      known: new Set(["a"]),
+      selected: new Set<string>(),
+      query: "",
+      page: 0,
+      showAdded: false,
+    });
+    expect(hidden.rows.map((row) => row.id)).toEqual(["b", "c"]);
+    expect(hidden.total).toBe(2);
+    expect(hidden.addedCount).toBe(1);
+
+    const shown = buildModelPage({
+      models,
+      known: new Set(["a"]),
+      selected: new Set<string>(),
+      query: "",
+      page: 0,
+      showAdded: true,
+    });
+    expect(shown.rows.map((row) => row.id)).toEqual(["a", "b", "c"]);
+    expect(shown.rows[0].added).toBe(true);
+    expect(shown.rows[0].checked).toBe(false);
+    expect(shown.addedCount).toBe(1);
+  });
+
+  it("匹配的模型全都添加过时提示打开显示已添加", () => {
+    const view = buildModelPage({
+      models: [remote("a")],
+      known: new Set(["a"]),
+      selected: new Set<string>(),
+      query: "",
+      page: 0,
+      showAdded: false,
+    });
+    expect(view.rows).toHaveLength(0);
+    expect(view.addedCount).toBe(1);
+    expect(view.emptyText).toBe(
+      "匹配的模型都已经添加过了。勾选「显示已添加」可以查看。",
+    );
+  });
+
+  it("隐藏已添加后分页按可见行重算，末页只剩余数", () => {
+    const models = many(25);
+    const current: ModelListState = {
+      ...state(models),
+      known: new Set(["model-000", "model-024"]),
+    };
+    const first = buildModelPage(current);
+    expect(first.total).toBe(23);
+    expect(first.pageCount).toBe(2);
+    expect(first.rows).toHaveLength(20);
+    const last = buildModelPage({ ...current, page: 1 });
+    expect(last.rows).toHaveLength(3);
+    expect(last.rows.map((row) => row.id)).not.toContain("model-024");
+  });
+});
+
+describe("已添加模型行", () => {
+  it("显示名、接口模型名与能力徽标直接可见，默认模型带默认徽标", () => {
+    const rows = addedModelRows([
+      createModel({
+        modelName: "deepseek-v4-pro",
+        displayName: "DeepSeek V4 Pro",
+        contextWindow: 128000,
+        multimodal: true,
+        isDefault: true,
+      }),
+      createModel({ modelName: "kimi-k2" }),
+    ]);
+
+    expect(rows[0].name).toBe("DeepSeek V4 Pro");
+    expect(rows[0].sub).toBe("deepseek-v4-pro · 128K");
+    expect(rows[0].badges.map((badge) => badge.text)).toEqual([
+      "默认",
+      "图片",
+      "思考",
+    ]);
+    expect(rows[0].isDefault).toBe(true);
+    expect(rows[1].name).toBe("kimi-k2");
+    expect(rows[1].isDefault).toBe(false);
+    expect(rows[1].badges.map((badge) => badge.text)).toEqual(["思考"]);
+  });
+
+  it("没有任何能力信息的历史模型只标能力未知，不出现否定徽标", () => {
+    const bare = createModel({ modelName: "legacy-bare" });
+    bare.showReasoning = false;
+    const [row] = addedModelRows([bare]);
+    expect(row.badges).toEqual([{ text: "仅 ID · 能力未知", muted: true }]);
+    expect(row.badges.map((badge) => badge.text).join(" ")).not.toMatch(
+      /不支持|无思考|不含图片/,
+    );
   });
 });
 
