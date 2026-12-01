@@ -20,7 +20,6 @@ const profile: Profile = {
   name: "本地假服务",
   baseURL: "http://127.0.0.1:8787/v1",
   keyCipher: "oskv1:placeholder",
-  advanced: {},
   extraParams: {},
 };
 
@@ -183,7 +182,7 @@ describe("线程材料条与出错行（Seam 2a）", function () {
     expect(hint, "出错行缺少 /retry 提示").to.exist;
     expect(hint?.textContent).to.contain("/retry");
     expect(row?.textContent).to.contain(
-      "该接口可能不接受 temperature，可到高级设置取消勾选",
+      "该模型可能不接受 temperature，可在模型详情里关闭",
     );
   });
 });

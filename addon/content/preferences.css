@@ -9,8 +9,7 @@
   }
 }
 
-#zah-connection-slot,
-#zah-advanced-slot {
+#zah-connection-slot {
   display: flex;
   flex-direction: column;
   gap: 8px;

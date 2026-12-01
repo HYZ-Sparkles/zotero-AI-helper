@@ -1,15 +1,18 @@
-export interface AdvancedParams {
+/** 归属于单个模型的高级生成参数：只有出现且为有限数值的键才进入请求体。 */
+export interface GenerationParams {
   temperature?: number;
   max_tokens?: number;
   top_p?: number;
 }
 
-/** 读文献场景的推荐值；createProfile 预填，编辑器逐项「发送此参数」可取消。 */
-export const DEFAULT_ADVANCED: Readonly<AdvancedParams> = {
-  temperature: 0.2,
-  max_tokens: 4096,
-  top_p: 1,
-};
+/** 公共参数 JSON 的保留键，也是提示文案里的固定顺序。 */
+export const GENERATION_PARAM_KEYS = [
+  "temperature",
+  "top_p",
+  "max_tokens",
+] as const;
+
+export type GenerationParamKey = (typeof GENERATION_PARAM_KEYS)[number];
 
 /** 接口级实体：一组 OpenAI 兼容接入参数及其下的若干模型。 */
 export interface Profile {
@@ -18,7 +21,6 @@ export interface Profile {
   baseURL: string;
   /** `oskv1:` 前缀为系统密钥库密文，其余按明文降级处理。 */
   keyCipher: string;
-  advanced: AdvancedParams;
   extraParams: Record<string, unknown>;
 }
 
@@ -30,6 +32,8 @@ export interface Model {
   multimodal: boolean;
   showReasoning: boolean;
   reasoningParams: Record<string, unknown>;
+  /** 缺省表示三项都不发送：新添加的模型没有预填推荐值。 */
+  generationParams?: GenerationParams;
   isDefault: boolean;
 }
 
@@ -40,13 +44,26 @@ export interface ProfilesDocument {
   models: Record<string, Model[]>;
 }
 
-export const PROFILES_SCHEMA_VERSION = 1;
+/**
+ * 文档版本：v2 把生成参数从供应商配置搬到每个模型。旧版本文档读盘时一次性迁移，
+ * 下一次写盘就落成 v2。
+ */
+export const PROFILES_SCHEMA_VERSION = 2;
 
 export type JSONObjectParse =
   { ok: true; value: Record<string, unknown> } | { ok: false; message: string };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 公共参数 JSON 里出现的生成参数保留键：这些参数只归属具体模型。 */
+export function reservedGenerationKeysIn(
+  params: Record<string, unknown>,
+): GenerationParamKey[] {
+  return GENERATION_PARAM_KEYS.filter((key) =>
+    Object.prototype.hasOwnProperty.call(params, key),
+  );
 }
 
 /** 额外请求参数与思考参数只接受 JSON 对象；空白文本等价于空对象。 */
@@ -97,7 +114,6 @@ export function createProfile(input: {
     name: input.name,
     baseURL: input.baseURL ?? "",
     keyCipher: input.keyCipher ?? "",
-    advanced: { ...DEFAULT_ADVANCED },
     extraParams: {},
   };
 }
@@ -273,19 +289,17 @@ export function setDefaultModel(
   );
 }
 
-function sanitizeAdvanced(value: unknown): AdvancedParams {
+/** 只留有限数值：字符串与 null 一律视为未启用；范围由编辑器校验，读盘不丢用户值。 */
+export function sanitizeGenerationParams(value: unknown): GenerationParams {
   const source: Record<string, unknown> = isPlainObject(value) ? value : {};
-  const advanced: AdvancedParams = {};
-  if (typeof source.temperature === "number") {
-    advanced.temperature = source.temperature;
+  const params: GenerationParams = {};
+  for (const key of GENERATION_PARAM_KEYS) {
+    const raw = source[key];
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      params[key] = raw;
+    }
   }
-  if (typeof source.max_tokens === "number") {
-    advanced.max_tokens = source.max_tokens;
-  }
-  if (typeof source.top_p === "number") {
-    advanced.top_p = source.top_p;
-  }
-  return advanced;
+  return params;
 }
 
 function sanitizeModel(value: Model): Model | null {
@@ -311,6 +325,10 @@ function sanitizeModel(value: Model): Model | null {
   if (typeof value.contextWindow === "number" && value.contextWindow > 0) {
     model.contextWindow = value.contextWindow;
   }
+  const generationParams = sanitizeGenerationParams(value.generationParams);
+  if (Object.keys(generationParams).length) {
+    model.generationParams = generationParams;
+  }
   return model;
 }
 
@@ -323,17 +341,34 @@ function sanitizeProfile(value: Profile): Profile | null {
     name: typeof value.name === "string" ? value.name : "",
     baseURL: typeof value.baseURL === "string" ? value.baseURL : "",
     keyCipher: typeof value.keyCipher === "string" ? value.keyCipher : "",
-    advanced: sanitizeAdvanced(value.advanced),
     extraParams: isPlainObject(value.extraParams) ? value.extraParams : {},
   };
   return profile;
+}
+
+/** 旧版配置级生成参数一次性复制给当时已有的每个模型；模型自己的值优先。 */
+function withMigratedGenerationParams(
+  model: Model,
+  legacy: GenerationParams | undefined,
+): Model {
+  if (!legacy || !Object.keys(legacy).length) {
+    return model;
+  }
+  return {
+    ...model,
+    generationParams: { ...legacy, ...model.generationParams },
+  };
 }
 
 /** 读盘后的整形：补默认模型、丢弃损坏条目，保证「每组配置恰有一个默认模型」。 */
 export function normalizeProfilesDocument(
   document: ProfilesDocument,
 ): ProfilesDocument {
+  const migrating =
+    typeof document.schemaVersion !== "number" ||
+    document.schemaVersion < PROFILES_SCHEMA_VERSION;
   const profiles: Profile[] = [];
+  const legacyGeneration = new Map<string, GenerationParams>();
   const seen = new Set<string>();
   for (const raw of Array.isArray(document.profiles) ? document.profiles : []) {
     const profile = sanitizeProfile(raw);
@@ -341,6 +376,12 @@ export function normalizeProfilesDocument(
       continue;
     }
     seen.add(profile.id);
+    if (migrating) {
+      legacyGeneration.set(
+        profile.id,
+        sanitizeGenerationParams((raw as { advanced?: unknown }).advanced),
+      );
+    }
     profiles.push(profile);
   }
   const models: Record<string, Model[]> = {};
@@ -348,7 +389,15 @@ export function normalizeProfilesDocument(
     const rawModels = document.models?.[profile.id];
     const cleaned = (Array.isArray(rawModels) ? rawModels : [])
       .map(sanitizeModel)
-      .filter((model): model is Model => model !== null);
+      .filter((model): model is Model => model !== null)
+      .map((model) =>
+        migrating
+          ? withMigratedGenerationParams(
+              model,
+              legacyGeneration.get(profile.id),
+            )
+          : model,
+      );
     models[profile.id] = withSingleDefault(cleaned);
   }
   return { schemaVersion: PROFILES_SCHEMA_VERSION, profiles, models };

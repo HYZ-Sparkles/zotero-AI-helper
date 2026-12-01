@@ -99,6 +99,40 @@ export function describeHttpStatus(
   };
 }
 
+const GENERATION_PARAM_HINTS = [
+  /temperature/i,
+  /top_p/i,
+  /max_tokens/i,
+  /max_completion_tokens/i,
+];
+
+const PARAMETER_WORDING = [
+  /(unsupported|unrecognized|unknown|unexpected|invalid)\s+(parameter|argument|field|value)/i,
+  /参数.*(不支持|无效|非法)/,
+  /(不支持|无效|非法).*参数/,
+];
+
+/**
+ * 参数被拒绝的 4xx：只在模型测试反馈里指出「编辑这个模型」，
+ * 不删参、不自动重试。密钥、地址与上下文超限不属于这一类。
+ */
+export function isParameterRejection(
+  status: number,
+  providerMessage = "",
+): boolean {
+  if (status !== 400 && status !== 422) {
+    return false;
+  }
+  const text = providerMessage.trim();
+  if (!text) {
+    return false;
+  }
+  return (
+    GENERATION_PARAM_HINTS.some((hint) => hint.test(text)) ||
+    PARAMETER_WORDING.some((hint) => hint.test(text))
+  );
+}
+
 export function isAbortError(error: unknown): boolean {
   return (error as { name?: string } | null)?.name === "AbortError";
 }

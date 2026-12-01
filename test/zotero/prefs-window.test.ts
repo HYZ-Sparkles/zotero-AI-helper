@@ -302,7 +302,6 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
   };
 
   const connectionSlot = () => doc.getElementById("zah-connection-slot")!;
-  const advancedSlot = () => doc.getElementById("zah-advanced-slot")!;
   const modelsSlot = () => doc.getElementById("zah-models-slot")!;
   const diagnosticsStatus = () =>
     doc.getElementById("zah-diagnostics-status")?.textContent ?? "";
@@ -616,10 +615,10 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "拉取到的多模态标记没有写进模型",
     ).to.equal(true);
 
-    // 唯一的默认模型入口在已添加行：高级设置里不再有模型下拉。
+    // 唯一的默认模型入口在已添加行：模型区里不再有模型下拉。
     expect(
-      selectors(advancedSlot()),
-      "高级设置区仍有第二个默认模型选择器",
+      selectors(modelsSlot()),
+      "模型区仍有第二个默认模型选择器",
     ).to.have.lengthOf(0);
 
     const persistedDefault = models.find((model) => model.isDefault);
@@ -642,8 +641,8 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
   it("模型详情只改当前模型：保存后不新增条目、不触发拉取，配置表单同时只读", async function () {
     const before = modelsOf(await readProfiles(), profileId);
     expect(
-      buttons(advancedSlot(), "新增模型"),
-      "高级设置仍有新增模型按钮",
+      buttons(doc.documentElement, "新增模型"),
+      "页面仍有新增模型按钮",
     ).to.have.lengthOf(0);
     const text = doc.documentElement.textContent ?? "";
     expect(text, "页面仍有手动新增模型入口").to.not.contain("新增模型");
@@ -697,6 +696,23 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     )!;
     const renamed = `${current.displayName ?? current.modelName} 改名`;
     setValue(displayNameInput, renamed);
+
+    // 真实窗口里逐项启用生成参数：摘要跟着变，保存后只落这一项。
+    const genSend = detail!.querySelector<HTMLInputElement>(
+      'input[data-gen-send="temperature"]',
+    )!;
+    genSend.checked = true;
+    genSend.dispatchEvent(new win.Event("change", { bubbles: true }));
+    setValue(
+      detail!.querySelector<HTMLInputElement>(
+        'input[data-gen-value="temperature"]',
+      )!,
+      "0.2",
+    );
+    expect(
+      detail!.querySelector(".zah-model-detail-summary")?.textContent,
+      "勾选生成参数后摘要没有改成已启用 N 项",
+    ).to.equal("已启用 1 项");
     server.requests.length = 0;
     button(detail!, "保存模型").click();
     await until(
@@ -715,6 +731,10 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       after.some((model) => !model.modelName.trim()),
       "落盘里出现空模型",
     ).to.equal(false);
+    expect(
+      after.find((model) => model.id === current.id)!.generationParams,
+      "真实窗口里保存的生成参数没有落盘",
+    ).to.deep.equal({ temperature: 0.2 });
     await Zotero.Promise.delay(100);
     expect(
       server.requests.filter((request) => request.path === MODELS_PATH),
@@ -748,6 +768,11 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       )!,
       current.displayName ?? current.modelName,
     );
+    const restoreSend = modelsSlot().querySelector<HTMLInputElement>(
+      'input[data-gen-send="temperature"]',
+    )!;
+    restoreSend.checked = false;
+    restoreSend.dispatchEvent(new win.Event("change", { bubbles: true }));
     button(modelsSlot(), "保存模型").click();
     await until(
       async () =>
@@ -758,12 +783,18 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
         ),
       "显示名改回落盘",
     );
+    expect(
+      modelsOf(await readProfiles(), profileId).find(
+        (model) => model.id === current.id,
+      )!.generationParams,
+      "还原现场时没有把生成参数改回未启用",
+    ).to.equal(undefined);
   });
 
   it("在已添加行设为默认后只有它被标记为默认，侧边栏解析到新默认", async function () {
     expect(
-      selectors(advancedSlot()),
-      "高级设置仍有第二个默认模型选择器",
+      selectors(modelsSlot()),
+      "模型区仍有第二个默认模型选择器",
     ).to.have.lengthOf(0);
     const betaRow = addedRows().find((row) =>
       (row.textContent ?? "").includes("Beta"),

@@ -1,13 +1,12 @@
 import type { Transport } from "../pipeline/transport";
-import type { AdvancedParams } from "../profiles/schema";
 import type { Profile, ProfilesDocument } from "../profiles/schema";
 import {
   createProfile,
-  DEFAULT_ADVANCED,
   emptyProfilesDocument,
   modelsOf,
   parseJSONObjectField,
   removeProfile,
+  reservedGenerationKeysIn,
   upsertProfile,
 } from "../profiles/schema";
 import { fallbackProfileId } from "../profiles/resolve";
@@ -27,7 +26,6 @@ import { KEY_DECRYPT_SUMMARY, logKeyDecryptFailure } from "../pipeline/errors";
 import { openPrefsDialog } from "./dialog";
 import {
   actionButton,
-  checkbox,
   field,
   fieldError,
   htmlElement,
@@ -48,7 +46,6 @@ import {
 } from "./endpoints";
 
 const CONNECTION_SLOT_ID = "zah-connection-slot";
-const ADVANCED_SLOT_ID = "zah-advanced-slot";
 const NEW_PROFILE_OPTION = "__new__";
 const SAVED_FLASH_MS = 2000;
 
@@ -73,21 +70,6 @@ function selectField(
   return wrapper;
 }
 
-function paramField(
-  doc: Document,
-  labelText: string,
-  input: HTMLInputElement,
-  toggle: HTMLElement,
-): HTMLElement {
-  const wrapper = htmlElement(doc, "div", "zah-param-toggle");
-  const label = htmlElement(doc, "label", "zah-pref-label");
-  const text = htmlElement(doc, "span");
-  text.textContent = labelText;
-  label.append(text, input);
-  wrapper.append(label, toggle);
-  return wrapper;
-}
-
 function option(doc: Document, value: string, text: string): HTMLOptionElement {
   const element = htmlElement(doc, "option");
   element.value = value;
@@ -97,15 +79,6 @@ function option(doc: Document, value: string, text: string): HTMLOptionElement {
 
 function invalid(target: HTMLElement): void {
   target.dataset.invalid = "true";
-}
-
-function numberOrUndefined(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
 /**
@@ -199,6 +172,11 @@ export function validateProfileDraft(draft: ProfileDraft): ProfileDraftErrors {
   const extra = parseJSONObjectField(draft.extraParamsText);
   if (!extra.ok) {
     errors.extraParamsText = extra.message;
+  } else {
+    const reserved = reservedGenerationKeysIn(extra.value);
+    if (reserved.length) {
+      errors.extraParamsText = `公共参数不能包含 ${reserved.join(" / ")}，请到具体模型的高级生成参数中设置`;
+    }
   }
   return errors;
 }
@@ -264,11 +242,7 @@ export function mountProfilesEditor(
   if (!connectionRoot) {
     return;
   }
-  const advancedRoot = doc.getElementById(ADVANCED_SLOT_ID) ?? connectionRoot;
   connectionRoot.replaceChildren();
-  if (advancedRoot !== connectionRoot) {
-    advancedRoot.replaceChildren();
-  }
 
   const notice = htmlElement(doc, "div", "zah-pref-notice");
   notice.setAttribute("role", "status");
@@ -330,7 +304,7 @@ export function mountProfilesEditor(
 
   const extraParamsInput = textArea(
     doc,
-    '接口公共参数 JSON 对象，例如 {"extra_body":{}}；留空不发送',
+    '接口公共参数 JSON 对象，例如 {"extra_body":{}}；temperature、top_p、max_tokens 请到具体模型的高级生成参数中设置',
   );
   const extraParamsError = fieldError(doc);
   const extraParamsField = field(doc, "接口公共参数", extraParamsInput);
@@ -344,29 +318,13 @@ export function mountProfilesEditor(
   saveBar.setAttribute("aria-label", "保存更改");
   saveBar.append(saveHint, cancelButton, saveButton);
 
-  const temperatureInput = textInput(doc, { placeholder: "推荐 0.2" });
-  const maxTokensInput = textInput(doc, { placeholder: "推荐 4096" });
-  const topPInput = textInput(doc, { placeholder: "推荐 1" });
-  const temperatureToggle = checkbox(doc, "发送此参数");
-  const maxTokensToggle = checkbox(doc, "发送此参数");
-  const topPToggle = checkbox(doc, "发送此参数");
-  const advancedRow = htmlElement(doc, "div", "zah-pref-row");
-  advancedRow.append(
-    paramField(doc, "temperature", temperatureInput, temperatureToggle.wrapper),
-    paramField(doc, "max_tokens", maxTokensInput, maxTokensToggle.wrapper),
-    paramField(doc, "top_p", topPInput, topPToggle.wrapper),
-  );
-  const advancedHint = htmlElement(doc, "div", "zah-pref-hint");
-  advancedHint.textContent =
-    "少数推理模型不接受 temperature / top_p。若接口报错提示参数不支持，取消勾选对应项即可；清空输入框同样等于不发送。";
-
   // 模型详情打开时配置表单只留这份只读摘要：接入参数不会被模型编辑悄悄改掉。
   const summary = htmlElement(doc, "div", "zah-config-summary");
   summary.hidden = true;
   const summaryRows = htmlElement(doc, "div", "zah-config-summary-rows");
   const summaryNote = htmlElement(doc, "div", "zah-pref-hint");
   summaryNote.textContent =
-    "正在编辑模型详情，配置和高级请求参数先只读；返回模型列表后可继续修改。";
+    "正在编辑模型详情，配置和接口公共参数先只读；返回模型列表后可继续修改。";
   summary.append(summaryRows, summaryNote);
   const summaryRow = (labelText: string, valueClass?: string) => {
     const row = htmlElement(doc, "div", "zah-config-summary-row");
@@ -403,8 +361,6 @@ export function mountProfilesEditor(
     saveBar,
     status,
   );
-  advancedRoot.append(advancedRow, advancedHint);
-
   let current: ProfilesDocument = emptyProfilesDocument();
   let profileId = "";
   /** 唯一的未保存内容：null 表示当前没有草稿（已保存且未改动）。 */
@@ -414,13 +370,6 @@ export function mountProfilesEditor(
   let workspace: ModelWorkspaceHandle | null = null;
   /** 每个配置的保存修订号：拉取与测试的响应按它判新旧。 */
   const revisions = new SavedRevisions();
-  const advancedInputs: Array<
-    [HTMLInputElement, HTMLInputElement, "temperature" | "max_tokens" | "top_p"]
-  > = [
-    [temperatureInput, temperatureToggle.input, "temperature"],
-    [maxTokensInput, maxTokensToggle.input, "max_tokens"],
-    [topPInput, topPToggle.input, "top_p"],
-  ];
 
   const report = (text: string, kind: FeedbackKind) => {
     status.textContent = text;
@@ -447,9 +396,6 @@ export function mountProfilesEditor(
       endpointInput,
       keyInput,
       extraParamsInput,
-      temperatureInput,
-      maxTokensInput,
-      topPInput,
     ]) {
       delete control.dataset.invalid;
     }
@@ -461,30 +407,9 @@ export function mountProfilesEditor(
   const selectedProfile = (): Profile | undefined =>
     current.profiles.find((profile) => profile.id === profileId);
 
-  /** 生成参数三项仍是配置级字段（归属迁移见 #35），改动同样算未保存修改。 */
-  const advancedFormDirty = (): boolean => {
-    if (creating || !draft) {
-      return false;
-    }
-    const saved = selectedProfile()?.advanced ?? {};
-    return advancedInputs.some(([input, toggle, key]) => {
-      const savedValue = saved[key];
-      const enabled = typeof savedValue === "number";
-      if (toggle.checked !== enabled) {
-        return true;
-      }
-      if (!enabled) {
-        return false;
-      }
-      const value = numberOrUndefined(input.value);
-      return value !== savedValue;
-    });
-  };
-
   /** 只有供应商配置草稿：进模型详情前要处理的正是它。 */
   const profileDirty = (): boolean =>
-    !!draft &&
-    (profileDraftIsDirty(draft, selectedProfile()) || advancedFormDirty());
+    !!draft && profileDraftIsDirty(draft, selectedProfile());
 
   /** 同一时刻只允许一份未保存内容：配置草稿或模型详情草稿。 */
   const isDirty = (): boolean =>
@@ -524,8 +449,6 @@ export function mountProfilesEditor(
       node.hidden = open;
     }
     profileActions.hidden = open;
-    advancedRow.hidden = open;
-    advancedHint.hidden = open;
     summary.hidden = !open;
     if (open) {
       renderSummary();
@@ -631,16 +554,6 @@ export function mountProfilesEditor(
     endpointInput.value = draft.baseURL;
     keyInput.value = draft.apiKey;
     extraParamsInput.value = draft.extraParamsText;
-    // 新建态用推荐值预填（与 createProfile 一致），编辑态回填已保存值。
-    const profile = draft.kind === "edit" ? selectedProfile() : undefined;
-    for (const [input, toggle, key] of advancedInputs) {
-      const value = profile?.advanced[key];
-      input.value =
-        typeof value === "number"
-          ? String(value)
-          : String(DEFAULT_ADVANCED[key] ?? "");
-      toggle.checked = typeof value === "number" || draft.kind === "new";
-    }
   };
 
   /** 进入某个已保存配置的工作区：表单回到已保存值，没有未保存草稿。 */
@@ -815,11 +728,6 @@ export function mountProfilesEditor(
     afterInput();
   });
 
-  for (const [input, toggle] of advancedInputs) {
-    input.addEventListener("input", refreshDirtyState);
-    toggle.addEventListener("change", refreshDirtyState);
-  }
-
   profileAdd.addEventListener("click", () => {
     if (creating) {
       return;
@@ -907,31 +815,18 @@ export function mountProfilesEditor(
         return;
       }
       const errors = validateProfileDraft(draft);
-
-      const advanced: AdvancedParams = {};
-      for (const [input, toggle, key] of advancedInputs) {
-        if (!toggle.checked || !input.value.trim()) {
-          continue;
-        }
-        const value = numberOrUndefined(input.value);
-        if (Number.isNaN(value)) {
-          invalid(input);
-          report(`${key} 必须是数字`, "danger");
-          return;
-        }
-        if (typeof value === "number") {
-          advanced[key] = value;
-        }
-      }
-
       if (Object.keys(errors).length) {
         showError(endpointError, errors.baseURL);
         showError(keyError, errors.apiKey);
+        showError(extraParamsError, errors.extraParamsText);
         if (errors.baseURL) {
           invalid(endpointInput);
         }
         if (errors.apiKey) {
           invalid(keyInput);
+        }
+        if (errors.extraParamsText) {
+          invalid(extraParamsInput);
         }
         report("请先修正标出的字段", "danger");
         return;
@@ -954,12 +849,10 @@ export function mountProfilesEditor(
             name,
             baseURL,
             keyCipher,
-            advanced,
             extraParams: extraParams.value,
           }
         : {
             ...createProfile({ name, baseURL, keyCipher }),
-            advanced,
             extraParams: extraParams.value,
           };
       const next = upsertProfile(current, nextProfile);

@@ -25,7 +25,12 @@ export async function readProfiles(): Promise<ProfilesDocument> {
     await isolateCorruptFile(path);
     return emptyProfilesDocument();
   }
-  if (!parsed || parsed.schemaVersion !== PROFILES_SCHEMA_VERSION) {
+  // 旧版本文档要读进来才能迁移；未知版本（更新或损坏）不猜，当作空配置处理。
+  const version =
+    parsed && typeof parsed.schemaVersion === "number"
+      ? parsed.schemaVersion
+      : 0;
+  if (!parsed || version < 1 || version > PROFILES_SCHEMA_VERSION) {
     return emptyProfilesDocument();
   }
   return normalizeProfilesDocument(parsed);

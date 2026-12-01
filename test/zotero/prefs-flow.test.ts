@@ -93,7 +93,6 @@ async function loadPrefsCss(doc: Document): Promise<HTMLLinkElement> {
 interface Probe {
   host: HTMLElement;
   connection: HTMLElement;
-  advanced: HTMLElement;
   models: HTMLElement;
   status: HTMLElement;
   rows(): HTMLElement[];
@@ -139,7 +138,7 @@ function exactButton(root: ParentNode, text: string): HTMLButtonElement {
 }
 
 function setValue(
-  element: HTMLInputElement | HTMLSelectElement,
+  element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
   value: string,
 ): void {
   element.value = value;
@@ -263,8 +262,6 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
 
     const connection = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     connection.id = "zah-connection-slot";
-    const advanced = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    advanced.id = "zah-advanced-slot";
     const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     models.id = "zah-models-slot";
 
@@ -278,7 +275,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     const clearStatus = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     clearStatus.id = "zah-clear-status";
 
-    host.append(connection, advanced, models, status, clearSlot, clearStatus);
+    host.append(connection, models, status, clearSlot, clearStatus);
     doc.documentElement.append(host);
 
     expect(styleLink, "产品 preferences.css 未加载").to.exist;
@@ -287,7 +284,6 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     return {
       host,
       connection,
-      advanced,
       models,
       status,
       rows: () => controls<HTMLElement>(models, ".zah-model-row"),
@@ -349,6 +345,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
       modelName: "flow-seed",
       displayName: "Flow Seed",
     });
+    model.generationParams = { temperature: 0.2, top_p: 1, max_tokens: 4096 };
     let document = upsertProfile(emptyProfilesDocument(), profile);
     document = upsertModel(document, profile.id, model);
     document = setDefaultModel(document, profile.id, model.id);
@@ -694,71 +691,41 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     );
   });
 
-  it("高级参数预填 0.2 / 4096 / 1，取消发送某参数后保存不再写入该键且不触发拉取", async function () {
-    const paramInputs = controls<HTMLInputElement>(
-      probe!.advanced,
-      ".zah-param-toggle input",
-    ).filter((input) => input.type !== "checkbox");
-    const temperature = paramInputs.find((input) => input.value === "0.2");
-    const maxTokens = paramInputs.find((input) => input.value === "4096");
-    const topP = paramInputs.find((input) => input.value === "1");
-    expect(temperature, "高级参数缺少预填 0.2").to.exist;
-    expect(maxTokens, "高级参数缺少预填 4096").to.exist;
-    expect(topP, "高级参数缺少预填 1").to.exist;
+  it("公共参数写入保留生成参数键时保存被阻止，错误只在字段行内出现一次", async function () {
+    const extraParamsInput = controls<HTMLTextAreaElement>(
+      probe!.connection,
+      "textarea",
+    )[0];
+    expect(extraParamsInput, "连接区缺少接口公共参数字段").to.exist;
+    setValue(extraParamsInput, '{"temperature":0.2,"top_k":5}');
 
-    const keyOf = (input: HTMLInputElement) =>
-      input.closest("label")?.querySelector("span")?.textContent?.trim() ?? "";
-    const temperatureKey = keyOf(temperature!);
-    const maxTokensKey = keyOf(maxTokens!);
-    const topPKey = keyOf(topP!);
-    expect(maxTokensKey, "高级参数输入缺少参数键标识").to.equal("max_tokens");
-
-    const sendBoxes = controls<HTMLInputElement>(
-      probe!.advanced,
-      ".zah-param-toggle input[type=checkbox]",
-    );
-    expect(sendBoxes, "高级参数缺少「发送此参数」勾选框").to.have.lengthOf(3);
-    expect(
-      sendBoxes.every((box) => box.checked),
-      "「发送此参数」默认应全部勾选",
-    ).to.equal(true);
-
-    const targetBox = maxTokens!
-      .closest(".zah-param-toggle")
-      ?.querySelector<HTMLInputElement>("input[type=checkbox]");
-    expect(targetBox, "未找到 4096 对应的「发送此参数」勾选框").to.exist;
-    targetBox!.checked = false;
-    targetBox!.dispatchEvent(new win.Event("change", { bubbles: true }));
-
+    const before = JSON.stringify(await readProfiles());
     const save = exactButton(probe!.host, "保存");
-    expect(save, "缺少保存按钮").to.exist;
-    expect(save!.disabled, "取消发送参数后保存按钮仍不可用").to.equal(false);
-    save!.click();
-
-    const deadline = Date.now() + 5000;
-    while (save!.disabled === false) {
-      if (Date.now() > deadline) {
-        const status =
-          probe!.connection.querySelector(".zah-pref-status")?.textContent ??
-          "";
-        throw new Error(`保存未完成：${status}`);
-      }
-      await Zotero.Promise.delay(20);
-    }
+    expect(save.disabled, "改了公共参数后保存按钮仍不可用").to.equal(false);
+    save.click();
     await Zotero.Promise.delay(150);
+
+    const field = extraParamsInput.closest<HTMLElement>(".zah-pref-field")!;
+    const error = field.querySelector<HTMLElement>(".zah-pref-error")!;
+    expect(error, "保留键错误没有出现在公共参数字段行内").to.exist;
+    expect(error.hidden, "保留键错误被隐藏").to.equal(false);
+    expect(error.textContent).to.contain("temperature");
+    expect(error.textContent).to.contain("请到具体模型的高级生成参数中设置");
+    expect(extraParamsInput.dataset.invalid, "保留键字段没有标出来").to.equal(
+      "true",
+    );
+    const message = "请到具体模型的高级生成参数中设置";
+    expect(
+      (probe!.host.textContent ?? "").split(message).length - 1,
+      "同一条保留键错误出现了不止一次",
+    ).to.equal(1);
+    expect(JSON.stringify(await readProfiles()), "保留键配置仍被保存").to.equal(
+      before,
+    );
     expect(
       requests.filter((request) => request.url.endsWith("/models")),
-      "只改生成参数不应触发模型拉取",
+      "保存被拦下仍触发了模型拉取",
     ).to.have.lengthOf(0);
-
-    const saved = JSON.stringify(await readProfiles());
-    expect(saved, "取消发送后配置仍写入该参数键").to.not.contain(
-      `"${maxTokensKey}"`,
-    );
-    expect(saved, "未取消的 temperature 未写入配置").to.contain(
-      `"${temperatureKey}"`,
-    );
-    expect(saved, "未取消的 top_p 未写入配置").to.contain(`"${topPKey}"`);
   });
 
   const addressInput = () =>
@@ -822,7 +789,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     );
     expect(
       chatRequest.body.temperature,
-      "测试没有带上已保存的生效参数",
+      "测试没有带上已保存的模型生成参数",
     ).to.equal(0.2);
     expect(chatRequest.body.top_p).to.equal(1);
     expect(chatRequest.body.max_tokens).to.equal(undefined);

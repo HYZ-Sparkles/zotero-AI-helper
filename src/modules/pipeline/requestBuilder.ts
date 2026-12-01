@@ -1,6 +1,7 @@
 import type { AnswerTurn, QuestionTurn, Turn } from "../conversation/schema";
 import type { Model, Profile } from "../profiles/schema";
-import type { AdvancedParams } from "../profiles/schema";
+import type { GenerationParams } from "../profiles/schema";
+import { GENERATION_PARAM_KEYS } from "../profiles/schema";
 import { pageTextBlock, type PageTexts } from "../context/materials";
 
 export interface TextContentPart {
@@ -33,23 +34,38 @@ export interface ChatCoreParams {
   stream_options: { include_usage: true };
 }
 
-function definedAdvanced(advanced: AdvancedParams): AdvancedParams {
-  const params: AdvancedParams = {};
-  if (typeof advanced.temperature === "number") {
-    params.temperature = advanced.temperature;
+/** 只有出现且为有限数值的项才发送；未启用项不进请求体。 */
+function definedGenerationParams(
+  params: GenerationParams | undefined,
+): GenerationParams {
+  const defined: GenerationParams = {};
+  for (const key of GENERATION_PARAM_KEYS) {
+    const value = params?.[key];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      defined[key] = value;
+    }
   }
-  if (typeof advanced.max_tokens === "number") {
-    params.max_tokens = advanced.max_tokens;
+  return defined;
+}
+
+/** 三个生成参数只由模型决定，公共参数里的同名键在装配层被忽略。 */
+function commonParams(params: unknown): Record<string, unknown> {
+  if (!params || typeof params !== "object" || Array.isArray(params)) {
+    return {};
   }
-  if (typeof advanced.top_p === "number") {
-    params.top_p = advanced.top_p;
+  const copy: Record<string, unknown> = {
+    ...(params as Record<string, unknown>),
+  };
+  for (const key of GENERATION_PARAM_KEYS) {
+    delete copy[key];
   }
-  return params;
+  return copy;
 }
 
 /**
- * 浅合并顺序固定：配置高级字段 → 配置额外 JSON → 模型思考参数 → 核心字段。
- * 核心字段最后写入，先出现的同名键被覆盖；空参数对象等价于不发送。
+ * 浅合并顺序固定：接口公共参数 → 模型生成参数 → 模型思考参数 → 核心字段。
+ * 生成参数只归属当前模型，因此排在公共参数之后；核心字段最后写入，
+ * 先出现的同名键被覆盖；空参数对象等价于不发送。
  */
 export function mergeParams(
   profile: Profile,
@@ -61,8 +77,8 @@ export function mergeParams(
       ? (params as Record<string, unknown>)
       : {};
   return {
-    ...definedAdvanced(profile.advanced),
-    ...objectOrEmpty(profile.extraParams),
+    ...commonParams(profile.extraParams),
+    ...definedGenerationParams(model.generationParams),
     ...objectOrEmpty(model.reasoningParams),
     ...core,
   };

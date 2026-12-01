@@ -15,6 +15,7 @@ import { emptyConversationDocument } from "../../src/modules/conversation/store"
 import { stripImages } from "../../src/modules/pipeline/requestBuilder";
 import { unsentHint } from "../../src/modules/ui/imageChips";
 import { derivePanelState } from "../../src/modules/ui/state";
+import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import type { ImageRef } from "../../src/modules/pipeline/requestBuilder";
 import {
@@ -364,10 +365,9 @@ describe("多模态请求", () => {
       scriptedSSE([sseData(answerChunk("收到")), DONE]),
     );
     await runAsk({
-      model: multimodalModel,
+      model: { ...multimodalModel, generationParams: { temperature: 0.2 } },
       profile: {
         ...defaultProfile,
-        advanced: { temperature: 0.2 },
         extraParams: { stream: false, top_k: 5 },
       },
       images: imageRefs("hash-a"),
@@ -398,14 +398,13 @@ describe("多模态请求", () => {
 
 function profilesWith(): ProfilesDocument {
   return {
-    schemaVersion: 1,
+    schemaVersion: PROFILES_SCHEMA_VERSION,
     profiles: [
       {
         id: defaultProfile.id,
         name: defaultProfile.name,
         baseURL: defaultProfile.baseURL,
         keyCipher: defaultProfile.keyCipher,
-        advanced: {},
         extraParams: {},
       },
     ],
