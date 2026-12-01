@@ -36,6 +36,7 @@ Gecko 的原生 `<select>` 弹层按 select 的计算样式同步选项：`actor
 - `.seam2/prefs-hover/after.json`（本地不入库）：`transitionProperty = border-color, box-shadow`；真实指针停在弹层第 3 项 1.2s 内 `transitionrun 0`、`transitionend 0`、`transitioncancel 0`、弹层 DOM mutation `0`、背景采样 1 个值。
 - 高亮仍在：对弹层项派发 `mouseover` 后 select 为 `:hover`，背景稳定在 `color(srgb 0.3608 0.34902 0.33726 / 0.17)`（连续 8 次采样不变）。
 - 2a 自动化：`test/zotero/prefs-window.test.ts` 的「悬停接口地址下拉不处于过渡中，原生下拉不会逐帧重建选项」。旧 CSS 红（捕获 4 次 `background-color` 过渡），新 CSS 绿。
+  - CI 的 Zotero beta 部分构建缺 `windowUtils.sendMouseEvent`（宿主依赖，非插件 API），该用例在此类宿主上运行时跳过（`this.skip()` 能力检测）；本地 release 10.0.8 仍真实执行。CI 上机制证据由本文件 + `scripts/seam2/prefs-hover-probe.mjs` 的宿主 A/B 采样承载。
 
 ## 仍需手工
 
