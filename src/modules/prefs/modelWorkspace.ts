@@ -217,7 +217,7 @@ export function mountModelWorkspace(
 
   const addedViewButton = actionButton(doc, "已添加", "zah-model-view");
   addedViewButton.id = MODEL_VIEW_ADDED_ID;
-  const addViewButton = actionButton(doc, "添加模型", "zah-model-view");
+  const addViewButton = actionButton(doc, "模型列表", "zah-model-view");
   addViewButton.id = MODEL_VIEW_ADD_ID;
 
   const addedRoot = htmlElement(doc, "div", "zah-model-added");
@@ -229,7 +229,7 @@ export function mountModelWorkspace(
   search.type = "search";
   search.placeholder = "搜索模型名或 ID";
   const count = htmlElement(doc, "span", "zah-model-count");
-  const fetchButton = actionButton(doc, "拉取模型列表");
+  const fetchButton = actionButton(doc, "拉取");
   fetchButton.id = FETCH_MODELS_BUTTON_ID;
   const fetchStatus = htmlElement(doc, "span", "zah-model-fetch-status");
   fetchStatus.setAttribute("role", "status");
@@ -600,8 +600,8 @@ export function mountModelWorkspace(
       : state.fetchError
         ? "重试"
         : state.remote.length
-          ? "重新拉取模型列表"
-          : "拉取模型列表";
+          ? "重新拉取"
+          : "拉取";
     fetchButton.disabled = state.fetching;
     fetchStatus.textContent = state.fetchError;
     fetchStatus.hidden = !state.fetchError;

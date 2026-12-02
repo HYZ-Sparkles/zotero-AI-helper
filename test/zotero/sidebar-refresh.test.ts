@@ -1,0 +1,145 @@
+// Seam 2a：偏好面板保存配置后，已挂载的侧边栏要自己重读 profiles.json 并解除空态。
+import type { ProfilesDocument } from "../../src/modules/profiles/schema";
+import {
+  createModel,
+  createProfile,
+  emptyProfilesDocument,
+  setDefaultModel,
+  upsertModel,
+  upsertProfile,
+} from "../../src/modules/profiles/schema";
+import {
+  readLastProfileId,
+  readProfiles,
+  writeLastProfileId,
+  writeProfiles,
+} from "../../src/modules/profiles/store";
+import type { PanelContext, PanelHandle } from "../../src/modules/ui/panel";
+import { mountPanel } from "../../src/modules/ui/panel";
+
+describe("侧边栏跟随配置保存（Seam 2a）", function () {
+  this.timeout(30000);
+
+  let win: any;
+  let original: ProfilesDocument;
+  let originalLastProfileId = "";
+  let body: HTMLElement | null = null;
+  let hadAddonGlobal = false;
+
+  function mountBody(): HTMLElement {
+    const doc: Document = win.document;
+    const host = doc.createElement("div");
+    host.className = "zah-panel";
+    host.style.cssText =
+      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const wrap = doc.createElement("div");
+    wrap.className = "zah-thread-wrap";
+    const thread = doc.createElement("div");
+    thread.className = "zah-thread";
+    thread.setAttribute("data-zah", "thread");
+    wrap.append(thread);
+    const composer = doc.createElement("div");
+    composer.className = "zah-composer";
+    composer.setAttribute("data-zah", "composer");
+    host.append(wrap, composer);
+    doc.documentElement.append(host);
+    return host;
+  }
+
+  function contextOf(target: HTMLElement, key: string): PanelContext {
+    return {
+      body: target,
+      attachmentKey: key,
+      libraryID: 1,
+      title: "侧边栏刷新探针",
+      abstract: "本文用于验证配置保存后侧边栏重读。",
+      setHeaderTitle() {},
+    };
+  }
+
+  async function until(check: () => boolean, message: string): Promise<void> {
+    const deadline = Date.now() + 5000;
+    while (!check()) {
+      if (Date.now() > deadline) {
+        throw new Error(`等待超时：${message}`);
+      }
+      await Zotero.Promise.delay(20);
+    }
+  }
+
+  const modelButton = (): HTMLButtonElement | null =>
+    body?.querySelector<HTMLButtonElement>(".zah-model-button") ?? null;
+
+  before(async function () {
+    win = Zotero.getMainWindow();
+    expect(win, "未取到主窗口").to.exist;
+    const instance = (Zotero as any).ZoteroAIHelper;
+    hadAddonGlobal = Object.prototype.hasOwnProperty.call(globalThis, "addon");
+    if (!hadAddonGlobal) {
+      Object.defineProperty(globalThis, "addon", {
+        value: instance,
+        configurable: true,
+        writable: true,
+      });
+    }
+    original = await readProfiles();
+    originalLastProfileId = readLastProfileId();
+    await writeProfiles(emptyProfilesDocument());
+    writeLastProfileId("");
+  });
+
+  after(async function () {
+    await writeProfiles(original);
+    writeLastProfileId(originalLastProfileId);
+    if (!hadAddonGlobal) {
+      Reflect.deleteProperty(globalThis, "addon");
+    }
+  });
+
+  afterEach(function () {
+    body?.remove();
+    body = null;
+    const styles = win.document.querySelectorAll("link[data-zah-style]");
+    for (const style of Array.from(styles)) {
+      style.remove();
+    }
+  });
+
+  it("偏好面板保存出第一个模型后，已挂载的侧边栏不再提示未配置", async function () {
+    const key = `ZAHREFRESH${Date.now().toString(36).toUpperCase()}`;
+    body = mountBody();
+    const handle: PanelHandle = await mountPanel(contextOf(body, key));
+
+    await until(() => modelButton() !== null, "面板输入区挂载");
+    expect(
+      modelButton()!.textContent,
+      "空配置时侧边栏没有提示未配置模型",
+    ).to.equal("未配置模型");
+
+    // 模拟偏好面板写盘：writeProfiles 是面板与侧边栏之间的唯一约定。
+    const profile = createProfile({
+      name: "侧边栏刷新",
+      baseURL: "http://127.0.0.1:9/v1",
+      keyCipher: "seam2-refresh",
+    });
+    const model = createModel({ modelName: "seam2-refresh" });
+    let next = upsertProfile(emptyProfilesDocument(), profile);
+    next = upsertModel(next, profile.id, model);
+    next = setDefaultModel(next, profile.id, model.id);
+    await writeProfiles(next);
+
+    await until(
+      () => (modelButton()?.textContent ?? "").includes("seam2-refresh"),
+      "保存配置后侧边栏没有读到新模型",
+    );
+    expect(modelButton()!.textContent, "侧边栏模型文案不对").to.equal(
+      "侧边栏刷新 · seam2-refresh",
+    );
+    expect(
+      modelButton()!.getAttribute("aria-haspopup"),
+      "侧边栏仍按未配置模型处理（按钮不是弹菜单行为）",
+    ).to.equal("menu");
+
+    handle.dispose();
+  });
+});

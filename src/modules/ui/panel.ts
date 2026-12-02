@@ -49,6 +49,7 @@ import { decryptKey } from "../profiles/secrets";
 import {
   readLastProfileId,
   readProfiles,
+  readProfilesRevision,
   writeLastProfileId,
 } from "../profiles/store";
 import { createAbortController } from "../../utils/abort";
@@ -159,6 +160,8 @@ interface Session {
   saveFailureNotified: boolean;
   /** 正在进行的提问；新建对话前先等它结束，保证停止后的半截回答落盘。 */
   askTask: Promise<void> | null;
+  /** 偏好面板最近一次写盘的修订号：变了就重读配置。 */
+  profilesRevision: number;
 }
 
 function lastProfileIdPref(): string {
@@ -259,6 +262,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     noticeTimer: null,
     saveFailureNotified: false,
     askTask: null,
+    profilesRevision: readProfilesRevision(),
   };
 
   const setNotice = (text: string, kind: Notice["kind"]) => {
@@ -328,7 +332,6 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   });
   const modelMenu = createModelMenu(win, {
     onSelect: (selection) => applyModelSelection(selection),
-    onOpenPreferences: () => openPreferencesPane(),
   });
   const composer = createComposer(composerRoot, {
     onDraft: (text: string) => {
@@ -361,6 +364,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
           ],
       });
     },
+    onOpenPreferences: () => openPreferencesPane(),
     addImageFiles: (files: File[]) => {
       void addDraftImages(files);
     },
@@ -889,6 +893,28 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     }
   }
 
+  /**
+   * 偏好面板保存配置或模型后重读 profiles.json：面板与侧边栏是两套 DOM、没有共享事件，
+   * 只能靠 pref 修订号通知已挂载的侧边栏。
+   */
+  function reloadProfiles(): void {
+    void readProfiles()
+      .then((next) => {
+        session.profiles = next;
+        render();
+      })
+      .catch((error) => logError(error));
+  }
+
+  const onProfilesRevision = () => {
+    const revision = readProfilesRevision();
+    if (revision === session.profilesRevision) {
+      return;
+    }
+    session.profilesRevision = revision;
+    reloadProfiles();
+  };
+
   render();
 
   if (stored.status === "corrupt") {
@@ -905,6 +931,12 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
 
   syncHeaderAnchor();
 
+  const profilesObserver = Zotero.Prefs.registerObserver(
+    `${addon.data.config.prefsPrefix}.profilesRevision`,
+    onProfilesRevision,
+    true,
+  );
+
   return {
     dispose() {
       session.controller?.abort();
@@ -914,6 +946,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       activations.delete(context.body);
       panelResets.delete(resetAfterClearAll);
       headerAnchor?.removeEventListener("click", onHeaderClick);
+      Zotero.Prefs.unregisterObserver(profilesObserver);
       conversationList.close();
       modelMenu.close();
       thread.dispose();

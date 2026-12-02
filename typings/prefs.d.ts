@@ -8,6 +8,7 @@ declare namespace _ZoteroTypes {
   interface Prefs {
     PluginPrefsMap: {
       "lastProfileId": string;
+      "profilesRevision": number;
       "debug": boolean;
     };
   }

@@ -159,7 +159,7 @@ export function buildModelPage(state: ModelListState): ModelPage {
       };
     });
   const emptyText = !state.models.length
-    ? "还没有拉取到模型。点「拉取模型列表」从已保存的配置拉取。"
+    ? "还没有拉取到模型。点「拉取」从已保存的配置拉取。"
     : !total && addedCount
       ? "匹配的模型都已经添加过了。勾选「显示已添加」可以查看。"
       : !total

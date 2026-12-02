@@ -325,16 +325,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     const connection = htmlDiv(doc, "zah-connection-slot");
     const models = htmlDiv(doc, "zah-models-slot");
     const status = htmlDiv(doc, DIAGNOSTICS_STATUS_ID, "zah-pref-status");
-    const advanced = doc.createElementNS(XHTML_NS, "details") as HTMLElement;
-    advanced.className = "zah-pref-advanced";
-    advanced.open = true;
-    const advancedSummary = doc.createElementNS(
-      XHTML_NS,
-      "summary",
-    ) as HTMLElement;
-    advancedSummary.textContent = "高级设置";
-    advanced.append(advancedSummary);
-    root.append(connection, models, status, advanced);
+    root.append(connection, models, status);
     doc.body.append(root);
     return {
       frame,
@@ -684,8 +675,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         `标签文字与控件没有同轴对齐：label=${(labelText.top + labelText.bottom) / 2} control=${(controlBox.top + controlBox.bottom) / 2}`,
       ).to.be.at.most(2);
 
-      const columns = ["名称", "接口预设", "接口地址", "接口公共参数"].map(
-        (name) => Math.round(rectOf(controlOf(root, name)).left - rootLeft),
+      const columns = ["名称", "接口预设", "接口地址"].map((name) =>
+        Math.round(rectOf(controlOf(root, name)).left - rootLeft),
       );
       expect(columns, "字段控件没有共用同一条控件列").to.deep.equal(
         columns.map(() => LABEL_COL + LABEL_GAP),
@@ -923,6 +914,33 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.equal("http://127.0.0.1:8787/v1");
     });
 
+    it("密钥行：输入框与显示 / 取消在同一行，换行不留白", async function () {
+      const pane = await openMounted(760);
+      buttonOf(pane.connection, "更换密钥").click();
+      const keyInput = pane.connection.querySelector<HTMLInputElement>(
+        "input[type=password]",
+      )!;
+      expect(keyInput.hidden, "更换密钥后输入框仍隐藏").to.equal(false);
+      const toggle = buttonOf(pane.connection, "显示");
+      expect(
+        Math.round(rectOf(toggle).top - rectOf(keyInput).top),
+        "「显示」按钮没有与密钥输入框同行",
+      ).to.equal(0);
+      expect(
+        Math.round(rectOf(toggle).bottom - rectOf(keyInput).bottom),
+        "「显示」按钮与密钥输入框高度不一致",
+      ).to.equal(0);
+      expect(
+        rectOf(toggle).left,
+        "「显示」按钮没有落在输入框右侧",
+      ).to.be.at.least(rectOf(keyInput).right - 1);
+      const field = keyInput.closest<HTMLElement>(".zah-connection-field")!;
+      expect(
+        Math.round(rectOf(field).height),
+        `密钥行多出一条换行留白：height=${Math.round(rectOf(field).height)}`,
+      ).to.be.at.most(Math.round(rectOf(keyInput).height) + CONTROL_H * 3);
+    });
+
     it("详情态：配置只读摘要、生成参数与保存模型栏，无拉取/新增/删除入口", async function () {
       const pane = await openMounted(760);
       const root = pane.root;
@@ -969,9 +987,9 @@ describe("偏好面板布局（Seam 2a）", function () {
       for (const label of [
         "新建供应商配置",
         "删除这个配置…",
-        "拉取模型列表",
-        "重新拉取模型列表",
-        "添加模型",
+        "拉取",
+        "重新拉取",
+        "模型列表",
         "已添加 (2)",
         "测试",
       ]) {

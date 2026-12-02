@@ -8,9 +8,6 @@
 <groupbox
   onload="Zotero.__addonInstance__.hooks.onPrefsEvent('load', { window })"
 >
-  <label><html:h2 data-l10n-id="pref-title"></html:h2></label>
-
-  <html:h3 class="zah-pref-heading">供应商配置</html:h3>
   <html:div id="zah-connection-slot"></html:div>
 
   <html:div id="zah-models-slot"></html:div>
@@ -19,61 +16,6 @@
     class="zah-pref-status"
     role="status"
   ></html:div>
-
-  <html:details class="zah-pref-advanced" open="open">
-    <html:summary>高级设置</html:summary>
-    <html:details class="zah-pref-cheatsheet">
-      <html:summary>按接口选择字段，具体档位以服务商文档为准</html:summary>
-      <html:table class="zah-pref-table">
-        <html:thead>
-          <html:tr>
-            <html:th>接口</html:th>
-            <html:th>常见开启方式</html:th>
-            <html:th>备注</html:th>
-          </html:tr>
-        </html:thead>
-        <html:tbody>
-          <html:tr>
-            <html:td>OpenAI / Kimi 官方</html:td>
-            <html:td
-              ><html:code>{"reasoning_effort":"&lt;档&gt;"}</html:code></html:td
-            >
-            <html:td>OpenAI 因模型而异；Kimi 可用档位以模型为准</html:td>
-          </html:tr>
-          <html:tr>
-            <html:td>DeepSeek 官方</html:td>
-            <html:td
-              ><html:code
-                >{"thinking":{"type":"enabled"},"reasoning_effort":"&lt;档&gt;"}</html:code
-              ></html:td
-            >
-            <html:td>关闭可使用 disabled；插件不自动填写</html:td>
-          </html:tr>
-          <html:tr>
-            <html:td>GLM 官方</html:td>
-            <html:td>与 DeepSeek 同类字段</html:td>
-            <html:td>不同模型接受档位不同，某些模型拒绝 disabled</html:td>
-          </html:tr>
-          <html:tr>
-            <html:td>OpenRouter / Magpie</html:td>
-            <html:td
-              ><html:code
-                >{"reasoning":{"effort":"&lt;档&gt;"}}</html:code
-              ></html:td
-            >
-            <html:td
-              >Magpie 以模型元数据的 reasoning_levels 提示可用档位</html:td
-            >
-          </html:tr>
-          <html:tr>
-            <html:td>DashScope</html:td>
-            <html:td><html:code>{"enable_thinking":true}</html:code></html:td>
-            <html:td>不抽象统一档位</html:td>
-          </html:tr>
-        </html:tbody>
-      </html:table>
-    </html:details>
-  </html:details>
 </groupbox>
 <vbox>
   <html:label
