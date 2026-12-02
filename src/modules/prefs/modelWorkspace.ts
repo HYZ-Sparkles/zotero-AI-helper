@@ -508,6 +508,7 @@ export function mountModelWorkspace(
         actions.append(testButton);
       } else {
         const makeDefault = actionButton(doc, "设为默认");
+        makeDefault.title = "只影响新对话；已记住模型的对话继续用它自己的模型";
         makeDefault.disabled = mutating;
         makeDefault.addEventListener(
           "click",

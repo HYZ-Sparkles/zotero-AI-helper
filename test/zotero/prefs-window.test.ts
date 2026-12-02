@@ -791,7 +791,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     ).to.equal(undefined);
   });
 
-  it("在已添加行设为默认后只有它被标记为默认，侧边栏解析到新默认", async function () {
+  it("在已添加行设为默认后只有它被标记为默认，没记住模型时侧边栏解析到新默认", async function () {
     expect(
       selectors(modelsSlot()),
       "模型区仍有第二个默认模型选择器",
@@ -824,7 +824,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       ),
       "新默认行没有测试动作",
     ).to.include("测试");
-    // 侧边栏按落盘解析默认模型：设默认后立刻生效。
+    // 侧边栏按落盘解析默认模型：没记住模型的对话用新默认。
     expect(
       resolveModel(await readProfiles(), profileId)?.model.modelName,
       "侧边栏没有用新默认模型",

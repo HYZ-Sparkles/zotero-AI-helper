@@ -16,6 +16,7 @@ import {
   createProfile,
   defaultModelOf,
   emptyProfilesDocument,
+  setDefaultModel,
   upsertModel,
   upsertProfile,
 } from "../../src/modules/profiles/schema";
@@ -239,6 +240,49 @@ describe("切换对话与模型记忆", () => {
     const switched = conversationOf(next, memory.id);
     expect(switched.currentProfileId).toBe(betaId);
     expect(switched.modelByProfile[betaId]).toBe(betaDefaultId);
+  });
+
+  it("改默认模型不改写对话记住的模型", () => {
+    const memory = conversationWithMemory({
+      id: "conversation-remembered",
+      currentProfileId: alphaId,
+      modelByProfile: { [alphaId]: alphaDefaultId },
+    });
+    const document = documentWith([memory], memory.id);
+    const changedDefault = setDefaultModel(profiles, alphaId, alphaTurboId);
+    expect(defaultModelOf(changedDefault, alphaId)?.id).toBe(alphaTurboId);
+
+    const next = switchActive({
+      document,
+      profiles: changedDefault,
+      conversationId: memory.id,
+      lastProfileId: alphaId,
+    });
+
+    const switched = conversationOf(next, memory.id);
+    expect(switched.currentProfileId).toBe(alphaId);
+    expect(switched.modelByProfile[alphaId]).toBe(alphaDefaultId);
+  });
+
+  it("对话没记住该配置的模型时，改默认模型后解析到新默认", () => {
+    const memory = conversationWithMemory({
+      id: "conversation-no-memory",
+      currentProfileId: alphaId,
+      modelByProfile: {},
+    });
+    const document = documentWith([memory], memory.id);
+    const changedDefault = setDefaultModel(profiles, alphaId, alphaTurboId);
+
+    const next = switchActive({
+      document,
+      profiles: changedDefault,
+      conversationId: memory.id,
+      lastProfileId: alphaId,
+    });
+
+    const switched = conversationOf(next, memory.id);
+    expect(switched.currentProfileId).toBe(alphaId);
+    expect(switched.modelByProfile[alphaId]).toBe(alphaTurboId);
   });
 
   it("记住的配置被删除时丢弃映射并回退到全局上次配置", () => {

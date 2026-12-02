@@ -41,7 +41,7 @@ Seam 2 覆盖「真实 Zotero + 真实 Reader + 真实偏好面板」的使用�
 | 1 · 通用提问 | 打开主窗口里该 PDF 的 Reader tab，点右侧 sidenav 的 AI Helper（图标应出现；若仍不可见按入口缺陷上报，不要继续往下做）；输入 `请只回答这句：SEAM2-PING-7Q`，按 Enter | 回答逐字流式出现；出现思考条（`思考中…` → 完成后收起）；输入区底部状态行出现 token 数 | `.seam2/logs/requests.jsonl` 新增一条 `stream: true` 记录且 `hits.prompt` 为 `true`；`.scaffold/logs/` 中无错误行 |
 | 2 · 划选后「问 AI」 | 在同一 PDF 的**第 2 页**划选一段含 `SEAM2-SELECTION-7Q` 的文字，点选择弹窗里的「问 AI」，再输入 `这段在讲什么` 按 Enter | 右侧栏若收起则自动展开；AI Helper section 被激活；输入区出现 chip `选中文字 · 第 2 页`，输入框已聚焦且**没有自动发送**；请求的 user message 含选段与 `SEAM2-FULLTEXT-7Q` 且带 `第 2 页全文：` 字样，system 不带 `SEAM2-FULLTEXT-7Q`（整篇全文与页全文用同一个标记句，靠所在消息区分） | 该条 `messages`；线程里提问块下方的材料条可展开出选中原文 |
 | 3 · 携带全文 | 打开对话级「携带全文」，提问「这篇文献第 2 页讲了什么」 | 回答含「全文第 2 页标记」，说明请求带上了整篇正文；此时 system 里**不含摘要**；首次打开开关后不再重复提取 PDF | `hits.fullText` 为 `true` 且请求体 `messages[0].content` 含全文；第二次提问时 `.scaffold/logs/` 无新的提取日志 |
-| 4 · 切换默认模型后重问 | 回到偏好面板「模型列表」视图勾选 `seam2-text-only` 并添加（若第一次已勾选过则省略）；在「已添加」视图该行点「设为默认」，回到侧边栏重问 `SEAM2-PING-7Q` | 请求成功；新记录的 `model` 为 `seam2-text-only`，旧记录的模型名不被改写 | 同一日志文件里相邻两条记录的 `model` 字段 |
+| 4 · 改默认模型后：已有对话保持、新对话跟随 | 回到偏好面板「模型列表」视图勾选 `seam2-text-only` 并添加（若第一次已勾选过则省略）；在「已添加」视图该行点「设为默认」；回到侧边栏，先在**原来那条对话**里重问 `SEAM2-PING-7Q`，再点 section 头部的加号新建对话，同样问 `SEAM2-PING-7Q` | 两次请求都成功：已有对话里重问的那条记录 `model` 仍是 `seam2-echo`（对话记住的模型优先，改默认不改写它，属预期）；新建对话那条记录的 `model` 为 `seam2-text-only`；旧记录的模型名不被改写 | `.seam2/logs/requests.jsonl` 按时间序最后两条记录的 `model` 字段（两次提问文本相同，靠先后顺序区分）：重问那条为 `seam2-echo`、新建对话那条为 `seam2-text-only`；与更早的 `seam2-echo` 记录对比可确认旧记录模型名未被改写 |
 
 ## 真机日志怎么取
 
