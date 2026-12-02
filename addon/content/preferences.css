@@ -1,6 +1,13 @@
 :root {
   --zah-pref-dur: 120ms;
   --zah-pref-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* 视觉方向 A：96px 标签列、26px 控件、28px 行高、4px 控件圆角。 */
+  --zah-label-col: 96px;
+  --zah-label-gap: 8px;
+  --zah-control-h: 26px;
+  --zah-control-h-sm: 24px;
+  --zah-row-h: 28px;
+  --zah-radius-ctl: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -13,12 +20,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 520px;
   padding-block: 4px;
-}
-
-#zah-models-slot {
-  max-width: 620px;
 }
 
 .zah-pref-field {
@@ -27,12 +29,30 @@
   gap: 2px;
 }
 
+/* 作者样式里的 display 会盖掉 UA 的 [hidden]：详情态切只读必须真的不渲染。 */
+.zah-pref-field[hidden],
+.zah-connection-field[hidden] {
+  display: none;
+}
+
 .zah-pref-label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: var(--zah-label-col) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--zah-label-gap);
   font-size: 12px;
   color: #5c5956;
+}
+
+.zah-pref-label > span:first-child {
+  min-width: 0;
+  padding-top: 5px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.zah-pref-label > :not(span:first-child) {
+  min-width: 0;
 }
 
 .zah-pref-input,
@@ -41,10 +61,10 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 26px;
+  min-height: var(--zah-control-h);
   padding: 0 6px;
   border: 1px solid #c9c6c4;
-  border-radius: 4px;
+  border-radius: var(--zah-radius-ctl);
   font-size: 13px;
   color: inherit;
   background: #fff;
@@ -122,10 +142,10 @@
 
 .zah-pref-button,
 .zah-pref-save {
-  height: 26px;
+  height: var(--zah-control-h);
   padding: 0 12px;
   border: 1px solid #c9c6c4;
-  border-radius: 4px;
+  border-radius: var(--zah-radius-ctl);
   font-size: 13px;
   cursor: pointer;
 }
@@ -175,7 +195,9 @@
 }
 
 .zah-save-bar {
-  padding-top: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e4e2e0;
 }
 
 .zah-save-bar[hidden] {
@@ -219,7 +241,6 @@
 }
 
 .zah-pref-cheatsheet {
-  max-width: 620px;
   font-size: 12px;
   color: #5c5956;
 }
@@ -250,7 +271,7 @@
 
 .zah-pref-table code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .zah-connection-field {
@@ -261,12 +282,28 @@
 
 .zah-select-label {
   font-size: 12px;
-  font-weight: 600;
   color: #5c5956;
 }
 
 .zah-connection-field > .zah-pref-actions {
   gap: 6px;
+}
+
+/* 字段内除标签以外的行（错误、提示、行内动作）落到控件列，与控件同轴。 */
+.zah-pref-field > :not(.zah-pref-label),
+.zah-connection-field > :not(.zah-pref-label) {
+  margin-inline-start: calc(var(--zah-label-col) + var(--zah-label-gap));
+}
+
+.zah-pref-row .zah-pref-label,
+.zah-param-toggle .zah-pref-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zah-pref-row .zah-pref-label > span:first-child {
+  padding-top: 0;
 }
 
 .zah-connection-field .zah-pref-input {
@@ -279,18 +316,15 @@
 }
 
 .zah-pref-advanced {
-  max-width: 620px;
-  margin-top: 12px;
-  padding: 0 12px;
-  border: 1px solid #e4e2e0;
-  border-radius: 6px;
+  margin-top: 8px;
+  border-top: 1px solid #e4e2e0;
 }
 
 .zah-pref-advanced > summary {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 0;
+  min-height: var(--zah-row-h);
   color: #5c5956;
   font-size: 12px;
   list-style: none;
@@ -327,6 +361,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
+  min-height: var(--zah-row-h);
   margin-top: 8px;
 }
 
@@ -340,10 +375,10 @@
 }
 
 .zah-model-view {
-  height: 22px;
+  height: var(--zah-control-h-sm);
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--zah-radius-ctl);
   background: transparent;
   color: #5c5956;
   font-size: 12px;
@@ -395,9 +430,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 10px;
+  gap: 4px 8px;
+  min-height: var(--zah-row-h);
   border-bottom: 1px solid #e4e2e0;
 }
 
@@ -408,6 +442,7 @@
 .zah-model-added-main {
   display: flex;
   flex: 1 1 160px;
+  align-items: center;
   min-width: 0;
 }
 
@@ -464,10 +499,10 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 30px;
-  padding: 0 10px;
+  min-height: var(--zah-control-h);
+  padding: 0 6px;
   border: 1px solid #c9c6c4;
-  border-radius: 6px;
+  border-radius: var(--zah-radius-ctl);
   font-size: 13px;
   color: inherit;
   background: #fff;
@@ -508,18 +543,17 @@
 }
 
 .zah-model-list {
-  overflow: hidden;
-  border: 1px solid #e4e2e0;
-  border-radius: 6px;
+  border-top: 1px solid #e4e2e0;
+  border-bottom: 1px solid #e4e2e0;
 }
 
 .zah-model-row {
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 10px;
+  gap: 4px 8px;
+  min-height: var(--zah-row-h);
   border-bottom: 1px solid #e4e2e0;
   cursor: pointer;
 }
@@ -551,41 +585,41 @@
 }
 
 .zah-model-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .zah-model-sub {
-  display: block;
-  margin-top: 1px;
-  overflow: hidden;
+  min-width: 0;
   color: #767270;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .zah-badge {
   flex: none;
-  padding: 1px 6px;
-  border-radius: 10px;
+  padding: 0 4px;
+  border-radius: var(--zah-radius-ctl);
   background: #eaf0fa;
   color: #2f5ec4;
-  font-size: 10px;
-  line-height: 17px;
+  font-size: 12px;
+  line-height: 18px;
   white-space: nowrap;
 }
 
 .zah-badge--muted {
   border: 1px solid #e4e2e0;
   background: transparent;
-  color: #b8b4b1;
+  color: #5c5956;
 }
 
 .zah-pager {
@@ -601,10 +635,10 @@
 }
 
 .zah-pager button {
-  height: 26px;
+  height: var(--zah-control-h-sm);
   padding: 0 9px;
   border: 1px solid #c9c6c4;
-  border-radius: 4px;
+  border-radius: var(--zah-radius-ctl);
   background: #fff;
   color: inherit;
   font-size: 12px;
@@ -680,11 +714,15 @@
 }
 
 .zah-model-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--zah-radius-ctl);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -728,6 +766,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding-left: 16px;
+  border-left: 1px solid #e4e2e0;
 }
 
 .zah-model-detail > .zah-pref-heading {
@@ -762,24 +802,25 @@
 
 .zah-config-summary-rows {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 
 .zah-config-summary-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 8px;
   font-size: 12px;
 }
 
 .zah-config-summary-label {
-  flex: 0 0 72px;
+  flex: 0 0 auto;
   color: #5c5956;
 }
 
 .zah-config-summary-value {
-  flex: 1 1 160px;
+  flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   color: #2b2a29;
@@ -827,4 +868,29 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* 模型区工具行与字段行同轴：宽屏落到控件列，窄屏回到左边缘。 */
+.zah-model-add > .zah-model-toolbar,
+.zah-model-add > .zah-model-footer {
+  margin-inline-start: calc(var(--zah-label-col) + var(--zah-label-gap));
+}
+
+/* 窄屏：标签单行成列，控件回到左边缘。 */
+@media (max-width: 620px) {
+  .zah-pref-label {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .zah-pref-label > span:first-child {
+    padding-top: 0;
+  }
+
+  .zah-pref-field > :not(.zah-pref-label),
+  .zah-connection-field > :not(.zah-pref-label),
+  .zah-model-add > .zah-model-toolbar,
+  .zah-model-add > .zah-model-footer {
+    margin-inline-start: 0;
+  }
 }
