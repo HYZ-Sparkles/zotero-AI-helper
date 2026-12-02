@@ -1,5 +1,5 @@
 // Seam 2a：清空全部对话后已挂载的侧边栏回到空状态，后续写盘不再把已删对话写回。
-// 真实偏好面板连点二次确认与重启后的现场核对见 docs/agents/seam2-runbook.md「回收站、清空与数据清理」。
+// 真实重启后的现场核对见 docs/agents/seam2/trash.md（偏好面板的清空入口已由 #29 移除）。
 import type {
   AnswerTurn,
   Conversation,
