@@ -13,6 +13,7 @@ import {
   createModel,
   createProfile,
   emptyProfilesDocument,
+  modelsOf,
   setDefaultModel,
   upsertModel,
   upsertProfile,
@@ -645,10 +646,11 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     ).to.equal(true);
   });
 
-  it("模型详情与配置编辑器互斥：详情打开时配置表单只读，配置有草稿时进不了详情", function () {
-    const row = controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
-    expect(row, "已添加视图缺少模型行").to.exist;
-    exactButton(row, "编辑").click();
+  it("模型详情与配置编辑器互斥：详情打开时配置表单只读，配置有草稿时进详情先走三选一", async function () {
+    const row = () =>
+      controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
+    expect(row(), "已添加视图缺少模型行").to.exist;
+    exactButton(row(), "编辑").click();
 
     const detail =
       probe!.models.querySelector<HTMLElement>(".zah-model-detail");
@@ -679,16 +681,57 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     ).to.not.exist;
     expect(summary!.hidden, "返回后配置摘要仍显示").to.equal(true);
 
-    // 配置有草稿时进不了详情，同一时刻只留一份未保存内容。
+    // 配置有草稿时进详情先走三选一：取消留在列表且草稿保留。
+    const savedName = nameField.value;
     setValue(nameField, "没保存的配置名");
-    exactButton(row, "编辑").click();
+    exactButton(row(), "编辑").click();
+    const dialog = () =>
+      probe!.connection.querySelector<HTMLElement>('[role="dialog"]');
+    await until(() => dialog() !== null, "配置有草稿时进详情先问三选一");
+    expect(dialog()!.textContent).to.contain("还有未保存的更改");
+    expect(dialog()!.textContent).to.contain("供应商配置的修改还没有保存");
+    expect(
+      win.document.activeElement,
+      "三选一确认层的默认焦点不在取消",
+    ).to.equal(dialog()!.querySelector('[data-choice="cancel"]'));
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="cancel"]')!
+      .click();
+    await until(() => dialog() === null, "点取消后确认层收起");
     expect(
       probe!.models.querySelector(".zah-model-detail"),
-      "配置有草稿时仍进入了模型详情",
+      "取消后仍进入了模型详情",
     ).to.not.exist;
-    expect(probe!.status.textContent, "没有提示先处理配置草稿").to.contain(
-      "请先保存或取消当前修改",
+    expect(nameField.value, "取消后配置草稿丢了").to.equal("没保存的配置名");
+
+    // 放弃修改：丢掉草稿并进详情。
+    exactButton(row(), "编辑").click();
+    await until(() => dialog() !== null, "再次进详情先问三选一");
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="discard"]')!
+      .click();
+    await until(
+      () => probe!.models.querySelector(".zah-model-detail") !== null,
+      "放弃配置草稿后进入模型详情",
     );
+    expect(nameField.value, "放弃修改后草稿没有回到已保存值").to.equal(
+      savedName,
+    );
+
+    // 保存并继续：先落盘再进详情。
+    exactButton(probe!.models, "← 返回模型列表").click();
+    setValue(nameField, "保存并继续的配置名");
+    exactButton(row(), "编辑").click();
+    await until(() => dialog() !== null, "第三次进详情先问三选一");
+    dialog()!.querySelector<HTMLButtonElement>('[data-choice="save"]')!.click();
+    await until(
+      () => probe!.models.querySelector(".zah-model-detail") !== null,
+      "保存配置草稿后进入模型详情",
+    );
+    expect(
+      (await readProfiles()).profiles[0].name,
+      "保存并继续没有把配置草稿落盘",
+    ).to.equal("保存并继续的配置名");
   });
 
   it("公共参数写入保留生成参数键时保存被阻止，错误只在字段行内出现一次", async function () {
@@ -930,5 +973,310 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
 
     setValue(profileSelect, fixtureProfileId);
     await until(() => probe!.rows().length === 3, "切回原配置后清单回到原配置");
+  });
+
+  it("有未保存草稿时切换配置、新建与删除配置都先走三选一", async function () {
+    const other = createProfile({
+      name: "第二个配置",
+      baseURL: BASE_URL,
+      keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
+    });
+    await writeProfiles(upsertProfile(await readProfiles(), other));
+    probe!.remove();
+    probe = mountProbe();
+    await until(
+      () =>
+        controls<HTMLSelectElement>(probe!.connection, "select").some(
+          (select) =>
+            Array.from(select.options).some((option) =>
+              (option.textContent ?? "").includes("第二个配置"),
+            ),
+        ),
+      "配置下拉读回第二个配置",
+    );
+
+    const nameInput = () =>
+      controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
+        (input.placeholder ?? "").includes("Magpie"),
+      )!;
+    const profileSelect = () =>
+      controls<HTMLSelectElement>(probe!.connection, "select").find((select) =>
+        Array.from(select.options).some((option) =>
+          (option.textContent ?? "").includes("偏好面板流程探针"),
+        ),
+      )!;
+    const dialog = () =>
+      probe!.connection.querySelector<HTMLElement>('[role="dialog"]');
+    const choice = (value: string) =>
+      dialog()!.querySelector<HTMLButtonElement>(`[data-choice="${value}"]`)!;
+
+    // 切换配置：取消留在原配置且草稿保留。
+    setValue(nameInput(), "没保存的配置名");
+    setValue(profileSelect()!, other.id);
+    await until(() => dialog() !== null, "切换配置前先问三选一");
+    expect(dialog()!.textContent).to.contain("供应商配置的修改还没有保存");
+    choice("cancel").click();
+    await until(() => dialog() === null, "取消后确认层收起");
+    expect(profileSelect()!.value, "取消后仍切换了配置").to.equal(
+      fixtureProfileId,
+    );
+    expect(nameInput().value, "取消后配置草稿丢了").to.equal("没保存的配置名");
+
+    // 切换配置：放弃修改丢掉草稿并切换。
+    setValue(profileSelect()!, other.id);
+    await until(() => dialog() !== null, "再次切换配置先问三选一");
+    choice("discard").click();
+    await until(
+      () => profileSelect()?.value === other.id,
+      "放弃修改后切到目标配置",
+    );
+    expect(nameInput().value, "放弃修改后没有载入目标配置的已保存值").to.equal(
+      "第二个配置",
+    );
+
+    // 新建配置：有草稿时同样先三选一，放弃后进入新建态。
+    setValue(nameInput(), "另一个没保存的名字");
+    exactButton(probe!.connection, "新建供应商配置").click();
+    await until(() => dialog() !== null, "新建配置前先问三选一");
+    choice("discard").click();
+    await until(
+      () =>
+        (profileSelect().selectedOptions[0]?.textContent ?? "").includes(
+          "未保存",
+        ),
+      "放弃修改后进入新建态",
+    );
+    expect(nameInput().value, "新建态仍带着旧草稿").to.equal("");
+
+    // 删除配置：保存分支先落盘，再继续原有的删除确认层。
+    exactButton(probe!.connection, "取消").click();
+    await until(
+      () => profileSelect()?.value === other.id,
+      "取消新建后回到已保存配置",
+    );
+    setValue(nameInput(), "保存后要删的名字");
+    exactButton(probe!.connection, "删除这个配置…").click();
+    await until(() => dialog() !== null, "删除配置前先问三选一");
+    expect(dialog()!.textContent, "三选一没有说明是哪份草稿").to.contain(
+      "供应商配置的修改还没有保存",
+    );
+    choice("save").click();
+    await until(
+      () => (dialog()?.textContent ?? "").includes("删除供应商配置"),
+      "保存草稿后继续删除确认",
+    );
+    expect(
+      (await readProfiles()).profiles.some(
+        (profile) => profile.name === "保存后要删的名字",
+      ),
+      "三选一的保存分支没有把草稿落盘",
+    ).to.equal(true);
+    choice("cancel").click();
+    await until(() => dialog() === null, "删除确认取消后收起");
+    expect(
+      (await readProfiles()).profiles.length,
+      "取消删除后配置数变了",
+    ).to.equal(2);
+  });
+
+  it("详情有未保存内容时切换配置先走三选一：取消留在详情，保存与放弃都能继续切换", async function () {
+    const other = createProfile({
+      name: "第二个配置",
+      baseURL: BASE_URL,
+      keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
+    });
+    await writeProfiles(upsertProfile(await readProfiles(), other));
+    probe!.remove();
+    probe = mountProbe();
+    const profileSelect = () =>
+      controls<HTMLSelectElement>(probe!.connection, "select").find((select) =>
+        Array.from(select.options).some((option) =>
+          (option.textContent ?? "").includes("偏好面板流程探针"),
+        ),
+      );
+    await until(
+      () =>
+        Array.from(profileSelect()?.options ?? []).some((option) =>
+          (option.textContent ?? "").includes("第二个配置"),
+        ),
+      "配置下拉读回第二个配置",
+    );
+    const dialog = () =>
+      probe!.connection.querySelector<HTMLElement>('[role="dialog"]');
+    const choice = (value: string) =>
+      dialog()!.querySelector<HTMLButtonElement>(`[data-choice="${value}"]`)!;
+    const detail = () =>
+      probe!.models.querySelector<HTMLElement>(".zah-model-detail");
+    const displayName = () =>
+      detail()!.querySelector<HTMLInputElement>(
+        'input[placeholder*="侧边栏显示用"]',
+      )!;
+
+    exactButton(
+      controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0],
+      "编辑",
+    ).click();
+    expect(detail(), "点编辑没有进入模型详情").to.exist;
+    displayName().value = "详情里没保存的名字";
+    displayName().dispatchEvent(new win.Event("input", { bubbles: true }));
+
+    // 取消：留在详情，草稿保留。
+    setValue(profileSelect()!, other.id);
+    await until(() => dialog() !== null, "详情有改动时切配置先问三选一");
+    expect(dialog()!.textContent).to.contain("正在编辑的模型还没有保存");
+    choice("cancel").click();
+    await until(() => dialog() === null, "取消后确认层收起");
+    expect(detail(), "取消后离开了详情").to.exist;
+    expect(displayName().value, "取消后详情草稿丢了").to.equal(
+      "详情里没保存的名字",
+    );
+
+    // 保存并继续：先落盘模型，再切到目标配置。
+    setValue(profileSelect()!, other.id);
+    await until(() => dialog() !== null, "再次切配置先问三选一");
+    choice("save").click();
+    await until(
+      () => profileSelect()?.value === other.id,
+      "保存详情后切到目标配置",
+    );
+    expect(detail(), "切配置后详情没有收起").to.not.exist;
+    expect(
+      modelsOf(await readProfiles(), fixtureProfileId)[0].displayName,
+      "保存并继续没有把详情草稿落盘",
+    ).to.equal("详情里没保存的名字");
+  });
+
+  it("飞行中的旧配置响应不改动当前配置的视图与分页", async function () {
+    const other = createProfile({
+      name: "第二个配置",
+      baseURL: BASE_URL,
+      keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
+    });
+    await writeProfiles(upsertProfile(await readProfiles(), other));
+    probe!.remove();
+    probe = mountProbe();
+    const profileSelect = () =>
+      controls<HTMLSelectElement>(probe!.connection, "select").find((select) =>
+        Array.from(select.options).some((option) =>
+          (option.textContent ?? "").includes("第二个配置"),
+        ),
+      );
+    await until(
+      () =>
+        Array.from(profileSelect()?.options ?? []).some((option) =>
+          (option.textContent ?? "").includes("第二个配置"),
+        ),
+      "配置下拉读回第二个配置",
+    );
+
+    // 原配置没有已添加模型：它的响应落地会把视图切到「添加模型」。
+    payload = modelsPayload(23);
+    holdNextModels = true;
+    probe!.showAddView();
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "原配置拉取开始",
+    );
+
+    // 切到第二个配置并翻到第 2 页。
+    setValue(profileSelect()!, other.id);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "拉取模型列表",
+      "第二个配置的拉取按钮可用",
+    );
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.rows().length === MODEL_PAGE_SIZE,
+      "第二个配置首屏 20 行",
+    );
+    const pager = () => probe!.models.querySelector<HTMLElement>(".zah-pager")!;
+    pagerButton(pager(), "next").click();
+    await until(
+      () => pager().querySelector("span")?.textContent === "2 / 2",
+      "第二个配置翻到第 2 页",
+    );
+
+    await until(() => heldModels.length > 0, "原配置请求已发出");
+    heldModels.shift()!();
+    await Zotero.Promise.delay(200);
+    expect(
+      pager().querySelector("span")?.textContent,
+      "旧配置的响应把当前配置的分页重置了",
+    ).to.equal("2 / 2");
+    expect(probe!.rows(), "旧配置的响应改动了当前配置的行").to.have.lengthOf(3);
+
+    // 视图同理：当前配置停在「已添加」时，旧响应不该把它切回「添加模型」。
+    setValue(profileSelect()!, fixtureProfileId);
+    await until(() => probe!.rows().length === 3, "切回原配置后清单回到原配置");
+    holdNextModels = true;
+    probe!.click(FETCH_MODELS_BUTTON_ID);
+    await until(
+      () => probe!.fetchButton()?.textContent?.trim() === "正在拉取…",
+      "原配置第二次拉取开始",
+    );
+    setValue(profileSelect()!, other.id);
+    probe!.showAddedView();
+    await until(
+      () => probe!.models.querySelector(".zah-model-empty") !== null,
+      "第二个配置停在已添加视图",
+    );
+    await until(() => heldModels.length > 0, "原配置第二次请求已发出");
+    heldModels.shift()!();
+    await Zotero.Promise.delay(200);
+    expect(
+      probe!.models.querySelector(".zah-model-row"),
+      "旧配置的响应把当前配置切回了添加视图",
+    ).to.not.exist;
+    expect(
+      probe!.models.querySelector(".zah-model-empty"),
+      "旧配置的响应清掉了当前配置的已添加视图",
+    ).to.exist;
+  });
+
+  it("详情草稿不点亮配置保存栏：2s 已保存提示收起后配置保存栏仍隐藏", async function () {
+    const nameInput = () =>
+      controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
+        (input.placeholder ?? "").includes("Magpie"),
+      )!;
+    const configSaveBar = () =>
+      probe!.connection.querySelector<HTMLElement>(".zah-save-bar")!;
+
+    setValue(nameInput(), "改过的配置名");
+    exactButton(probe!.host, "保存").click();
+    await until(
+      () => (configSaveBar().textContent ?? "").includes("已保存"),
+      "保存后出现已保存提示",
+    );
+
+    // 2s 窗口内进详情并改动：配置保存栏只由配置草稿点亮，详情用自己的保存栏表达。
+    probe!.showAddedView();
+    exactButton(
+      controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0],
+      "编辑",
+    ).click();
+    const detail = () =>
+      probe!.models.querySelector<HTMLElement>(".zah-model-detail");
+    expect(
+      detail(),
+      `点编辑后没有进入模型详情；状态槽「${probe!.status.textContent}」`,
+    ).to.exist;
+    const displayName = detail()!.querySelector<HTMLInputElement>(
+      'input[placeholder*="侧边栏显示用"]',
+    )!;
+    displayName.value = "详情里没保存的名字";
+    displayName.dispatchEvent(new win.Event("input", { bubbles: true }));
+    expect(probe!.models.textContent, "详情保存栏没有表达未保存").to.contain(
+      "有未保存的更改",
+    );
+
+    await Zotero.Promise.delay(2200);
+    expect(
+      configSaveBar().hidden,
+      "详情草稿把配置保存栏点亮了：同一个面板出现两个保存栏",
+    ).to.equal(true);
+    expect(probe!.models.textContent, "详情保存栏丢了未保存状态").to.contain(
+      "有未保存的更改",
+    );
   });
 });

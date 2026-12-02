@@ -259,7 +259,6 @@ export interface ConnectionTestInput extends DiagnosticsInput {
 export interface ConnectionTestReport {
   ok: boolean;
   text: string;
-  /** 参数被接口拒绝：界面只在测试反馈处给「编辑这个模型」，不删参不重试。 */
   parameterIncompatible: boolean;
 }
 

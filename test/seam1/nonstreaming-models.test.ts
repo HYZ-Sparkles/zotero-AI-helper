@@ -668,6 +668,7 @@ describe("参数不兼容的测试反馈", () => {
     "Unrecognized request argument supplied: top_p",
     "invalid value for max_tokens",
     "该模型不支持 temperature 参数",
+    "invalid parameter: temperature",
   ];
 
   it("4xx 且错误指向生成参数时标记为参数不兼容，不删参也不重试", async () => {
@@ -695,6 +696,8 @@ describe("参数不兼容的测试反馈", () => {
       [404, "not found"],
       [400, "This model's maximum context length is 8192 tokens"],
       [400, "invalid_request"],
+      [400, "invalid parameter: messages"],
+      [400, "unsupported parameter: tools"],
       [500, "internal error"],
     ];
     for (const [status, message] of cases) {

@@ -53,6 +53,9 @@ export function describeKeyDecryptFailure(error: unknown): ErrorDescription {
   };
 }
 
+/** 配置或模型写盘失败时的统一摘要：技术细节只进 Zotero 日志。 */
+export const SAVE_FAILED_SUMMARY = "保存失败，详情见 Zotero 日志";
+
 export const CONTEXT_LIMIT_SUMMARY =
   "超过模型上下文上限，建议关闭携带全文或新建对话后重试";
 
@@ -106,15 +109,11 @@ const GENERATION_PARAM_HINTS = [
   /max_completion_tokens/i,
 ];
 
-const PARAMETER_WORDING = [
-  /(unsupported|unrecognized|unknown|unexpected|invalid)\s+(parameter|argument|field|value)/i,
-  /参数.*(不支持|无效|非法)/,
-  /(不支持|无效|非法).*参数/,
-];
-
 /**
- * 参数被拒绝的 4xx：只在模型测试反馈里指出「编辑这个模型」，
- * 不删参、不自动重试。密钥、地址与上下文超限不属于这一类。
+ * 4xx 且消息点到生成参数名（temperature / top_p / max_tokens / max_completion_tokens）：
+ * 只在模型测试反馈里指出「编辑这个模型」，不删参、不自动重试。
+ * 只认参数名，避免 `invalid parameter: messages` 这类请求体错误也被当成生成参数问题；
+ * 密钥、地址与上下文超限同样不属于这一类。
  */
 export function isParameterRejection(
   status: number,
@@ -127,10 +126,7 @@ export function isParameterRejection(
   if (!text) {
     return false;
   }
-  return (
-    GENERATION_PARAM_HINTS.some((hint) => hint.test(text)) ||
-    PARAMETER_WORDING.some((hint) => hint.test(text))
-  );
+  return GENERATION_PARAM_HINTS.some((hint) => hint.test(text));
 }
 
 export function isAbortError(error: unknown): boolean {
