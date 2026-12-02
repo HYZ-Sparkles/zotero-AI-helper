@@ -895,15 +895,32 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
 
   /**
    * 偏好面板保存配置或模型后重读 profiles.json：面板与侧边栏是两套 DOM、没有共享事件，
-   * 只能靠 pref 修订号通知已挂载的侧边栏。
+   * 只能靠 pref 修订号通知已挂载的侧边栏；修订号只说明「有人写过盘」，
+   * 所以重读后按当前对话解析出的模型身份过滤，无关改动不重渲染。
    */
   function reloadProfiles(): void {
+    const before = modelIdentityOf(session.profiles);
     void readProfiles()
       .then((next) => {
         session.profiles = next;
+        if (modelIdentityOf(next) === before) {
+          return;
+        }
         render();
       })
       .catch((error) => logError(error));
+  }
+
+  /** 当前对话解析出的模型身份；未配置模型时为空串，与任何真实 id 都不相等。 */
+  function modelIdentityOf(profiles: ProfilesDocument): string {
+    const resolved = resolveModel(
+      profiles,
+      session.conversation.currentProfileId,
+      session.conversation.modelByProfile[
+        session.conversation.currentProfileId
+      ],
+    );
+    return resolved ? `${resolved.profile.id}/${resolved.model.id}` : "";
   }
 
   const onProfilesRevision = () => {

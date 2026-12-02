@@ -4,6 +4,7 @@ import {
   createModel,
   createProfile,
   emptyProfilesDocument,
+  removeProfile,
   setDefaultModel,
   upsertModel,
   upsertProfile,
@@ -69,6 +70,38 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
 
   const modelButton = (): HTMLButtonElement | null =>
     body?.querySelector<HTMLButtonElement>(".zah-model-button") ?? null;
+
+  function watchMutations(): {
+    records: MutationRecord[];
+    stop(): void;
+  } {
+    const records: MutationRecord[] = [];
+    const observer = new win.MutationObserver((list: MutationRecord[]) => {
+      records.push(...list);
+    });
+    observer.observe(body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
+    return {
+      records,
+      stop() {
+        observer.disconnect();
+      },
+    };
+  }
+
+  function describeMutations(records: MutationRecord[]): string {
+    return records
+      .slice(0, 5)
+      .map((record) => {
+        const target = record.target as Element;
+        return `${record.type}:${target.className || target.nodeName}`;
+      })
+      .join("，");
+  }
 
   before(async function () {
     win = Zotero.getMainWindow();
@@ -140,6 +173,105 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
       "侧边栏仍按未配置模型处理（按钮不是弹菜单行为）",
     ).to.equal("menu");
 
+    handle.dispose();
+  });
+
+  it("与当前对话无关的写盘不改动侧边栏 DOM", async function () {
+    const key = `ZAHSILENT${Date.now().toString(36).toUpperCase()}`;
+    const current = createProfile({
+      name: "当前配置",
+      baseURL: "http://127.0.0.1:9/v1",
+      keyCipher: "seam2-silent",
+    });
+    const currentModel = createModel({ modelName: "current-model" });
+    let document = upsertProfile(emptyProfilesDocument(), current);
+    document = upsertModel(document, current.id, currentModel);
+    document = setDefaultModel(document, current.id, currentModel.id);
+    await writeProfiles(document);
+
+    body = mountBody();
+    const handle: PanelHandle = await mountPanel(contextOf(body, key));
+    await until(
+      () => (modelButton()?.textContent ?? "").includes("current-model"),
+      "挂载后侧边栏没有显示当前模型",
+    );
+
+    const observer = watchMutations();
+    await Zotero.Promise.delay(50);
+    observer.records.length = 0;
+
+    const unrelated = createProfile({
+      name: "无关配置",
+      baseURL: "http://127.0.0.1:9/v1",
+      keyCipher: "seam2-silent-other",
+    });
+    const unrelatedModel = createModel({ modelName: "unrelated-model" });
+    let next = upsertProfile(document, unrelated);
+    next = upsertModel(next, unrelated.id, unrelatedModel);
+    await writeProfiles(next);
+
+    for (let round = 0; round < 10; round += 1) {
+      await Zotero.Promise.delay(30);
+    }
+    expect(
+      observer.records.length,
+      `无关写盘触发了 DOM 变更：${describeMutations(observer.records)}`,
+    ).to.equal(0);
+    expect(modelButton()!.textContent, "无关写盘改动了底行文案").to.equal(
+      "当前配置 · current-model",
+    );
+
+    // 同一条观察通道必须能捕获相关写盘，否则上面的空记录可能只是观察器没生效。
+    await writeProfiles(removeProfile(next, current.id));
+    await until(
+      () => observer.records.length > 0,
+      "相关写盘没有触发 DOM 变更（观察器未生效）",
+    );
+    expect(modelButton()!.textContent, "回退到的模型没有渲染").to.equal(
+      "无关配置 · unrelated-model",
+    );
+    observer.stop();
+    handle.dispose();
+  });
+
+  it("当前对话没记住模型时，新增默认模型后底行跟随新模型", async function () {
+    const key = `ZAHDEFAULT${Date.now().toString(36).toUpperCase()}`;
+    await writeProfiles(emptyProfilesDocument());
+
+    body = mountBody();
+    const handle: PanelHandle = await mountPanel(contextOf(body, key));
+    await until(() => modelButton() !== null, "面板输入区挂载");
+    expect(
+      modelButton()!.textContent,
+      "空配置时侧边栏没有提示未配置模型",
+    ).to.equal("未配置模型");
+
+    // 空配置下挂载，对话记不住任何模型，解析只看配置里的默认模型。
+    const profile = createProfile({
+      name: "默认模型切换",
+      baseURL: "http://127.0.0.1:9/v1",
+      keyCipher: "seam2-default",
+    });
+    const first = createModel({ modelName: "first-model" });
+    let document = upsertProfile(emptyProfilesDocument(), profile);
+    document = upsertModel(document, profile.id, first);
+    document = setDefaultModel(document, profile.id, first.id);
+    await writeProfiles(document);
+    await until(
+      () => (modelButton()?.textContent ?? "").includes("first-model"),
+      "写入第一个模型后底行没有跟随",
+    );
+    expect(modelButton()!.textContent).to.equal("默认模型切换 · first-model");
+
+    const second = createModel({ modelName: "second-model" });
+    let next = upsertModel(document, profile.id, second);
+    next = setDefaultModel(next, profile.id, second.id);
+    await writeProfiles(next);
+    await until(
+      () => (modelButton()?.textContent ?? "").includes("second-model"),
+      "改默认模型后底行没有跟随",
+    );
+    expect(modelButton()!.textContent).to.equal("默认模型切换 · second-model");
     handle.dispose();
   });
 });
