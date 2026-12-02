@@ -299,8 +299,11 @@ export function mountProfilesEditor(
   const keyError = fieldError(doc);
   const keyStatus = htmlElement(doc, "div", "zah-pref-hint");
   keyStatus.setAttribute("role", "status");
+  // 更换密钥时输入框、显示与取消在同一条控件行上，与掩码行同轴。
+  const keyEditRow = htmlElement(doc, "div", "zah-pref-actions");
+  keyEditRow.append(keyInput, keyToggle, keyCancel);
   const keyField = selectField(doc, "密钥", keyMaskRow);
-  keyField.append(keyInput, keyToggle, keyCancel, keyError, keyStatus);
+  keyField.append(keyEditRow, keyError, keyStatus);
 
   const extraParamsInput = textArea(
     doc,
@@ -505,6 +508,7 @@ export function mountProfilesEditor(
   const refreshKeyField = () => {
     const editing = !!draft?.keyEditing;
     keyMaskRow.hidden = editing;
+    keyEditRow.hidden = !editing;
     keyInput.hidden = !editing;
     keyToggle.hidden = !editing;
     if (!editing) {
