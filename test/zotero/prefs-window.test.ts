@@ -1364,9 +1364,19 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
   });
 
   it("新建态取消后恢复原工作区：模型、选择、反馈与撤销状态回到上次已保存", async function () {
-    // 预置：在原配置里勾选一个模型并翻页，制造「选择」与「反馈」状态。
+    // 预置：在原配置里移除默认模型 Beta，制造可撤销的移除记录。
     const before = modelsOf(await readProfiles(), profileId);
     expect(before.length, "预置模型数量").to.be.greaterThan(0);
+    const betaRow = () =>
+      addedRows().find((row) => (row.textContent ?? "").includes("Beta"))!;
+    button(betaRow(), "移除").click();
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 1,
+      "预置移除落盘",
+    );
+    const undoBar = () =>
+      modelsSlot().querySelector<HTMLElement>(".zah-model-undo");
+    expect(undoBar(), "预置移除后没有撤销条").to.exist;
 
     await startCreate();
     expect(modelRows().length, "新建态不应继承旧配置的模型清单").to.equal(0);
@@ -1395,6 +1405,14 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     ).to.contain("Alpha");
     expect((await readProfiles()).profiles.length, "取消新建不应落盘").to.equal(
       1,
+    );
+    // 撤销状态要回到取消前：移除仍在、仍可撤销。
+    expect(undoBar(), "取消新建后撤销条丢了").to.exist;
+    expect(undoBar()!.textContent, "撤销条文案不对").to.contain("已移除");
+    button(undoBar()!, "撤销").click();
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 2,
+      "取消新建后撤销仍能恢复模型",
     );
   });
 

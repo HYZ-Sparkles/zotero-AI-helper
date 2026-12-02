@@ -22,7 +22,11 @@ import {
   writeLastProfileId,
   writeProfiles,
 } from "../profiles/store";
-import { KEY_DECRYPT_SUMMARY, logKeyDecryptFailure } from "../pipeline/errors";
+import {
+  KEY_DECRYPT_SUMMARY,
+  logKeyDecryptFailure,
+  SAVE_FAILED_SUMMARY,
+} from "../pipeline/errors";
 import { openPrefsDialog } from "./dialog";
 import {
   actionButton,
@@ -427,7 +431,7 @@ export function mountProfilesEditor(
     }
     for (const profile of current.profiles) {
       profileSelect.append(
-        option(doc, profile.id, profile.name || UNNAMED_PROFILE),
+        option(doc, profile.id, profileNameOrDefault(profile.name)),
       );
     }
     if (!current.profiles.length && !creating) {
@@ -463,7 +467,7 @@ export function mountProfilesEditor(
     const profile = selectedProfile();
     summaryRows.replaceChildren();
     const name = summaryRow("名称");
-    name.value.textContent = profile?.name || UNNAMED_PROFILE;
+    name.value.textContent = profileNameOrDefault(profile?.name ?? "");
     const address = summaryRow("接口地址", "zah-config-summary-mono");
     address.value.textContent = profile?.baseURL ?? "";
     const key = summaryRow("密钥");
@@ -476,7 +480,8 @@ export function mountProfilesEditor(
   };
 
   const refreshSaveBar = () => {
-    const dirty = isDirty();
+    // 保存栏只表达配置自身的草稿：模型详情的未保存内容由详情自己的保存栏表达。
+    const dirty = profileDirty();
     // 新建态即使还没填任何内容也显示保存栏：首个通过校验的保存才落盘。
     saveBar.hidden = !dirty && !creating && savedFlashTimer === undefined;
     saveButton.disabled = !dirty && !creating;
@@ -573,6 +578,9 @@ export function mountProfilesEditor(
     fillFormFromDraft();
     if (rebuildProfileOptions) {
       refreshProfileOptions();
+    } else {
+      // 下拉正在展开时重建它自己的 option 会销毁原生 popup，这里只同步选中项。
+      profileSelect.value = profileId;
     }
     refreshActions();
     refreshSaveBar();
@@ -609,7 +617,7 @@ export function mountProfilesEditor(
     try {
       await writeProfiles(next);
     } catch {
-      report("保存失败，详情见 Zotero 日志", "danger");
+      report(SAVE_FAILED_SUMMARY, "danger");
       return false;
     }
     current = next;
@@ -636,6 +644,166 @@ export function mountProfilesEditor(
     }, SAVED_FLASH_MS);
   };
 
+  /** 保存配置草稿：校验、加密密钥、落盘；true 表示已落盘。 */
+  const saveProfileDraft = async (): Promise<boolean> => {
+    if (!draft) {
+      return false;
+    }
+    syncDraftFromInputs();
+    const saved = creating ? undefined : selectedProfile();
+    const extraParams = parseJSONObjectField(draft.extraParamsText);
+    if (!extraParams.ok) {
+      showError(extraParamsError, extraParams.message);
+      invalid(extraParamsInput);
+      report("请先修正标出的字段", "danger");
+      return false;
+    }
+    const errors = validateProfileDraft(draft);
+    if (Object.keys(errors).length) {
+      showError(endpointError, errors.baseURL);
+      showError(keyError, errors.apiKey);
+      showError(extraParamsError, errors.extraParamsText);
+      if (errors.baseURL) {
+        invalid(endpointInput);
+      }
+      if (errors.apiKey) {
+        invalid(keyInput);
+      }
+      if (errors.extraParamsText) {
+        invalid(extraParamsInput);
+      }
+      report("请先修正标出的字段", "danger");
+      return false;
+    }
+
+    let keyCipher = saved?.keyCipher ?? "";
+    let plaintextFallback = false;
+    const keyText = draft.keyEditing ? draft.apiKey.trim() : "";
+    if (keyText) {
+      const encrypted = await encryptKey(keyText);
+      keyCipher = encrypted.keyCipher;
+      plaintextFallback = !encrypted.encrypted;
+    }
+
+    const name = profileNameOrDefault(draft.name);
+    const baseURL = draft.baseURL.trim();
+    const nextProfile: Profile = saved
+      ? {
+          ...saved,
+          name,
+          baseURL,
+          keyCipher,
+          extraParams: extraParams.value,
+        }
+      : {
+          ...createProfile({ name, baseURL, keyCipher }),
+          extraParams: extraParams.value,
+        };
+    const next = upsertProfile(current, nextProfile);
+
+    const shouldFetch = draftConnectionChanged(draft, saved);
+    if (!(await persist(next, nextProfile.id))) {
+      return false;
+    }
+    const wasCreating = creating;
+    profileId = nextProfile.id;
+    creating = false;
+    openSavedProfile(profileId);
+    if (wasCreating && readLastProfileId() !== profileId) {
+      writeLastProfileId(profileId);
+    }
+    if (plaintextFallback) {
+      showNotice(KEY_STORE_UNAVAILABLE, "warning");
+      report("已保存。密钥以明文保存在插件数据目录", "warning");
+    } else {
+      showNotice("", "ok");
+    }
+    flashSaved(shouldFetch ? "已保存，正在自动拉取模型" : "已保存");
+    if (shouldFetch) {
+      win.dispatchEvent(new win.CustomEvent("zah-profiles-saved"));
+    }
+    return true;
+  };
+
+  /**
+   * 未保存内容的三选一：保存并继续 / 放弃修改 / 取消。
+   * true 表示原意图可以继续；取消或保存失败都中止。
+   */
+  const resolveUnsavedBefore = async (): Promise<boolean> => {
+    if (!isDirty()) {
+      return true;
+    }
+    const editingDetail = workspace?.detailDirty() === true;
+    const choice = await openPrefsDialog(doc, connectionRoot, {
+      title: "还有未保存的更改",
+      body: [
+        editingDetail
+          ? "正在编辑的模型还没有保存。"
+          : "供应商配置的修改还没有保存。",
+      ],
+      choices: [
+        { value: "save", label: "保存并继续" },
+        { value: "discard", label: "放弃修改" },
+        { value: "cancel", label: "取消", autofocus: true },
+      ],
+    });
+    if (choice === "discard") {
+      if (editingDetail) {
+        workspace?.discardDetail();
+      } else {
+        openSavedProfile(profileId);
+      }
+      return true;
+    }
+    if (choice !== "save") {
+      return false;
+    }
+    if (!editingDetail) {
+      return await saveProfileDraft();
+    }
+    return (await workspace?.saveDetail()) === true;
+  };
+
+  /** 切到另一个已保存配置：有未保存内容时先走三选一。 */
+  const switchToProfile = (id: string) => {
+    if (!isDirty()) {
+      openSavedProfile(id, false);
+      return;
+    }
+    void resolveUnsavedBefore().then((proceed) => {
+      if (proceed && current.profiles.some((profile) => profile.id === id)) {
+        openSavedProfile(id, false);
+      }
+    });
+  };
+
+  /** 进入新建态。 */
+  const startCreate = () => {
+    creating = true;
+    draft = newProfileDraft();
+    clearErrors();
+    fillFormFromDraft();
+    render();
+    report("", "ok");
+    nameInput.focus();
+  };
+
+  /** 新建配置：有未保存内容时先走三选一。 */
+  const requestCreate = () => {
+    if (creating) {
+      return;
+    }
+    if (!isDirty()) {
+      startCreate();
+      return;
+    }
+    void resolveUnsavedBefore().then((proceed) => {
+      if (proceed) {
+        startCreate();
+      }
+    });
+  };
+
   /** 下拉正在展开时重建它自己的 option 会销毁原生 popup，因此切换配置时不动它的节点。 */
   profileSelect.addEventListener("change", () => {
     const value = profileSelect.value;
@@ -646,13 +814,11 @@ export function mountProfilesEditor(
       profileSelect.value = creating ? NEW_PROFILE_OPTION : profileId;
       return;
     }
-    // 只有一份未保存内容：有未保存修改时先要求保存或取消，不让切换静默丢草稿。
+    // 只有一份未保存内容：先让下拉回到原值，三选一收掉后再按选择切换。
     if (isDirty()) {
       profileSelect.value = creating ? NEW_PROFILE_OPTION : profileId;
-      report("请先保存或取消当前修改", "warning");
-      return;
     }
-    openSavedProfile(value, false);
+    switchToProfile(value);
   });
 
   endpointSelect.addEventListener("change", () => {
@@ -732,22 +898,7 @@ export function mountProfilesEditor(
     afterInput();
   });
 
-  profileAdd.addEventListener("click", () => {
-    if (creating) {
-      return;
-    }
-    if (isDirty()) {
-      report("请先保存或取消当前修改", "warning");
-      return;
-    }
-    creating = true;
-    draft = newProfileDraft();
-    clearErrors();
-    fillFormFromDraft();
-    render();
-    report("", "ok");
-    nameInput.focus();
-  });
+  profileAdd.addEventListener("click", requestCreate);
 
   cancelButton.addEventListener("click", () => {
     openSavedProfile(profileId);
@@ -756,12 +907,14 @@ export function mountProfilesEditor(
 
   /** 删除配置必须先确认：说明模型会被移除，以及已有对话会回退到哪里。 */
   const requestDeleteProfile = async () => {
-    const profile = selectedProfile();
-    if (!profile || creating) {
+    if (creating) {
       return;
     }
-    if (isDirty()) {
-      report("请先保存或取消当前修改", "warning");
+    if (isDirty() && !(await resolveUnsavedBefore())) {
+      return;
+    }
+    const profile = selectedProfile();
+    if (!profile) {
       return;
     }
     const remaining = removeProfile(current, profile.id);
@@ -774,12 +927,12 @@ export function mountProfilesEditor(
     }
     lines.push(
       target
-        ? `已有对话会保留，但会回退到「${target.name || UNNAMED_PROFILE}」。`
+        ? `已有对话会保留，但会回退到「${profileNameOrDefault(target.name)}」。`
         : "已有对话会保留，但新建有效配置前不能继续提问。",
     );
     lines.push("删除后无法撤销。");
     const choice = await openPrefsDialog(doc, connectionRoot, {
-      title: `删除供应商配置「${profile.name || UNNAMED_PROFILE}」？`,
+      title: `删除供应商配置「${profileNameOrDefault(profile.name)}」？`,
       body: lines,
       choices: [
         { value: "cancel", label: "取消", autofocus: true },
@@ -804,86 +957,7 @@ export function mountProfilesEditor(
 
   profileDelete.addEventListener("click", () => void requestDeleteProfile());
 
-  saveButton.addEventListener("click", () => {
-    void (async () => {
-      if (!draft) {
-        return;
-      }
-      syncDraftFromInputs();
-      const saved = creating ? undefined : selectedProfile();
-      const extraParams = parseJSONObjectField(draft.extraParamsText);
-      if (!extraParams.ok) {
-        showError(extraParamsError, extraParams.message);
-        invalid(extraParamsInput);
-        report("请先修正标出的字段", "danger");
-        return;
-      }
-      const errors = validateProfileDraft(draft);
-      if (Object.keys(errors).length) {
-        showError(endpointError, errors.baseURL);
-        showError(keyError, errors.apiKey);
-        showError(extraParamsError, errors.extraParamsText);
-        if (errors.baseURL) {
-          invalid(endpointInput);
-        }
-        if (errors.apiKey) {
-          invalid(keyInput);
-        }
-        if (errors.extraParamsText) {
-          invalid(extraParamsInput);
-        }
-        report("请先修正标出的字段", "danger");
-        return;
-      }
-
-      let keyCipher = saved?.keyCipher ?? "";
-      let plaintextFallback = false;
-      const keyText = draft.keyEditing ? draft.apiKey.trim() : "";
-      if (keyText) {
-        const encrypted = await encryptKey(keyText);
-        keyCipher = encrypted.keyCipher;
-        plaintextFallback = !encrypted.encrypted;
-      }
-
-      const name = profileNameOrDefault(draft.name);
-      const baseURL = draft.baseURL.trim();
-      const nextProfile: Profile = saved
-        ? {
-            ...saved,
-            name,
-            baseURL,
-            keyCipher,
-            extraParams: extraParams.value,
-          }
-        : {
-            ...createProfile({ name, baseURL, keyCipher }),
-            extraParams: extraParams.value,
-          };
-      const next = upsertProfile(current, nextProfile);
-
-      const shouldFetch = draftConnectionChanged(draft, saved);
-      if (!(await persist(next, nextProfile.id))) {
-        return;
-      }
-      const wasCreating = creating;
-      profileId = nextProfile.id;
-      creating = false;
-      openSavedProfile(profileId);
-      if (wasCreating && readLastProfileId() !== profileId) {
-        writeLastProfileId(profileId);
-      }
-      if (plaintextFallback) {
-        showNotice(KEY_STORE_UNAVAILABLE, "warning");
-        report("已保存。密钥以明文保存在插件数据目录", "warning");
-      } else {
-        showNotice("", "ok");
-      }
-      flashSaved(shouldFetch ? "已保存，正在自动拉取模型" : "已保存");
-      if (shouldFetch) {
-        win.dispatchEvent(new win.CustomEvent("zah-profiles-saved"));
-      }
-    })();
-  });
+  saveButton.addEventListener("click", () => void saveProfileDraft());
 
   workspace = mountModelWorkspace(win, {
     profileId: () => profileId,
@@ -891,6 +965,7 @@ export function mountProfilesEditor(
     document: () => current,
     dirty: isDirty,
     profileDraftDirty: profileDirty,
+    resolveProfileDraft: resolveUnsavedBefore,
     revisions,
     onDocumentChanged: (document, changedProfileId) => {
       current = document;

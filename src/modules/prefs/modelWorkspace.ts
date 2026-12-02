@@ -3,6 +3,7 @@ import {
   logError,
   logKeyDecryptFailure,
   KEY_DECRYPT_SUMMARY,
+  SAVE_FAILED_SUMMARY,
 } from "../pipeline/errors";
 import type { Transport } from "../pipeline/transport";
 import { resolveModel } from "../profiles/resolve";
@@ -83,7 +84,6 @@ interface TestResult {
   modelId: string;
   kind: "ok" | "danger";
   text: string;
-  /** 接口拒绝生成参数：只在测试反馈处给「编辑这个模型」，不删参不重试。 */
   parameterIncompatible: boolean;
 }
 
@@ -136,8 +136,15 @@ export interface ModelWorkspaceHost {
   dirty(): boolean;
   /** 每个配置的保存修订号：响应只有同身份同修订号才能落地。 */
   revisions: SavedRevisions;
-  /** 供应商配置编辑器是否持有未保存草稿：有草稿时先处理它才能进模型详情。 */
+  /**
+   * 供应商配置编辑器是否持有未保存草稿：有草稿时先处理它才能进模型详情。
+   */
   profileDraftDirty?(): boolean;
+  /**
+   * 进详情前处理配置草稿的三选一（保存并继续 / 放弃修改 / 取消）。
+   * 返回 true 表示草稿已处理完、可以进详情。
+   */
+  resolveProfileDraft?(): Promise<boolean>;
   onDocumentChanged?(document: ProfilesDocument, profileId: string): void;
   /** 模型详情与配置编辑器互斥：进详情时锁定配置表单，返回时解除。 */
   onDetailChanged?(open: boolean): void;
@@ -151,6 +158,10 @@ export interface ModelWorkspaceHandle {
   clearFetchError(): void;
   /** 模型详情里是否有未保存内容：面板据此判断能否切配置或删除。 */
   detailDirty(): boolean;
+  /** 放弃模型详情草稿：收起详情，不落盘。 */
+  discardDetail(): void;
+  /** 保存模型详情：与「保存模型」同一条路径，成功返回 true。 */
+  saveDetail(): Promise<boolean>;
   dispose(): void;
 }
 
@@ -173,6 +184,8 @@ export function mountModelWorkspace(
     refresh() {},
     clearFetchError() {},
     detailDirty: () => false,
+    discardDetail() {},
+    saveDetail: async () => false,
     dispose() {},
   };
   if (!slot || !status) {
@@ -668,7 +681,7 @@ export function mountModelWorkspace(
       detail = null;
       host.onDetailChanged?.(false);
     }
-    if (removal && removal.profileId !== (profile?.id ?? "")) {
+    if (removal && profile && removal.profileId !== profile.id) {
       removal = null;
     }
     renderHead(creating, models.length);
@@ -758,17 +771,19 @@ export function mountModelWorkspace(
           state.selected.delete(id);
         }
       }
+      // 视图、分页与搜索是当前配置共享的：响应回来时已切到别的配置就不动它们。
+      if (activeId() !== profile.id) {
+        return;
+      }
       page = 0;
       // 还没有模型时清单就是下一步该做的事：直接进添加视图。
       if (!known.size) {
         view = "add";
       }
-      if (activeId() === profile.id) {
-        report(
-          formatFetchReport(result.models.length, result.existing.length),
-          "ok",
-        );
-      }
+      report(
+        formatFetchReport(result.models.length, result.existing.length),
+        "ok",
+      );
     } catch (error) {
       if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
@@ -810,7 +825,7 @@ export function mountModelWorkspace(
         await writeProfiles(outcome.document);
       } catch (error) {
         logError(error);
-        report("保存失败，详情见 Zotero 日志", "danger");
+        report(SAVE_FAILED_SUMMARY, "danger");
         return;
       }
       for (const model of outcome.added) {
@@ -904,7 +919,7 @@ export function mountModelWorkspace(
       await writeProfiles(next);
     } catch (error) {
       logError(error);
-      report("保存失败，详情见 Zotero 日志", "danger");
+      report(SAVE_FAILED_SUMMARY, "danger");
       return false;
     }
     host.onDocumentChanged?.(next, profileId);
@@ -1053,6 +1068,21 @@ export function mountModelWorkspace(
     if (mutating || detail) {
       return;
     }
+    if (!host.profileDraftDirty?.()) {
+      enterDetail(modelId);
+      return;
+    }
+    // 同一时刻只允许一份草稿：配置编辑器的未保存内容先由它自己走三选一。
+    void (host.resolveProfileDraft?.() ?? Promise.resolve(false)).then(
+      (proceed) => {
+        if (proceed) {
+          enterDetail(modelId);
+        }
+      },
+    );
+  };
+
+  const enterDetail = (modelId: string) => {
     const profile = activeProfile();
     const model = profile
       ? modelsOf(host.document(), profile.id).find(
@@ -1060,11 +1090,6 @@ export function mountModelWorkspace(
         )
       : undefined;
     if (!profile || !model) {
-      return;
-    }
-    // 同一时刻只允许一份草稿：配置编辑器有未保存内容时先处理它。
-    if (host.profileDraftDirty?.()) {
-      report("请先保存或取消当前修改", "warning");
       return;
     }
     detailProfileId = profile.id;
@@ -1362,5 +1387,7 @@ export function mountModelWorkspace(
       }
       root.remove();
     },
+    discardDetail: closeDetail,
+    saveDetail: runSaveDetail,
   };
 }

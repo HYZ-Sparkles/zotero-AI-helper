@@ -191,6 +191,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       profileId?: () => string;
       creating?: () => boolean;
       profileDraftDirty?: () => boolean;
+      resolveProfileDraft?: () => Promise<boolean>;
       detailLog?: boolean[];
       dirty?: () => boolean;
       revisions?: SavedRevisions;
@@ -213,6 +214,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       creating: options.creating ?? (() => false),
       document: () => document,
       profileDraftDirty: options.profileDraftDirty,
+      resolveProfileDraft: options.resolveProfileDraft,
       dirty: options.dirty ?? (() => false),
       revisions: options.revisions ?? revisions,
       onDocumentChanged: (next, changedProfileId) => {
@@ -1281,17 +1283,31 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     await until(() => detail() === null, "保存并继续后回到列表");
   });
 
-  it("配置编辑器有未保存草稿时进不了模型详情", function () {
-    probe = mountProbe(responder, { profileDraftDirty: () => true });
+  it("配置编辑器有未保存草稿时，进详情先走三选一：取消留在列表，处理完才进详情", async function () {
+    let draftDirty = true;
+    let asked = 0;
+    probe = mountProbe(responder, {
+      profileDraftDirty: () => draftDirty,
+      resolveProfileDraft: async () => {
+        asked += 1;
+        return !draftDirty;
+      },
+    });
     exactButton(probe.addedRows()[0], "编辑").click();
+    await until(() => asked === 1, "有配置草稿时进详情先问三选一");
     expect(
       probe.slot.querySelector(".zah-model-detail"),
-      "有配置草稿时仍进入了模型详情",
+      "三选一取消后仍进入了模型详情",
     ).to.not.exist;
-    expect(probe.status.textContent, "没有提示先处理配置草稿").to.contain(
-      "请先保存或取消当前修改",
-    );
     expect(probe.addedRows(), "被拦住后列表不该消失").to.have.lengthOf(1);
+
+    // 保存或放弃后草稿已处理：同一个入口直接进详情。
+    draftDirty = false;
+    exactButton(probe.addedRows()[0], "编辑").click();
+    await until(
+      () => probe!.slot.querySelector(".zah-model-detail") !== null,
+      "处理完配置草稿后进入模型详情",
+    );
   });
 
   it("重拉只更新远程清单：显示名、能力、思考参数与生成参数都不被覆盖，消失的模型仍可测试", async function () {
