@@ -281,15 +281,18 @@ export function mountProfilesEditor(
   const keyError = fieldError(doc);
   const keyStatus = htmlElement(doc, "div", "zah-pref-hint");
   keyStatus.setAttribute("role", "status");
-  // 更换密钥时输入框、显示与取消在同一条控件行上，与掩码行同轴。
   const keyEditRow = htmlElement(
     doc,
     "div",
     "zah-pref-actions zah-key-edit-row",
   );
   keyEditRow.append(keyInput, keyToggle, keyCancel);
-  const keyField = selectField(doc, "密钥", keyMaskRow);
-  keyField.append(keyEditRow, keyError, keyStatus);
+  // 掩码行与编辑行必须占同一个控件格：作为兄弟节点时其中一行被 hidden，
+  // label 网格就塔成只剩文字，另一行落到标签下方并空出上方一块。
+  const keyControlSlot = htmlElement(doc, "div", "zah-key-slot");
+  keyControlSlot.append(keyMaskRow, keyEditRow);
+  const keyField = selectField(doc, "密钥", keyControlSlot);
+  keyField.append(keyError, keyStatus);
 
   const saveHint = htmlElement(doc, "span", "zah-save-hint");
   const cancelButton = actionButton(doc, "取消");
@@ -303,10 +306,7 @@ export function mountProfilesEditor(
   const summary = htmlElement(doc, "div", "zah-config-summary");
   summary.hidden = true;
   const summaryRows = htmlElement(doc, "div", "zah-config-summary-rows");
-  const summaryNote = htmlElement(doc, "div", "zah-pref-hint");
-  summaryNote.textContent =
-    "正在编辑模型详情，供应商配置先只读；返回模型列表后可继续修改。";
-  summary.append(summaryRows, summaryNote);
+  summary.append(summaryRows);
   const summaryRow = (labelText: string, valueClass?: string) => {
     const row = htmlElement(doc, "div", "zah-config-summary-row");
     const label = htmlElement(doc, "span", "zah-config-summary-label");

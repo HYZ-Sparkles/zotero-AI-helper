@@ -194,6 +194,18 @@ export function selectedModels(
   return models.filter((model) => selected.has(model.id));
 }
 
+/**
+ * 副行拆成「接口模型名」与「不可断开的元信息」两段：`· 512K` 这类后缀单独落到行首
+ * 会读成列表项，长接口模型名折行时它必须跟着前一段走。
+ */
+export function splitModelSub(sub: string): { head: string; tail: string } {
+  const at = sub.lastIndexOf(" · ");
+  if (at < 0) {
+    return { head: sub, tail: "" };
+  }
+  return { head: sub.slice(0, at), tail: sub.slice(at) };
+}
+
 /** 已添加模型只按落盘顺序列出，不引入任何推荐排序。 */
 export function addedModelRows(
   models: Model[],

@@ -254,6 +254,17 @@
   gap: 6px;
 }
 
+/* 密钥的掩码行与编辑行共用同一个控件格，切换时标签不跳位。 */
+.zah-key-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zah-key-slot > [hidden] {
+  display: none;
+}
+
 /* 密钥的输入框与显示 / 取消必须在同一行：换行会把「显示」挤到输入框下方留白。 */
 .zah-key-edit-row {
   flex-wrap: nowrap;
@@ -552,6 +563,11 @@
   font-size: 12px;
   font-weight: 400;
   overflow-wrap: anywhere;
+}
+
+/* 「· 512K」不单独落到行首：长接口模型名折行时它跟着前一段一起走。 */
+.zah-model-sub-meta {
+  white-space: nowrap;
 }
 
 .zah-badge {

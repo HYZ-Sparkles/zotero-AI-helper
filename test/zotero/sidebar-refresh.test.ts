@@ -147,7 +147,7 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     expect(
       modelButton()!.textContent,
       "空配置时侧边栏没有提示未配置模型",
-    ).to.equal("未配置模型");
+    ).to.equal("未配置模型，点击配置");
 
     // 模拟偏好面板写盘：writeProfiles 是面板与侧边栏之间的唯一约定。
     const profile = createProfile({
@@ -244,7 +244,7 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     expect(
       modelButton()!.textContent,
       "空配置时侧边栏没有提示未配置模型",
-    ).to.equal("未配置模型");
+    ).to.equal("未配置模型，点击配置");
 
     // 空配置下挂载，对话记不住任何模型，解析只看配置里的默认模型。
     const profile = createProfile({

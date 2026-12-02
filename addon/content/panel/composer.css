@@ -205,6 +205,13 @@
   text-overflow: ellipsis;
 }
 
+/* 空态文案是操作指引，截断成「未配置模型，点击…」就失去意义：窄栏允许折行。 */
+.zah-model-button[data-configured="false"] {
+  max-width: 100%;
+  white-space: normal;
+  text-align: right;
+}
+
 .zah-model-button:disabled {
   color: var(--zah-text-tertiary);
 }

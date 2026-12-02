@@ -66,7 +66,7 @@ function usageText(usage: UsageStatus): string {
 function modelText(state: PanelState): string {
   const current = state.models.current;
   if (!current) {
-    return "未配置模型";
+    return "未配置模型，点击配置";
   }
   return `${current.profileName} · ${current.modelName}`;
 }
@@ -270,6 +270,7 @@ export function createComposer(
     modelButton.textContent = modelText(state);
     // 没有可用模型时菜单只会重复按钮上的空态文案，直接给配置入口。
     hasModel = !!state.models.current;
+    modelButton.dataset.configured = String(hasModel);
     modelButton.title = hasModel ? "选择模型" : "打开偏好设置配置模型";
     modelButton.setAttribute("aria-haspopup", hasModel ? "menu" : "false");
     modelButton.disabled = !(hasModel

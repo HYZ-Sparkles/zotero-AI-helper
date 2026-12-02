@@ -281,6 +281,39 @@ describe("侧边栏布局与键盘", function () {
     });
   }
 
+  it("未配置模型时底行文案不被截断，指引可读完", function () {
+    for (const width of [320, 372]) {
+      const probe = mountProbe(win, width);
+      try {
+        const state = panelState("");
+        state.models = { current: null, configured: false };
+        probe.render(state);
+        const button =
+          probe.composer.querySelector<HTMLElement>(".zah-model-button")!;
+        expect(button, `${width}px 缺少模型按钮`).to.exist;
+        expect(
+          button.textContent,
+          `${width}px 空态文案没有说明可点击`,
+        ).to.equal("未配置模型，点击配置");
+        // 空态文案是操作指引：允许折行，否则窄栏会变成「未配置模型，点击…」。
+        expect(
+          getComputedStyle(button).whiteSpace,
+          `${width}px 空态按钮仍禁止折行，长文案会被省略号截断`,
+        ).to.equal("normal");
+        expect(
+          button.scrollWidth,
+          `${width}px 空态文案被截断：scrollWidth=${button.scrollWidth} clientWidth=${button.clientWidth}`,
+        ).to.be.at.most(button.clientWidth + 1);
+        expect(
+          rectOf(button).right,
+          `${width}px 空态按钮越出输入区`,
+        ).to.be.at.most(rectOf(probe.composer).right + 1);
+      } finally {
+        probe.remove();
+      }
+    }
+  });
+
   it("textarea 随输入增高到上限后自身滚动", function () {
     const probe = mountProbe(win, 372);
     try {

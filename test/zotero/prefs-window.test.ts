@@ -686,7 +686,11 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(summary!.textContent).to.contain(PROFILE_NAME);
     expect(summary!.textContent).to.contain(FAKE_BASE_URL);
     expect(summary!.textContent).to.contain("••••");
-    expect(summary!.textContent).to.contain("正在编辑模型详情");
+    // 摘要只列事实，不写「正在编辑模型详情，配置先只读」这类说明：
+    // 视图切换已经是「← 返回模型列表」，表单也已经被隐藏，再说一遍是噪音。
+    expect(summary!.textContent, "摘要里仍有重复的操作说明").to.not.match(
+      /正在编辑|先只读|可继续修改/,
+    );
     expect(saveBar(connectionSlot()).hidden, "详情态仍显示配置保存栏").to.equal(
       true,
     );

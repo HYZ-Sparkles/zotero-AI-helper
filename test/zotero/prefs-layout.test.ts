@@ -763,6 +763,33 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.deep.equal([]);
     });
 
+    it("副行元信息不单独落到行首：长接口模型名折行时「· 128K」跟着前一段", async function () {
+      for (const width of [760, 480]) {
+        const pane = await openMounted(width);
+        const sub = pane.models.querySelector<HTMLElement>(
+          ".zah-model-added-row .zah-model-sub",
+        )!;
+        expect(sub, `${width} 档缺少模型副行`).to.exist;
+        const meta = sub.querySelector<HTMLElement>(".zah-model-sub-meta");
+        expect(meta, `${width} 档副行没有把元信息分段`).to.exist;
+        expect((meta!.textContent ?? "").trim(), "元信息段内容不对").to.equal(
+          "· 128K",
+        );
+        expect(
+          styleOf(meta!).whiteSpace,
+          `${width} 档元信息段允许换行，会自己落到行首`,
+        ).to.equal("nowrap");
+        // 分段后的副行文本必须与未分段的原串等价，不能丢字或重复。
+        expect(
+          (sub.textContent ?? "").replace(/\s+/g, " ").trim(),
+          `${width} 档副行文本与未分段时不等价`,
+        ).to.equal("probe-model-alpha · 128K");
+        expect(rectOf(sub).right, `${width} 档副行越出容器`).to.be.at.most(
+          rectOf(pane.root).right + 1,
+        );
+      }
+    });
+
     it("480 档：模型行操作换行且远程清单不溢出", async function () {
       const pane = await openMounted(480);
       const root = pane.root;
@@ -914,13 +941,40 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.equal("http://127.0.0.1:8787/v1");
     });
 
-    it("密钥行：输入框与显示 / 取消在同一行，换行不留白", async function () {
+    it("密钥行：更换密钥前后标签不跳位，输入框与显示 / 取消同行", async function () {
       const pane = await openMounted(760);
+      const field = () => fieldOf(pane.root, "密钥") as HTMLElement;
+      const labelText = () => labelTextOf(pane.root, "密钥");
+
+      const maskHeight = Math.round(rectOf(field()).height);
+
+      const maskLabelTop = Math.round(rectOf(labelText()).top);
+
       buttonOf(pane.connection, "更换密钥").click();
       const keyInput = pane.connection.querySelector<HTMLInputElement>(
         "input[type=password]",
       )!;
       expect(keyInput.hidden, "更换密钥后输入框仍隐藏").to.equal(false);
+
+      // 掩码行与编辑行必须占同一个控件格：否则标签留在原行、输入行落到下一行，
+      // 标签上方就空出一块。字段高度必须与掩码态持平（只多出错误 / 状态行的高度）。
+      expect(
+        Math.round(rectOf(labelText()).top),
+        "更换密钥后标签跳位（掩码行与编辑行没共用一个控件格）",
+      ).to.equal(maskLabelTop);
+      // 掩码行与编辑行必须是同一个控件格的成员：作为 label 的两个兄弟节点时，
+      // 网格把第二行落到控件格下方，字段高出一行且标签不再与控件同轴。
+      const keySlot =
+        pane.connection.querySelector<HTMLElement>(".zah-key-slot");
+      expect(keySlot, "密钥掩码行与编辑行没有共用控件格").to.exist;
+      expect(
+        keySlot!.contains(keyInput),
+        "密钥输入框不在共用控件格里",
+      ).to.equal(true);
+      expect(
+        Math.round(rectOf(field()).height),
+        `更换密钥后字段多出留白：掩码态=${maskHeight}px 编辑态=${Math.round(rectOf(field()).height)}px`,
+      ).to.equal(maskHeight);
       const toggle = buttonOf(pane.connection, "显示");
       expect(
         Math.round(rectOf(toggle).top - rectOf(keyInput).top),
@@ -934,11 +988,6 @@ describe("偏好面板布局（Seam 2a）", function () {
         rectOf(toggle).left,
         "「显示」按钮没有落在输入框右侧",
       ).to.be.at.least(rectOf(keyInput).right - 1);
-      const field = keyInput.closest<HTMLElement>(".zah-connection-field")!;
-      expect(
-        Math.round(rectOf(field).height),
-        `密钥行多出一条换行留白：height=${Math.round(rectOf(field).height)}`,
-      ).to.be.at.most(Math.round(rectOf(keyInput).height) + CONTROL_H * 3);
     });
 
     it("详情态：配置只读摘要、生成参数与保存模型栏，无拉取/新增/删除入口", async function () {

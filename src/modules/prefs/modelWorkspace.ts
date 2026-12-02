@@ -46,6 +46,7 @@ import {
   formatCount,
   selectAllUnadded,
   selectedModels,
+  splitModelSub,
   type ModelPage,
 } from "./modelList";
 import { openPrefsDialog } from "./dialog";
@@ -77,6 +78,23 @@ export const MODEL_VIEW_ADD_ID = "zah-model-view-add";
 const MODELS_SLOT_ID = "zah-models-slot";
 const ADD_HINT = "第一个添加的模型会成为默认模型。";
 const UNNAMED_MODEL = "（未命名模型）";
+
+/**
+ * 副行的「· 512K」不能自己落到行首：包成不可断开的单元，长接口模型名折行时
+ * 它跟着前一段一起走。
+ */
+function appendModelSub(doc: Document, host: HTMLElement, sub: string): void {
+  const { head, tail } = splitModelSub(sub);
+  if (!tail) {
+    host.textContent = head;
+    return;
+  }
+  const name = htmlElement(doc, "span");
+  name.textContent = head;
+  const meta = htmlElement(doc, "span", "zah-model-sub-meta");
+  meta.textContent = tail;
+  host.append(name, meta);
+}
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
@@ -482,7 +500,7 @@ export function mountModelWorkspace(
       const name = htmlElement(doc, "div", "zah-model-name");
       name.textContent = row.name;
       const sub = htmlElement(doc, "div", "zah-model-sub");
-      sub.textContent = row.sub;
+      appendModelSub(doc, sub, row.sub);
       open.append(name, sub);
       open.addEventListener("click", () => openDetail(model.id));
       main.append(open);
@@ -646,7 +664,7 @@ export function mountModelWorkspace(
       const name = htmlElement(doc, "div", "zah-model-name");
       name.textContent = row.name;
       const sub = htmlElement(doc, "div", "zah-model-sub");
-      sub.textContent = row.sub;
+      appendModelSub(doc, sub, row.sub);
       name.append(sub);
       label.append(box, name);
       for (const badge of row.badges) {

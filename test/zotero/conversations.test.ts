@@ -380,7 +380,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
         const modelButton =
           host.querySelector<HTMLButtonElement>(".zah-model-button");
         expect(modelButton?.disabled).to.equal(false);
-        expect(modelButton?.textContent).to.equal("未配置模型");
+        expect(modelButton?.textContent).to.equal("未配置模型，点击配置");
         expect(
           modelButton?.getAttribute("aria-haspopup"),
           "没有模型时仍声明弹出菜单",
