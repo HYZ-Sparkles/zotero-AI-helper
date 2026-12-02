@@ -65,6 +65,42 @@ async function loadPrefsCss(doc: Document): Promise<HTMLLinkElement> {
   return link;
 }
 
+/**
+ * 真实偏好窗口 `preferences.xhtml` 声明的宿主基础样式表。探针只带产品 CSS 时，
+ * 宿主对原生控件的规则全部缺席（如 `chrome://zotero-platform` 的
+ * `button { height: 28px }`），按钮会随折行内容撑高，副行溢出量不到。
+ */
+const HOST_BASE_STYLESHEETS = [
+  "chrome://global/skin/global.css",
+  "chrome://zotero-platform/content/preferences.css",
+  "chrome://zotero/skin/preferences.css",
+  "chrome://zotero/skin/zotero.css",
+  "chrome://zotero-platform/content/overlay.css",
+  "chrome://zotero-platform-version/content/style.css",
+];
+
+let hostBaseStyles: Promise<string[]> | null = null;
+
+function loadHostBaseStyles(): Promise<string[]> {
+  hostBaseStyles ??= Promise.all(
+    HOST_BASE_STYLESHEETS.map((href) =>
+      Zotero.File.getResourceAsync(href).then(String),
+    ),
+  );
+  return hostBaseStyles;
+}
+
+/** 按真实文档的声明顺序注入，产品 CSS 随后追加，同特异性下产品规则仍胜出。 */
+async function applyHostBaseStyles(doc: Document): Promise<void> {
+  const texts = await loadHostBaseStyles();
+  for (const [index, text] of texts.entries()) {
+    const style = doc.createElementNS(XHTML_NS, "style") as HTMLElement;
+    style.setAttribute("data-zah-host-base", HOST_BASE_STYLESHEETS[index]);
+    style.textContent = text;
+    doc.documentElement.append(style);
+  }
+}
+
 interface PrefsProbe {
   host: HTMLElement;
   selects: HTMLSelectElement[];
@@ -268,75 +304,6 @@ describe("偏好面板布局（Seam 2a）", function () {
     expect(rows()[0]?.clientWidth, "模型行不可见").to.be.above(0);
   });
 
-  it("副行折行后行高跟着长，不压到下一行", async function () {
-    // 主窗口是标准模式，和真实偏好面板一致；about:blank 探针的怪异模式会让
-    // Gecko 的 <button> 随内容撑高，量不到副行压到下一行的问题。
-    const doc: Document = win.document;
-    const root = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    root.id = "zah-prefs-added-row-probe";
-    root.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:620px;height:600px;";
-    host = root;
-    const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    models.id = "zah-models-slot";
-    const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    status.id = DIAGNOSTICS_STATUS_ID;
-    status.className = "zah-pref-status";
-    root.append(models, status);
-    doc.documentElement.append(root);
-    const transport: Transport = async () =>
-      new Response("{}", {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    mountModelWorkspace(win as Window, {
-      profileId: () => profileId,
-      creating: () => false,
-      document: () => document,
-      dirty: () => false,
-      revisions: new SavedRevisions(),
-      transport,
-    });
-    await until(
-      () => root.querySelectorAll(".zah-model-added-row").length === 2,
-      "标准模式主窗口渲染已添加模型行",
-    );
-
-    for (const width of [620, 480]) {
-      root.style.width = `${width}px`;
-      const rows = Array.from(
-        root.querySelectorAll<HTMLElement>(".zah-model-added-row"),
-      );
-      expect(rows, `${width} 档已添加模型行数不对`).to.have.lengthOf(2);
-      for (const row of rows) {
-        const open = row.querySelector<HTMLElement>(".zah-model-row-main")!;
-        expect(open, `${width} 档缺少打开详情的入口`).to.exist;
-        const rowRect = row.getBoundingClientRect();
-        for (const part of Array.from(open.querySelectorAll("*")).filter(
-          (node) => (node.textContent ?? "").trim() && !node.children.length,
-        )) {
-          expect(
-            part.getBoundingClientRect().bottom,
-            `${width} 档「${(part.textContent ?? "").trim().slice(0, 16)}」溢出所在行：bottom=${Math.round(part.getBoundingClientRect().bottom)} rowBottom=${Math.round(rowRect.bottom)}`,
-          ).to.be.at.most(rowRect.bottom + 1);
-        }
-        expect(
-          open.scrollHeight,
-          `${width} 档入口内容被裁掉：scrollHeight=${open.scrollHeight} clientHeight=${open.clientHeight}`,
-        ).to.be.at.most(open.clientHeight + 1);
-      }
-      for (let i = 1; i < rows.length; i += 1) {
-        expect(
-          rows[i - 1].getBoundingClientRect().bottom,
-          `${width} 档第 ${i} 行与上一行重叠`,
-        ).to.be.at.most(rows[i].getBoundingClientRect().top + 1);
-      }
-    }
-  });
-
-  const XUL_NS =
-    "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
-
   /** 视觉方向 A 的标签列宽：控件从 96px + 8px 间隙处起排。 */
   const LABEL_COL = 96;
   const LABEL_GAP = 8;
@@ -375,20 +342,27 @@ describe("偏好面板布局（Seam 2a）", function () {
   }
 
   /**
-   * 真实偏好面板的 DOM 骨架放进指定宽度的 XUL iframe：媒体查询按 iframe 视口求值，
+   * 真实偏好面板的 DOM 骨架放进指定宽度的 iframe：媒体查询按 iframe 视口求值，
    * 三档宽度量到的就是真实 CSS 在真实视口语义下的结果。
    */
   async function openPaneFrame(width: number): Promise<PaneFrame> {
     const hostWin: any = Zotero.getMainWindow();
-    const frame = hostWin.document.createElementNS(XUL_NS, "iframe") as any;
-    frame.setAttribute("type", "chrome");
-    frame.setAttribute("src", "about:blank");
+    const frame = hostWin.document.createElementNS(
+      XHTML_NS,
+      "iframe",
+    ) as HTMLIFrameElement;
+    // 真实偏好面板是带 DOCTYPE 的 XHTML（标准模式）；about:blank 没有 DOCTYPE，
+    // 是怪异模式。srcdoc 带 DOCTYPE，探针文档才落到同一个模式。
+    frame.setAttribute(
+      "srcdoc",
+      "<!DOCTYPE html><html><head></head><body></body></html>",
+    );
     frame.setAttribute(
       "style",
       `position:fixed;top:0;left:-4000px;width:${width}px;height:1600px;border:0;`,
     );
     hostWin.document.documentElement.append(frame);
-    // 初始 about:blank 文档会被替换：文档身份连续稳定后才建 DOM。
+    // srcdoc 文档会替换初始 about:blank：文档身份连续稳定后才建 DOM。
     let stable: Document | null = null;
     let stablePolls = 0;
     await until(() => {
@@ -403,7 +377,12 @@ describe("偏好面板布局（Seam 2a）", function () {
     }, `${width}px 探针视口就绪`);
     const win = frame.contentWindow;
     const doc: Document = win.document;
+    expect(
+      doc.compatMode,
+      `${width}px 探针文档不是标准模式：compatMode=${doc.compatMode}`,
+    ).to.equal("CSS1Compat");
     doc.body.style.margin = "0";
+    await applyHostBaseStyles(doc);
     await loadPrefsCss(doc);
 
     const root = htmlDiv(doc, "zah-prefs-width-probe");
@@ -432,6 +411,17 @@ describe("偏好面板布局（Seam 2a）", function () {
 
   function rectOf(element: Element): DOMRect {
     return element.getBoundingClientRect();
+  }
+
+  /**
+   * 控件列的起点：控件外边距盒的左边。真实偏好窗口的宿主样式表给 input
+   * `margin: 2px 4px`、select `margin: 5px 2px 3px`，边框盒会再偏 2～4px，
+   * 靠外边距盒才对得上“标签列 + 间隙”这条列线。
+   */
+  function controlColumnLeft(element: HTMLElement): number {
+    return (
+      rectOf(element).left - parseFloat(styleOf(element).marginInlineStart)
+    );
   }
 
   function isVisible(element: Element): boolean {
@@ -749,7 +739,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         "标签列没有从容器左边缘起排",
       ).to.equal(0);
       expect(
-        Math.round(rectOf(control).left - rootLeft),
+        Math.round(controlColumnLeft(control) - rootLeft),
         `760 档控件没有落在 ${LABEL_COL}px 标签列之后`,
       ).to.equal(LABEL_COL + LABEL_GAP);
       const labelText = textRectOf(label);
@@ -763,7 +753,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.be.at.most(2);
 
       const columns = ["名称", "接口预设", "接口地址"].map((name) =>
-        Math.round(rectOf(controlOf(root, name)).left - rootLeft),
+        Math.round(controlColumnLeft(controlOf(root, name)) - rootLeft),
       );
       expect(columns, "字段控件没有共用同一条控件列").to.deep.equal(
         columns.map(() => LABEL_COL + LABEL_GAP),
@@ -835,7 +825,7 @@ describe("偏好面板布局（Seam 2a）", function () {
           `620 档「${name}」标签没有回到左边缘`,
         ).to.equal(0);
         expect(
-          Math.round(rectOf(control).left - rootLeft),
+          Math.round(controlColumnLeft(control) - rootLeft),
           `620 档「${name}」控件没有回到左边缘`,
         ).to.equal(0);
         expect(
@@ -874,6 +864,41 @@ describe("偏好面板布局（Seam 2a）", function () {
         expect(rectOf(sub).right, `${width} 档副行越出容器`).to.be.at.most(
           rectOf(pane.root).right + 1,
         );
+      }
+    });
+
+    // 探针已对齐真实偏好窗口的宿主基础样式表：宿主把 button 钉死 28px 高，
+    // 折行的副行不再撑高行框，副行第二行会压到下一行。
+    it("副行折行后行高跟着长，不压到下一行", async function () {
+      for (const width of [620, 480]) {
+        const pane = await openMounted(width);
+        const rows = Array.from(
+          pane.models.querySelectorAll<HTMLElement>(".zah-model-added-row"),
+        );
+        expect(rows, `${width} 档已添加模型行数不对`).to.have.lengthOf(2);
+        for (const row of rows) {
+          const open = row.querySelector<HTMLElement>(".zah-model-row-main")!;
+          expect(open, `${width} 档缺少打开详情的入口`).to.exist;
+          const rowRect = rectOf(row);
+          for (const part of Array.from(open.querySelectorAll("*")).filter(
+            (node) => (node.textContent ?? "").trim() && !node.children.length,
+          )) {
+            expect(
+              rectOf(part).bottom,
+              `${width} 档「${(part.textContent ?? "").trim().slice(0, 16)}」溢出所在行：bottom=${Math.round(rectOf(part).bottom)} rowBottom=${Math.round(rowRect.bottom)}`,
+            ).to.be.at.most(rowRect.bottom + 1);
+          }
+          expect(
+            open.scrollHeight,
+            `${width} 档入口内容被裁掉：scrollHeight=${open.scrollHeight} clientHeight=${open.clientHeight}`,
+          ).to.be.at.most(open.clientHeight + 1);
+        }
+        for (let i = 1; i < rows.length; i += 1) {
+          expect(
+            rectOf(rows[i - 1]).bottom,
+            `${width} 档第 ${i} 行与上一行重叠`,
+          ).to.be.at.most(rectOf(rows[i]).top + 1);
+        }
       }
     });
 
@@ -993,7 +1018,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       const addressError = errorOf("接口地址");
       errorOf("密钥");
       expect(
-        Math.round(rectOf(addressError).left - rectOf(endpoint).left),
+        Math.round(rectOf(addressError).left - controlColumnLeft(endpoint)),
         "错误没有落在控件列",
       ).to.equal(0);
       expect(rectOf(addressError).top, "错误没有出现在字段下方").to.be.at.least(
@@ -1058,9 +1083,15 @@ describe("偏好面板布局（Seam 2a）", function () {
         keySlot!.contains(keyInput),
         "密钥输入框不在共用控件格里",
       ).to.equal(true);
+      // 宿主样式表给 input 上下各 2px 外边距（`html|input { margin: 2px 4px }`）：
+      // 扣掉它之后，编辑态字段必须与掩码态等高，多出来的只能是宿主外边距。
+      const keyInputMargin = Math.round(
+        parseFloat(styleOf(keyInput).marginTop) +
+          parseFloat(styleOf(keyInput).marginBottom),
+      );
       expect(
-        Math.round(rectOf(field()).height),
-        `更换密钥后字段多出留白：掩码态=${maskHeight}px 编辑态=${Math.round(rectOf(field()).height)}px`,
+        Math.round(rectOf(field()).height) - keyInputMargin,
+        `更换密钥后字段多出留白：掩码态=${maskHeight}px 编辑态=${Math.round(rectOf(field()).height)}px 输入框外边距=${keyInputMargin}px`,
       ).to.equal(maskHeight);
       const toggle = buttonOf(pane.connection, "显示");
       expect(
@@ -1308,8 +1339,9 @@ describe("偏好面板布局（Seam 2a）", function () {
           if (!isVisible(element) || !(element.textContent ?? "").trim()) {
             continue;
           }
+          const background = effectiveBackground(element);
           samples.push({
-            label: `${selector}「${(element.textContent ?? "").trim().slice(0, 6)}」`,
+            label: `${selector}「${(element.textContent ?? "").trim().slice(0, 6)}」on rgb(${background.slice(0, 3).join(",")})`,
             ratio: contrastOf(element),
           });
         }
