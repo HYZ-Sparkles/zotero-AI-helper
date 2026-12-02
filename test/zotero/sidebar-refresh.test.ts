@@ -274,4 +274,54 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     expect(modelButton()!.textContent).to.equal("默认模型切换 · second-model");
     handle.dispose();
   });
+
+  it("只改当前模型的显示名或能力时底行跟随，不被身份过滤吞掉", async function () {
+    const key = `ZAHMETA${Date.now().toString(36).toUpperCase()}`;
+    await writeProfiles(emptyProfilesDocument());
+
+    body = mountBody();
+    const handle: PanelHandle = await mountPanel(contextOf(body, key));
+    await until(() => modelButton() !== null, "面板输入区挂载");
+
+    const profile = createProfile({
+      name: "元数据配置",
+      baseURL: "http://127.0.0.1:9/v1",
+      keyCipher: "seam2-meta",
+    });
+    const model = createModel({ modelName: "meta-model" });
+    let document = upsertProfile(emptyProfilesDocument(), profile);
+    document = upsertModel(document, profile.id, model);
+    document = setDefaultModel(document, profile.id, model.id);
+    await writeProfiles(document);
+    await until(
+      () => (modelButton()?.textContent ?? "").includes("meta-model"),
+      "写入模型后底行没有跟随",
+    );
+
+    // 偏好面板的「编辑模型」改的正是这些字段：id 不变，但底行文案要变。
+    const renamed = { ...model, displayName: "改过的显示名" };
+    await writeProfiles({
+      ...document,
+      models: { [profile.id]: [renamed] },
+    });
+    await until(
+      () => (modelButton()?.textContent ?? "").includes("改过的显示名"),
+      "只改显示名后底行没有跟随（身份过滤把渲染字段变更吞掉了）",
+    );
+    expect(modelButton()!.textContent).to.equal("元数据配置 · 改过的显示名");
+
+    // 改配置名同理：底行前缀用的是 profile.name。
+    await writeProfiles({
+      ...document,
+      profiles: [{ ...profile, name: "改过的配置名" }],
+      models: { [profile.id]: [renamed] },
+    });
+    await until(
+      () => (modelButton()?.textContent ?? "").includes("改过的配置名"),
+      "只改配置名后底行没有跟随",
+    );
+    expect(modelButton()!.textContent).to.equal("改过的配置名 · 改过的显示名");
+
+    handle.dispose();
+  });
 });
