@@ -1,4 +1,4 @@
-const XHTML_NS = "http://www.w3.org/1999/xhtml";
+import { htmlElement } from "./form";
 
 export interface DialogChoice<T extends string> {
   value: T;
@@ -17,21 +17,6 @@ export interface PrefsDialogOptions<T extends string> {
 
 let openDialog: HTMLElement | null = null;
 let dialogSeq = 0;
-
-function htmlElement<K extends keyof HTMLElementTagNameMap>(
-  doc: Document,
-  tag: K,
-  className?: string,
-): HTMLElementTagNameMap[K] {
-  const element = doc.createElementNS(
-    XHTML_NS,
-    tag,
-  ) as HTMLElementTagNameMap[K];
-  if (className) {
-    element.className = className;
-  }
-  return element;
-}
 
 /**
  * 面板内的确认层：`Esc` 与「取消」都返回 null，危险按钮不会拿到默认焦点。

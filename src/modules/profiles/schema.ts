@@ -44,10 +44,7 @@ export interface ProfilesDocument {
   models: Record<string, Model[]>;
 }
 
-/**
- * 文档版本：v2 把生成参数从供应商配置搬到每个模型。旧版本文档读盘时一次性迁移，
- * 下一次写盘就落成 v2。
- */
+/** 读盘接受 v1 并迁移，写盘恒为 v2。 */
 export const PROFILES_SCHEMA_VERSION = 2;
 
 export type JSONObjectParse =
