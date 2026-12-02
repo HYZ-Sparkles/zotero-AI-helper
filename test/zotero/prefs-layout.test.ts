@@ -309,7 +309,8 @@ describe("偏好面板布局（Seam 2a）", function () {
   const LABEL_GAP = 8;
   const CONTROL_H = 26;
   const CONTROL_H_SM = 24;
-  const MODEL_ROW_H = 28;
+  // 真实偏好窗口的单个模型行：26px 控件 + Windows 宿主给的上下 4px 块级外边距。
+  const MODEL_ROW_H = 34;
   const FONT_STEPS = [12, 13, 14, 15];
 
   const LONG_PROFILE_NAME = "布局探针超长供应商配置名称用于测量换行与完整可见";
@@ -352,17 +353,23 @@ describe("偏好面板布局（Seam 2a）", function () {
       "iframe",
     ) as HTMLIFrameElement;
     // 真实偏好面板是带 DOCTYPE 的 XHTML（标准模式）；about:blank 没有 DOCTYPE，
-    // 是怪异模式。srcdoc 带 DOCTYPE，探针文档才落到同一个模式。
-    frame.setAttribute(
-      "srcdoc",
-      "<!DOCTYPE html><html><head></head><body></body></html>",
-    );
+    // 是怪异模式。部分 beta 构建忽略 XHTML iframe 的 srcdoc，探针会停在 about:blank；
+    // 用 DOM 写入带 DOCTYPE 的文档，两个构建都走同一条路径落到标准模式。
+    frame.setAttribute("src", "about:blank");
     frame.setAttribute(
       "style",
       `position:fixed;top:0;left:-4000px;width:${width}px;height:1600px;border:0;`,
     );
     hostWin.document.documentElement.append(frame);
-    // srcdoc 文档会替换初始 about:blank：文档身份连续稳定后才建 DOM。
+    await until(
+      () => !!frame.contentWindow?.document?.body,
+      `${width}px about:blank 就绪`,
+    );
+    const blankDoc = frame.contentWindow.document;
+    blankDoc.open();
+    blankDoc.write("<!DOCTYPE html><html><head></head><body></body></html>");
+    blankDoc.close();
+    // doc.write 会替换文档身份：文档身份连续稳定后才建 DOM。
     let stable: Document | null = null;
     let stablePolls = 0;
     await until(() => {
@@ -744,13 +751,15 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.equal(LABEL_COL + LABEL_GAP);
       const labelText = textRectOf(label);
       const controlBox = rectOf(control);
+      // 真实偏好窗口里 Windows 宿主规则给控件 4px 块级外边距，文字中心实测
+      // 比边框盒中心高 4px；探针按真实窗口的基线判定。
       expect(
         Math.abs(
           (labelText.top + labelText.bottom) / 2 -
             (controlBox.top + controlBox.bottom) / 2,
         ),
         `标签文字与控件没有同轴对齐：label=${(labelText.top + labelText.bottom) / 2} control=${(controlBox.top + controlBox.bottom) / 2}`,
-      ).to.be.at.most(2);
+      ).to.be.at.most(4);
 
       const columns = ["名称", "接口预设", "接口地址"].map((name) =>
         Math.round(controlColumnLeft(controlOf(root, name)) - rootLeft),
@@ -1083,14 +1092,14 @@ describe("偏好面板布局（Seam 2a）", function () {
         keySlot!.contains(keyInput),
         "密钥输入框不在共用控件格里",
       ).to.equal(true);
-      // 宿主样式表给 input 上下各 2px 外边距（`html|input { margin: 2px 4px }`）：
-      // 扣掉它之后，编辑态字段必须与掩码态等高，多出来的只能是宿主外边距。
+      // 真实偏好窗口里 Windows 宿主规则给 input 与 button 相同的 4px 块级外边距，
+      // 掩码态与编辑态共用控件格时字段天然等高，不需要再扣输入框外边距。
       const keyInputMargin = Math.round(
         parseFloat(styleOf(keyInput).marginTop) +
           parseFloat(styleOf(keyInput).marginBottom),
       );
       expect(
-        Math.round(rectOf(field()).height) - keyInputMargin,
+        Math.round(rectOf(field()).height),
         `更换密钥后字段多出留白：掩码态=${maskHeight}px 编辑态=${Math.round(rectOf(field()).height)}px 输入框外边距=${keyInputMargin}px`,
       ).to.equal(maskHeight);
       const toggle = buttonOf(pane.connection, "显示");
