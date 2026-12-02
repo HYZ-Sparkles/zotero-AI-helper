@@ -155,7 +155,9 @@ function startFakeServer(port: number): FakeServer {
         ].createInstance(interfaces.nsIStringInputStream);
         source.data = head + payload;
         output.writeFrom(source, source.available());
-        shutdown();
+        // 写完立刻关 socket 可能让客户端收到 RST（带请求体的 POST 更容易撞上），
+        // 延后一拍关闭，让响应先被读完。
+        timer.initWithCallback(shutdown, 20, interfaces.nsITimer.TYPE_ONE_SHOT);
       };
 
       timer.initWithCallback(tick, 5, interfaces.nsITimer.TYPE_REPEATING_SLACK);
@@ -1434,5 +1436,201 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(modelRows().length, "空态仍渲染远程清单").to.equal(0);
     expect(addedRows().length, "空态仍渲染已添加模型").to.equal(0);
     expect(modelsSlot().textContent).to.contain("保存后自动拉取模型");
+  });
+
+  it("完整路径：新建 → 保存 → 拉取 → 添加 → 设默认 → 编辑 → 测试 → 移除撤销 → 删除配置回空态", async function () {
+    // 起点是上一条用例删完最后一个配置后的普通空态。
+    expect(
+      (await readProfiles()).profiles,
+      "路径起点不是空态",
+    ).to.have.lengthOf(0);
+    expect(nameInput(connectionSlot()).value, "空态表单不为空").to.equal("");
+    expect(addedRows(), "空态仍渲染已添加模型").to.have.lengthOf(0);
+
+    // 1. 新建并保存：首个有效保存才落盘，地址与密钥保存后自动拉取一次。
+    server.requests.length = 0;
+    setValue(endpointInput(connectionSlot()), FAKE_BASE_URL);
+    setValue(nameInput(connectionSlot()), PROFILE_NAME);
+    setValue(
+      connectionSlot().querySelector<HTMLInputElement>("input[type=password]")!,
+      TEST_KEY,
+    );
+    button(connectionSlot(), "创建供应商配置").click();
+    await until(
+      () => server.requests.some((request) => request.path === MODELS_PATH),
+      "保存后自动拉取模型",
+    );
+    await until(
+      () => modelRows().length === REMOTE_MODELS.length,
+      "远程清单渲染",
+    );
+    const created = (await readProfiles()).profiles[0];
+    expect(created, "新建后没有落盘").to.exist;
+    profileId = created.id;
+    expect(
+      profileSelect(connectionSlot()).value,
+      "下拉没有选中新配置",
+    ).to.equal(profileId);
+    await until(
+      () =>
+        server.requests.some(
+          (request) =>
+            request.path === MODELS_PATH && !!request.headers.authorization,
+        ),
+      "拉取请求头记录完整",
+    );
+    expect(
+      server.requests.find((request) => request.path === MODELS_PATH)!.headers
+        .authorization,
+      "拉取请求没带测试密钥",
+    ).to.equal(`Bearer ${TEST_KEY}`);
+
+    // 2. 添加两个模型，首个自动成为默认，模型区没有第二个默认选择器。
+    for (const id of ["fake-alpha", "fake-beta"]) {
+      const box = modelBoxes().find((candidate) => candidate.value === id);
+      expect(box, `模型清单缺少 ${id} 勾选项`).to.exist;
+      box!.checked = true;
+      box!.dispatchEvent(new win.Event("change", { bubbles: true }));
+    }
+    button(modelsSlot(), "添加勾选的模型").click();
+    await until(() => addedRows().length === 2, "已添加视图列出两个模型");
+    expect(
+      selectors(modelsSlot()),
+      "模型区出现第二个默认选择器",
+    ).to.have.lengthOf(0);
+
+    // 3. 设默认：唯一入口在已添加行，立即生效并写盘。
+    const betaRow = () =>
+      addedRows().find((row) => (row.textContent ?? "").includes("Beta"))!;
+    button(betaRow(), "设为默认").click();
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId).some(
+          (model) =>
+            model.modelName === "fake-beta" && model.isDefault === true,
+        ),
+      "Beta 落盘为默认模型",
+    );
+    expect(
+      resolveModel(await readProfiles(), profileId)?.model.modelName,
+      "对话归属没有跟着新默认模型走",
+    ).to.equal("fake-beta");
+
+    // 4. 编辑模型详情：配置只读摘要 + 生成参数开关，保存只落当前模型。
+    button(betaRow(), "编辑").click();
+    await until(
+      () =>
+        connectionSlot().querySelector<HTMLElement>(".zah-config-summary")
+          ?.hidden === false,
+      "进入模型详情",
+    );
+    const detail =
+      modelsSlot().querySelector<HTMLElement>(".zah-model-detail")!;
+    const genToggle = detail.querySelector<HTMLInputElement>(
+      '[data-gen-send="temperature"]',
+    )!;
+    genToggle.checked = true;
+    genToggle.dispatchEvent(new win.Event("change", { bubbles: true }));
+    setValue(
+      detail.querySelector<HTMLInputElement>('[data-gen-value="temperature"]')!,
+      "0.3",
+    );
+    button(detail, "保存模型").click();
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), profileId).find(
+          (model) => model.modelName === "fake-beta",
+        )?.generationParams?.temperature === 0.3,
+      "模型生成参数落盘",
+    );
+    const storedModels = modelsOf(await readProfiles(), profileId);
+    expect(
+      storedModels.find((model) => model.modelName === "fake-alpha")
+        ?.generationParams,
+      "保存一个模型的生成参数污染了另一个模型",
+    ).to.equal(undefined);
+
+    // 5. 测试默认模型：请求体只用已保存配置、默认模型与启用的参数。
+    server.requests.length = 0;
+    button(defaultRow()!, "测试").click();
+    await until(
+      () => server.requests.some((request) => request.path === CHAT_PATH),
+      "测试发出对话请求",
+    );
+    await until(
+      () => /连接(成功|失败)/.test(modelsSlot().textContent ?? ""),
+      "默认模型测试反馈",
+    );
+    expect(
+      (modelsSlot().textContent ?? "").slice(-120),
+      "测试反馈不是连接成功",
+    ).to.contain("连接成功");
+    const chatRequest = server.requests.find(
+      (request) => request.path === CHAT_PATH,
+    );
+    expect(chatRequest, "测试没有发出对话请求").to.exist;
+    const chatBody = JSON.parse(chatRequest!.body);
+    expect(chatBody.model, "测试没有用默认模型").to.equal("fake-beta");
+    expect(chatBody.temperature, "测试没有带上启用的生成参数").to.equal(0.3);
+    expect(chatBody.top_p, "未启用的生成参数进入了请求体").to.equal(undefined);
+
+    // 6. 移除立即生效并可撤销。
+    const alphaRow = () =>
+      addedRows().find((row) => (row.textContent ?? "").includes("Alpha"))!;
+    button(alphaRow(), "移除").click();
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 1,
+      "移除落盘",
+    );
+    expect(modelsSlot().textContent, "移除后没有说明对话回退后果").to.contain(
+      "已移除",
+    );
+    button(modelsSlot(), "撤销").click();
+    await until(
+      async () => modelsOf(await readProfiles(), profileId).length === 2,
+      "撤销恢复模型",
+    );
+
+    // 7. 删除配置要确认，确认后回到普通空态。
+    button(connectionSlot(), "删除这个配置…").click();
+    const dialog = () => doc.querySelector<HTMLElement>('[role="dialog"]');
+    await until(() => dialog() !== null, "删除配置的确认层出现");
+    expect(dialog()!.textContent, "确认层没有说明模型会被移除").to.contain(
+      "个模型会一起移除",
+    );
+    expect(
+      dialog()!.textContent,
+      "删除最后一个配置时对话后果说明不准确",
+    ).to.contain("新建有效配置前不能继续提问");
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="confirm"]')!
+      .click();
+    await until(
+      async () => (await readProfiles()).profiles.length === 0,
+      "删除配置落盘",
+    );
+    expect(
+      profileSelect(connectionSlot()).options[0].textContent,
+      "删除后没有回到普通空态表单",
+    ).to.contain("新建供应商配置（未保存）");
+    expect(addedRows(), "空态仍渲染已添加模型").to.have.lengthOf(0);
+    expect(modelRows(), "空态仍渲染远程清单").to.have.lengthOf(0);
+
+    // 8. 单页回归：无步骤、无引导、无营销卡片，标题只有供应商配置与模型。
+    const text = doc.documentElement.textContent ?? "";
+    expect(text, "面板仍有步骤编号").to.not.match(/[①②③④]/);
+    for (const banned of ["首次使用", "完成引导", "推荐值", "立即升级"]) {
+      expect(text, `面板仍有「${banned}」文案`).to.not.contain(banned);
+    }
+    expect(
+      Array.from(doc.querySelectorAll(".zah-pref-heading")).map((heading) =>
+        (heading.textContent ?? "").trim(),
+      ),
+      "面板标题不再是供应商配置 + 模型",
+    ).to.deep.equal(["供应商配置", "模型"]);
+    expect(
+      selectors(connectionSlot()).length,
+      "配置区下拉数量不对（多出第二个默认选择器或步骤控件）",
+    ).to.equal(2);
   });
 });
