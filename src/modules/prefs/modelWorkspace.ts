@@ -495,7 +495,10 @@ export function mountModelWorkspace(
       const element = htmlElement(doc, "div", "zah-model-added-row");
       element.dataset.modelId = model.id;
       const main = htmlElement(doc, "div", "zah-model-added-main");
-      const open = actionButton(doc, "", "zah-model-row-main");
+      // Gecko 的 button 把内容包在匿名盒里，标准模式下不随折行撑高，副行会压到下一行。
+      const open = htmlElement(doc, "div", "zah-model-row-main");
+      open.setAttribute("role", "button");
+      open.tabIndex = 0;
       open.setAttribute("aria-label", `编辑模型 ${row.name}`);
       const name = htmlElement(doc, "div", "zah-model-name");
       name.textContent = row.name;
@@ -503,6 +506,13 @@ export function mountModelWorkspace(
       appendModelSub(doc, sub, row.sub);
       open.append(name, sub);
       open.addEventListener("click", () => openDetail(model.id));
+      open.addEventListener("keydown", (event: KeyboardEvent) => {
+        if (event.key !== "Enter" && event.key !== " ") {
+          return;
+        }
+        event.preventDefault();
+        openDetail(model.id);
+      });
       main.append(open);
       element.append(main);
       for (const badge of row.badges) {

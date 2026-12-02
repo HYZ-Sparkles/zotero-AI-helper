@@ -402,7 +402,7 @@
 .zah-model-added-main {
   display: flex;
   flex: 1 1 160px;
-  align-items: center;
+  align-items: stretch;
   min-width: 0;
 }
 

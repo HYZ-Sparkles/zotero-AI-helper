@@ -148,6 +148,25 @@ describe("偏好面板布局（Seam 2a）", function () {
       keyCipher: (await encryptKey("seam2-layout-key")).keyCipher,
     });
     document = upsertProfile(emptyProfilesDocument(), profile);
+    document = upsertModel(
+      document,
+      profile.id,
+      createModel({
+        modelName: "agi-tongji-edu/DeepSeek-V4.1-Flash-probe-long",
+        displayName: "DeepSeek V4.1 Flash",
+        contextWindow: 512000,
+        multimodal: true,
+        isDefault: true,
+      }),
+    );
+    document = upsertModel(
+      document,
+      profile.id,
+      createModel({
+        modelName: "probe-beta",
+        displayName: "布局探针 Beta",
+      }),
+    );
     await writeProfiles(document);
     writeLastProfileId(profile.id);
     profileId = profile.id;
@@ -247,6 +266,72 @@ describe("偏好面板布局（Seam 2a）", function () {
       "1 / 2",
     );
     expect(rows()[0]?.clientWidth, "模型行不可见").to.be.above(0);
+  });
+
+  it("副行折行后行高跟着长，不压到下一行", async function () {
+    // 主窗口是标准模式，和真实偏好面板一致；about:blank 探针的怪异模式会让
+    // Gecko 的 <button> 随内容撑高，量不到副行压到下一行的问题。
+    const doc: Document = win.document;
+    const root = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    root.id = "zah-prefs-added-row-probe";
+    root.style.cssText =
+      "position:fixed;top:0;left:-2000px;width:620px;height:600px;";
+    host = root;
+    const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    models.id = "zah-models-slot";
+    const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    status.id = DIAGNOSTICS_STATUS_ID;
+    status.className = "zah-pref-status";
+    root.append(models, status);
+    doc.documentElement.append(root);
+    const transport: Transport = async () =>
+      new Response("{}", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    mountModelWorkspace(win as Window, {
+      profileId: () => profileId,
+      creating: () => false,
+      document: () => document,
+      dirty: () => false,
+      revisions: new SavedRevisions(),
+      transport,
+    });
+    await until(
+      () => root.querySelectorAll(".zah-model-added-row").length === 2,
+      "标准模式主窗口渲染已添加模型行",
+    );
+
+    for (const width of [620, 480]) {
+      root.style.width = `${width}px`;
+      const rows = Array.from(
+        root.querySelectorAll<HTMLElement>(".zah-model-added-row"),
+      );
+      expect(rows, `${width} 档已添加模型行数不对`).to.have.lengthOf(2);
+      for (const row of rows) {
+        const open = row.querySelector<HTMLElement>(".zah-model-row-main")!;
+        expect(open, `${width} 档缺少打开详情的入口`).to.exist;
+        const rowRect = row.getBoundingClientRect();
+        for (const part of Array.from(open.querySelectorAll("*")).filter(
+          (node) => (node.textContent ?? "").trim() && !node.children.length,
+        )) {
+          expect(
+            part.getBoundingClientRect().bottom,
+            `${width} 档「${(part.textContent ?? "").trim().slice(0, 16)}」溢出所在行：bottom=${Math.round(part.getBoundingClientRect().bottom)} rowBottom=${Math.round(rowRect.bottom)}`,
+          ).to.be.at.most(rowRect.bottom + 1);
+        }
+        expect(
+          open.scrollHeight,
+          `${width} 档入口内容被裁掉：scrollHeight=${open.scrollHeight} clientHeight=${open.clientHeight}`,
+        ).to.be.at.most(open.clientHeight + 1);
+      }
+      for (let i = 1; i < rows.length; i += 1) {
+        expect(
+          rows[i - 1].getBoundingClientRect().bottom,
+          `${width} 档第 ${i} 行与上一行重叠`,
+        ).to.be.at.most(rows[i].getBoundingClientRect().top + 1);
+      }
+    }
   });
 
   const XUL_NS =
@@ -605,13 +690,15 @@ describe("偏好面板布局（Seam 2a）", function () {
         keyCipher: (await encryptKey("seam2-layout-key")).keyCipher,
       });
       let document = upsertProfile(emptyProfilesDocument(), profile);
+      // 接口模型名足够长 + 带上下文后缀，副行必然折成两行：这正是真实
+      // provider/model 命名（如 agi-tongji-edu/DeepSeek-V4.1-Flash）的形状。
       document = upsertModel(
         document,
         profile.id,
         createModel({
-          modelName: "probe-model-alpha",
+          modelName: "agi-tongji-edu/DeepSeek-V4.1-Flash-probe-long",
           displayName: LONG_MODEL_NAME,
-          contextWindow: 128000,
+          contextWindow: 512000,
           multimodal: true,
           isDefault: true,
         }),
@@ -620,7 +707,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         document,
         profile.id,
         createModel({
-          modelName: "probe-model-beta",
+          modelName: "probe-beta",
           displayName: "布局探针 Beta",
         }),
       );
@@ -763,7 +850,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.deep.equal([]);
     });
 
-    it("副行元信息不单独落到行首：长接口模型名折行时「· 128K」跟着前一段", async function () {
+    it("副行元信息不单独落到行首：长接口模型名折行时「· 512K」跟着前一段", async function () {
       for (const width of [760, 480]) {
         const pane = await openMounted(width);
         const sub = pane.models.querySelector<HTMLElement>(
@@ -773,7 +860,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         const meta = sub.querySelector<HTMLElement>(".zah-model-sub-meta");
         expect(meta, `${width} 档副行没有把元信息分段`).to.exist;
         expect((meta!.textContent ?? "").trim(), "元信息段内容不对").to.equal(
-          "· 128K",
+          "· 512K",
         );
         expect(
           styleOf(meta!).whiteSpace,
@@ -783,7 +870,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         expect(
           (sub.textContent ?? "").replace(/\s+/g, " ").trim(),
           `${width} 档副行文本与未分段时不等价`,
-        ).to.equal("probe-model-alpha · 128K");
+        ).to.equal("agi-tongji-edu/DeepSeek-V4.1-Flash-probe-long · 512K");
         expect(rectOf(sub).right, `${width} 档副行越出容器`).to.be.at.most(
           rectOf(pane.root).right + 1,
         );
@@ -996,7 +1083,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       const longRow = pane.models.querySelector<HTMLElement>(
         ".zah-model-added-row",
       )!;
-      longRow.querySelector<HTMLButtonElement>(".zah-model-row-main")!.click();
+      longRow.querySelector<HTMLElement>(".zah-model-row-main")!.click();
       await until(
         () =>
           root.querySelector<HTMLElement>(".zah-config-summary")?.hidden ===

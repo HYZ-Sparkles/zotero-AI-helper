@@ -800,7 +800,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
 
     const rowMain = probe
       .addedRows()[0]
-      .querySelector<HTMLButtonElement>(".zah-model-row-main");
+      .querySelector<HTMLElement>(".zah-model-row-main");
     expect(rowMain, "已添加行缺少打开详情的入口").to.exist;
     rowMain!.click();
 
