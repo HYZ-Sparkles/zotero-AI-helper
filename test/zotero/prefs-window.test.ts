@@ -230,12 +230,10 @@ function nameInput(root: ParentNode): HTMLInputElement {
   return found!;
 }
 
-function extraParamsInput(root: ParentNode): HTMLTextAreaElement {
-  const found = Array.from(
+function extraParamsInputs(root: ParentNode): HTMLTextAreaElement[] {
+  return Array.from(
     root.querySelectorAll<HTMLTextAreaElement>("textarea"),
-  ).find((area) => (area.placeholder ?? "").includes("公共参数"));
-  expect(found, "连接区缺少接口公共参数输入框").to.exist;
-  return found!;
+  ).filter((area) => (area.placeholder ?? "").includes("公共参数"));
 }
 
 function endpointSelect(root: ParentNode): HTMLSelectElement {
@@ -675,10 +673,10 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "进详情后接口地址仍可编辑",
     ).to.equal(true);
     expect(
-      extraParamsInput(connectionSlot()).closest<HTMLElement>(
-        ".zah-pref-field",
+      profileSelect(connectionSlot()).closest<HTMLElement>(
+        ".zah-connection-field",
       )!.hidden,
-      "进详情后接口公共参数仍可编辑",
+      "进详情后仍能切换供应商配置",
     ).to.equal(true);
     const summary = connectionSlot().querySelector<HTMLElement>(
       ".zah-config-summary",
@@ -688,7 +686,11 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(summary!.textContent).to.contain(PROFILE_NAME);
     expect(summary!.textContent).to.contain(FAKE_BASE_URL);
     expect(summary!.textContent).to.contain("••••");
-    expect(summary!.textContent).to.contain("正在编辑模型详情");
+    // 摘要只列事实，不写「正在编辑模型详情，配置先只读」这类说明：
+    // 视图切换已经是「← 返回模型列表」，表单也已经被隐藏，再说一遍是噪音。
+    expect(summary!.textContent, "摘要里仍有重复的操作说明").to.not.match(
+      /正在编辑|先只读|可继续修改/,
+    );
     expect(saveBar(connectionSlot()).hidden, "详情态仍显示配置保存栏").to.equal(
       true,
     );
@@ -793,7 +795,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     ).to.equal(undefined);
   });
 
-  it("在已添加行设为默认后只有它被标记为默认，侧边栏解析到新默认", async function () {
+  it("在已添加行设为默认后只有它被标记为默认，没记住模型时侧边栏解析到新默认", async function () {
     expect(
       selectors(modelsSlot()),
       "模型区仍有第二个默认模型选择器",
@@ -826,7 +828,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       ),
       "新默认行没有测试动作",
     ).to.include("测试");
-    // 侧边栏按落盘解析默认模型：设默认后立刻生效。
+    // 侧边栏按落盘解析默认模型：没记住模型的对话用新默认。
     expect(
       resolveModel(await readProfiles(), profileId)?.model.modelName,
       "侧边栏没有用新默认模型",
@@ -901,7 +903,7 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(endpointSelect(connectionSlot()).value).to.equal("__custom__");
   });
 
-  it("仅改名称或接口公共参数保存不拉取；改地址保存自动拉取一次", async function () {
+  it("仅改名称保存不拉取；改地址保存自动拉取一次", async function () {
     setValue(nameInput(connectionSlot()), "改名不拉取");
     server.requests.length = 0;
     await until(
@@ -919,27 +921,6 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     expect(
       server.requests.filter((request) => request.path === MODELS_PATH),
       "仅改名称不应触发拉取",
-    ).to.have.lengthOf(0);
-
-    setValue(extraParamsInput(connectionSlot()), '{"x":1}');
-    server.requests.length = 0;
-    await until(
-      () => saveBar(connectionSlot()).hidden === false,
-      "改公共参数后出现保存栏",
-    );
-    doc
-      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
-      .click();
-    await until(
-      async () =>
-        JSON.stringify((await readProfiles()).profiles[0].extraParams) ===
-        '{"x":1}',
-      "公共参数落盘",
-    );
-    await Zotero.Promise.delay(150);
-    expect(
-      server.requests.filter((request) => request.path === MODELS_PATH),
-      "仅改公共参数不应触发拉取",
     ).to.have.lengthOf(0);
 
     setValue(endpointInput(connectionSlot()), `${FAKE_BASE_URL}/v2`);
@@ -971,7 +952,6 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     // 还原现场：后续用例按原地址与名称断言。
     setValue(endpointInput(connectionSlot()), FAKE_BASE_URL);
     setValue(nameInput(connectionSlot()), PROFILE_NAME);
-    setValue(extraParamsInput(connectionSlot()), "");
     server.requests.length = 0;
     await until(
       () => saveBar(connectionSlot()).hidden === false,
@@ -1022,9 +1002,9 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       "重开后接口地址没填回表单",
     ).to.equal(FAKE_BASE_URL);
     expect(
-      extraParamsInput(connectionSlot()).value,
-      "重开后公共参数没填回表单",
-    ).to.equal("");
+      extraParamsInputs(connectionSlot()),
+      "重开后仍有接口公共参数输入框",
+    ).to.have.lengthOf(0);
 
     // 密钥状态是异步解密后才写上的，等它出现再断言
     const keyStatus = () =>
@@ -1157,7 +1137,8 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
       expect(round, "开关面板后 pane 里的挂载实例累积").to.deep.equal(first);
     }
     expect(first.pickers, "模型清单容器重复").to.equal(1);
-    expect(first.textareas, "textarea 数量异常").to.equal(1);
+    // 配置表单已无 textarea（接口公共参数不再可编辑），模型区也不会创建。
+    expect(first.textareas, "textarea 数量异常").to.equal(0);
   });
 
   it("浏览接口预设选项时下拉不被摘出文档，地址输入框常驻", function () {
@@ -1640,12 +1621,13 @@ describe("真实偏好面板窗口里的模型配置（Seam 2b）", function () 
     for (const banned of ["首次使用", "完成引导", "推荐值", "立即升级"]) {
       expect(text, `面板仍有「${banned}」文案`).to.not.contain(banned);
     }
+    // 面板标题只剩「模型」：供应商配置行自己带标签，不再叠一个同名小标题。
     expect(
       Array.from(doc.querySelectorAll(".zah-pref-heading")).map((heading) =>
         (heading.textContent ?? "").trim(),
       ),
-      "面板标题不再是供应商配置 + 模型",
-    ).to.deep.equal(["供应商配置", "模型"]);
+      "面板标题不再是单一的模型小标题",
+    ).to.deep.equal(["模型"]);
     expect(
       selectors(connectionSlot()).length,
       "配置区下拉数量不对（多出第二个默认选择器或步骤控件）",

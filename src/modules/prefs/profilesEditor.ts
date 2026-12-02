@@ -4,9 +4,7 @@ import {
   createProfile,
   emptyProfilesDocument,
   modelsOf,
-  parseJSONObjectField,
   removeProfile,
-  reservedGenerationKeysIn,
   upsertProfile,
 } from "../profiles/schema";
 import { fallbackProfileId } from "../profiles/resolve";
@@ -33,9 +31,7 @@ import {
   field,
   fieldError,
   htmlElement,
-  jsonString,
   showError,
-  textArea,
   textInput,
 } from "./form";
 import { mountModelWorkspace } from "./modelWorkspace";
@@ -99,12 +95,9 @@ export interface ProfileDraft {
   /** 仅在更换密钥时承载输入；编辑态留空表示保留旧密钥。 */
   apiKey: string;
   keyEditing: boolean;
-  extraParamsText: string;
 }
 
-export type ProfileDraftErrors = Partial<
-  Record<"baseURL" | "apiKey" | "extraParamsText", string>
->;
+export type ProfileDraftErrors = Partial<Record<"baseURL" | "apiKey", string>>;
 
 /** 空名称落到「未命名配置」，侧边栏才不会出现无名分组。 */
 export function profileNameOrDefault(name: string): string {
@@ -120,14 +113,10 @@ export function newProfileDraft(): ProfileDraft {
     presetBaseURL: "",
     apiKey: "",
     keyEditing: true,
-    extraParamsText: "",
   };
 }
 
-export function editDraftFromForm(
-  profile: Profile,
-  extraParamsText: string,
-): ProfileDraft {
+export function editDraftFromForm(profile: Profile): ProfileDraft {
   return {
     kind: "edit",
     name: profile.name,
@@ -136,7 +125,6 @@ export function editDraftFromForm(
     presetBaseURL: presetForBaseURL(profile.baseURL)?.baseURL ?? "",
     apiKey: "",
     keyEditing: false,
-    extraParamsText,
   };
 }
 
@@ -153,8 +141,7 @@ export function profileDraftIsDirty(
   return (
     draft.name !== saved.name ||
     draft.baseURL !== saved.baseURL ||
-    (draft.keyEditing && draft.apiKey.trim() !== "") ||
-    draft.extraParamsText !== jsonString(saved.extraParams)
+    (draft.keyEditing && draft.apiKey.trim() !== "")
   );
 }
 
@@ -172,15 +159,6 @@ export function validateProfileDraft(draft: ProfileDraft): ProfileDraftErrors {
     }
   } else if (draft.keyEditing && !draft.apiKey.trim()) {
     errors.apiKey = "请粘贴新密钥，或点「取消更换」保留已保存的密钥";
-  }
-  const extra = parseJSONObjectField(draft.extraParamsText);
-  if (!extra.ok) {
-    errors.extraParamsText = extra.message;
-  } else {
-    const reserved = reservedGenerationKeysIn(extra.value);
-    if (reserved.length) {
-      errors.extraParamsText = `公共参数不能包含 ${reserved.join(" / ")}，请到具体模型的高级生成参数中设置`;
-    }
   }
   return errors;
 }
@@ -303,19 +281,18 @@ export function mountProfilesEditor(
   const keyError = fieldError(doc);
   const keyStatus = htmlElement(doc, "div", "zah-pref-hint");
   keyStatus.setAttribute("role", "status");
-  // 更换密钥时输入框、显示与取消在同一条控件行上，与掩码行同轴。
-  const keyEditRow = htmlElement(doc, "div", "zah-pref-actions");
-  keyEditRow.append(keyInput, keyToggle, keyCancel);
-  const keyField = selectField(doc, "密钥", keyMaskRow);
-  keyField.append(keyEditRow, keyError, keyStatus);
-
-  const extraParamsInput = textArea(
+  const keyEditRow = htmlElement(
     doc,
-    '接口公共参数 JSON 对象，例如 {"extra_body":{}}；temperature、top_p、max_tokens 请到具体模型的高级生成参数中设置',
+    "div",
+    "zah-pref-actions zah-key-edit-row",
   );
-  const extraParamsError = fieldError(doc);
-  const extraParamsField = field(doc, "接口公共参数", extraParamsInput);
-  extraParamsField.append(extraParamsError);
+  keyEditRow.append(keyInput, keyToggle, keyCancel);
+  // 掩码行与编辑行必须占同一个控件格：作为兄弟节点时其中一行被 hidden，
+  // label 网格就塔成只剩文字，另一行落到标签下方并空出上方一块。
+  const keyControlSlot = htmlElement(doc, "div", "zah-key-slot");
+  keyControlSlot.append(keyMaskRow, keyEditRow);
+  const keyField = selectField(doc, "密钥", keyControlSlot);
+  keyField.append(keyError, keyStatus);
 
   const saveHint = htmlElement(doc, "span", "zah-save-hint");
   const cancelButton = actionButton(doc, "取消");
@@ -329,10 +306,7 @@ export function mountProfilesEditor(
   const summary = htmlElement(doc, "div", "zah-config-summary");
   summary.hidden = true;
   const summaryRows = htmlElement(doc, "div", "zah-config-summary-rows");
-  const summaryNote = htmlElement(doc, "div", "zah-pref-hint");
-  summaryNote.textContent =
-    "正在编辑模型详情，配置和接口公共参数先只读；返回模型列表后可继续修改。";
-  summary.append(summaryRows, summaryNote);
+  summary.append(summaryRows);
   const summaryRow = (labelText: string, valueClass?: string) => {
     const row = htmlElement(doc, "div", "zah-config-summary-row");
     const label = htmlElement(doc, "span", "zah-config-summary-label");
@@ -348,12 +322,13 @@ export function mountProfilesEditor(
     return { row, value };
   };
 
+  // 配置选择行也锁定：模型详情期间换供应商配置会让详情里的模型失去归属。
   const configFields = [
+    profileField,
     nameField,
     presetField,
     addressField,
     keyField,
-    extraParamsField,
   ];
 
   connectionRoot.append(
@@ -363,7 +338,6 @@ export function mountProfilesEditor(
     presetField,
     addressField,
     keyField,
-    extraParamsField,
     summary,
     saveBar,
     status,
@@ -395,15 +369,10 @@ export function mountProfilesEditor(
   };
 
   const clearErrors = () => {
-    for (const slot of [endpointError, keyError, extraParamsError]) {
+    for (const slot of [endpointError, keyError]) {
       showError(slot, undefined);
     }
-    for (const control of [
-      nameInput,
-      endpointInput,
-      keyInput,
-      extraParamsInput,
-    ]) {
+    for (const control of [nameInput, endpointInput, keyInput]) {
       delete control.dataset.invalid;
     }
     if (status.dataset.kind === "danger") {
@@ -546,7 +515,6 @@ export function mountProfilesEditor(
       name: nameInput.value,
       baseURL: endpointInput.value,
       apiKey: keyInput.value,
-      extraParamsText: extraParamsInput.value,
     };
   };
 
@@ -562,7 +530,6 @@ export function mountProfilesEditor(
     nameInput.value = draft.name;
     endpointInput.value = draft.baseURL;
     keyInput.value = draft.apiKey;
-    extraParamsInput.value = draft.extraParamsText;
   };
 
   /** 进入某个已保存配置的工作区：表单回到已保存值，没有未保存草稿。 */
@@ -571,9 +538,7 @@ export function mountProfilesEditor(
     const saved = selectedProfile();
     // 没有可编辑的配置时直接落到普通新建表单（首次安装与删除最后一个配置共用）。
     creating = !saved;
-    draft = saved
-      ? editDraftFromForm(saved, jsonString(saved.extraParams))
-      : newProfileDraft();
+    draft = saved ? editDraftFromForm(saved) : newProfileDraft();
     clearErrors();
     fillFormFromDraft();
     if (rebuildProfileOptions) {
@@ -651,26 +616,15 @@ export function mountProfilesEditor(
     }
     syncDraftFromInputs();
     const saved = creating ? undefined : selectedProfile();
-    const extraParams = parseJSONObjectField(draft.extraParamsText);
-    if (!extraParams.ok) {
-      showError(extraParamsError, extraParams.message);
-      invalid(extraParamsInput);
-      report("请先修正标出的字段", "danger");
-      return false;
-    }
     const errors = validateProfileDraft(draft);
     if (Object.keys(errors).length) {
       showError(endpointError, errors.baseURL);
       showError(keyError, errors.apiKey);
-      showError(extraParamsError, errors.extraParamsText);
       if (errors.baseURL) {
         invalid(endpointInput);
       }
       if (errors.apiKey) {
         invalid(keyInput);
-      }
-      if (errors.extraParamsText) {
-        invalid(extraParamsInput);
       }
       report("请先修正标出的字段", "danger");
       return false;
@@ -687,18 +641,10 @@ export function mountProfilesEditor(
 
     const name = profileNameOrDefault(draft.name);
     const baseURL = draft.baseURL.trim();
+    // 接口公共参数已无编辑入口：保存时原样保留历史文档里的值，不静默丢弃。
     const nextProfile: Profile = saved
-      ? {
-          ...saved,
-          name,
-          baseURL,
-          keyCipher,
-          extraParams: extraParams.value,
-        }
-      : {
-          ...createProfile({ name, baseURL, keyCipher }),
-          extraParams: extraParams.value,
-        };
+      ? { ...saved, name, baseURL, keyCipher }
+      : createProfile({ name, baseURL, keyCipher });
     const next = upsertProfile(current, nextProfile);
 
     const shouldFetch = draftConnectionChanged(draft, saved);
@@ -892,10 +838,6 @@ export function mountProfilesEditor(
     showError(keyError, undefined);
     afterInput();
     workspace?.clearFetchError();
-  });
-  extraParamsInput.addEventListener("input", () => {
-    showError(extraParamsError, undefined);
-    afterInput();
   });
 
   profileAdd.addEventListener("click", requestCreate);

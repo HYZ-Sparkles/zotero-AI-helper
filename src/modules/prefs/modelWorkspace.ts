@@ -46,6 +46,7 @@ import {
   formatCount,
   selectAllUnadded,
   selectedModels,
+  splitModelSub,
   type ModelPage,
 } from "./modelList";
 import { openPrefsDialog } from "./dialog";
@@ -77,6 +78,23 @@ export const MODEL_VIEW_ADD_ID = "zah-model-view-add";
 const MODELS_SLOT_ID = "zah-models-slot";
 const ADD_HINT = "第一个添加的模型会成为默认模型。";
 const UNNAMED_MODEL = "（未命名模型）";
+
+/**
+ * 副行的「· 512K」不能自己落到行首：包成不可断开的单元，长接口模型名折行时
+ * 它跟着前一段一起走。
+ */
+function appendModelSub(doc: Document, host: HTMLElement, sub: string): void {
+  const { head, tail } = splitModelSub(sub);
+  if (!tail) {
+    host.textContent = head;
+    return;
+  }
+  const name = htmlElement(doc, "span");
+  name.textContent = head;
+  const meta = htmlElement(doc, "span", "zah-model-sub-meta");
+  meta.textContent = tail;
+  host.append(name, meta);
+}
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
@@ -217,7 +235,7 @@ export function mountModelWorkspace(
 
   const addedViewButton = actionButton(doc, "已添加", "zah-model-view");
   addedViewButton.id = MODEL_VIEW_ADDED_ID;
-  const addViewButton = actionButton(doc, "添加模型", "zah-model-view");
+  const addViewButton = actionButton(doc, "模型列表", "zah-model-view");
   addViewButton.id = MODEL_VIEW_ADD_ID;
 
   const addedRoot = htmlElement(doc, "div", "zah-model-added");
@@ -229,7 +247,7 @@ export function mountModelWorkspace(
   search.type = "search";
   search.placeholder = "搜索模型名或 ID";
   const count = htmlElement(doc, "span", "zah-model-count");
-  const fetchButton = actionButton(doc, "拉取模型列表");
+  const fetchButton = actionButton(doc, "拉取");
   fetchButton.id = FETCH_MODELS_BUTTON_ID;
   const fetchStatus = htmlElement(doc, "span", "zah-model-fetch-status");
   fetchStatus.setAttribute("role", "status");
@@ -477,14 +495,24 @@ export function mountModelWorkspace(
       const element = htmlElement(doc, "div", "zah-model-added-row");
       element.dataset.modelId = model.id;
       const main = htmlElement(doc, "div", "zah-model-added-main");
-      const open = actionButton(doc, "", "zah-model-row-main");
+      // Gecko 的 button 把内容包在匿名盒里，标准模式下不随折行撑高，副行会压到下一行。
+      const open = htmlElement(doc, "div", "zah-model-row-main");
+      open.setAttribute("role", "button");
+      open.tabIndex = 0;
       open.setAttribute("aria-label", `编辑模型 ${row.name}`);
       const name = htmlElement(doc, "div", "zah-model-name");
       name.textContent = row.name;
       const sub = htmlElement(doc, "div", "zah-model-sub");
-      sub.textContent = row.sub;
+      appendModelSub(doc, sub, row.sub);
       open.append(name, sub);
       open.addEventListener("click", () => openDetail(model.id));
+      open.addEventListener("keydown", (event: KeyboardEvent) => {
+        if (event.key !== "Enter" && event.key !== " ") {
+          return;
+        }
+        event.preventDefault();
+        openDetail(model.id);
+      });
       main.append(open);
       element.append(main);
       for (const badge of row.badges) {
@@ -508,6 +536,7 @@ export function mountModelWorkspace(
         actions.append(testButton);
       } else {
         const makeDefault = actionButton(doc, "设为默认");
+        makeDefault.title = "只影响新对话；已记住模型的对话继续用它自己的模型";
         makeDefault.disabled = mutating;
         makeDefault.addEventListener(
           "click",
@@ -600,8 +629,8 @@ export function mountModelWorkspace(
       : state.fetchError
         ? "重试"
         : state.remote.length
-          ? "重新拉取模型列表"
-          : "拉取模型列表";
+          ? "重新拉取"
+          : "拉取";
     fetchButton.disabled = state.fetching;
     fetchStatus.textContent = state.fetchError;
     fetchStatus.hidden = !state.fetchError;
@@ -645,7 +674,7 @@ export function mountModelWorkspace(
       const name = htmlElement(doc, "div", "zah-model-name");
       name.textContent = row.name;
       const sub = htmlElement(doc, "div", "zah-model-sub");
-      sub.textContent = row.sub;
+      appendModelSub(doc, sub, row.sub);
       name.append(sub);
       label.append(box, name);
       for (const badge of row.badges) {

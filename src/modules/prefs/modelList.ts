@@ -159,7 +159,7 @@ export function buildModelPage(state: ModelListState): ModelPage {
       };
     });
   const emptyText = !state.models.length
-    ? "还没有拉取到模型。点「拉取模型列表」从已保存的配置拉取。"
+    ? "还没有拉取到模型。点「拉取」从已保存的配置拉取。"
     : !total && addedCount
       ? "匹配的模型都已经添加过了。勾选「显示已添加」可以查看。"
       : !total
@@ -192,6 +192,18 @@ export function selectedModels(
   selected: Set<string>,
 ): RemoteModel[] {
   return models.filter((model) => selected.has(model.id));
+}
+
+/**
+ * 副行拆成「接口模型名」与「不可断开的元信息」两段：`· 512K` 这类后缀单独落到行首
+ * 会读成列表项，长接口模型名折行时它必须跟着前一段走。
+ */
+export function splitModelSub(sub: string): { head: string; tail: string } {
+  const at = sub.lastIndexOf(" · ");
+  if (at < 0) {
+    return { head: sub, tail: "" };
+  }
+  return { head: sub.slice(0, at), tail: sub.slice(at) };
 }
 
 /** 已添加模型只按落盘顺序列出，不引入任何推荐排序。 */

@@ -148,6 +148,25 @@ describe("偏好面板布局（Seam 2a）", function () {
       keyCipher: (await encryptKey("seam2-layout-key")).keyCipher,
     });
     document = upsertProfile(emptyProfilesDocument(), profile);
+    document = upsertModel(
+      document,
+      profile.id,
+      createModel({
+        modelName: "agi-tongji-edu/DeepSeek-V4.1-Flash-probe-long",
+        displayName: "DeepSeek V4.1 Flash",
+        contextWindow: 512000,
+        multimodal: true,
+        isDefault: true,
+      }),
+    );
+    document = upsertModel(
+      document,
+      profile.id,
+      createModel({
+        modelName: "probe-beta",
+        displayName: "布局探针 Beta",
+      }),
+    );
     await writeProfiles(document);
     writeLastProfileId(profile.id);
     profileId = profile.id;
@@ -249,6 +268,72 @@ describe("偏好面板布局（Seam 2a）", function () {
     expect(rows()[0]?.clientWidth, "模型行不可见").to.be.above(0);
   });
 
+  it("副行折行后行高跟着长，不压到下一行", async function () {
+    // 主窗口是标准模式，和真实偏好面板一致；about:blank 探针的怪异模式会让
+    // Gecko 的 <button> 随内容撑高，量不到副行压到下一行的问题。
+    const doc: Document = win.document;
+    const root = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    root.id = "zah-prefs-added-row-probe";
+    root.style.cssText =
+      "position:fixed;top:0;left:-2000px;width:620px;height:600px;";
+    host = root;
+    const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    models.id = "zah-models-slot";
+    const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    status.id = DIAGNOSTICS_STATUS_ID;
+    status.className = "zah-pref-status";
+    root.append(models, status);
+    doc.documentElement.append(root);
+    const transport: Transport = async () =>
+      new Response("{}", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    mountModelWorkspace(win as Window, {
+      profileId: () => profileId,
+      creating: () => false,
+      document: () => document,
+      dirty: () => false,
+      revisions: new SavedRevisions(),
+      transport,
+    });
+    await until(
+      () => root.querySelectorAll(".zah-model-added-row").length === 2,
+      "标准模式主窗口渲染已添加模型行",
+    );
+
+    for (const width of [620, 480]) {
+      root.style.width = `${width}px`;
+      const rows = Array.from(
+        root.querySelectorAll<HTMLElement>(".zah-model-added-row"),
+      );
+      expect(rows, `${width} 档已添加模型行数不对`).to.have.lengthOf(2);
+      for (const row of rows) {
+        const open = row.querySelector<HTMLElement>(".zah-model-row-main")!;
+        expect(open, `${width} 档缺少打开详情的入口`).to.exist;
+        const rowRect = row.getBoundingClientRect();
+        for (const part of Array.from(open.querySelectorAll("*")).filter(
+          (node) => (node.textContent ?? "").trim() && !node.children.length,
+        )) {
+          expect(
+            part.getBoundingClientRect().bottom,
+            `${width} 档「${(part.textContent ?? "").trim().slice(0, 16)}」溢出所在行：bottom=${Math.round(part.getBoundingClientRect().bottom)} rowBottom=${Math.round(rowRect.bottom)}`,
+          ).to.be.at.most(rowRect.bottom + 1);
+        }
+        expect(
+          open.scrollHeight,
+          `${width} 档入口内容被裁掉：scrollHeight=${open.scrollHeight} clientHeight=${open.clientHeight}`,
+        ).to.be.at.most(open.clientHeight + 1);
+      }
+      for (let i = 1; i < rows.length; i += 1) {
+        expect(
+          rows[i - 1].getBoundingClientRect().bottom,
+          `${width} 档第 ${i} 行与上一行重叠`,
+        ).to.be.at.most(rows[i].getBoundingClientRect().top + 1);
+      }
+    }
+  });
+
   const XUL_NS =
     "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
 
@@ -325,16 +410,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     const connection = htmlDiv(doc, "zah-connection-slot");
     const models = htmlDiv(doc, "zah-models-slot");
     const status = htmlDiv(doc, DIAGNOSTICS_STATUS_ID, "zah-pref-status");
-    const advanced = doc.createElementNS(XHTML_NS, "details") as HTMLElement;
-    advanced.className = "zah-pref-advanced";
-    advanced.open = true;
-    const advancedSummary = doc.createElementNS(
-      XHTML_NS,
-      "summary",
-    ) as HTMLElement;
-    advancedSummary.textContent = "高级设置";
-    advanced.append(advancedSummary);
-    root.append(connection, models, status, advanced);
+    root.append(connection, models, status);
     doc.body.append(root);
     return {
       frame,
@@ -614,13 +690,15 @@ describe("偏好面板布局（Seam 2a）", function () {
         keyCipher: (await encryptKey("seam2-layout-key")).keyCipher,
       });
       let document = upsertProfile(emptyProfilesDocument(), profile);
+      // 接口模型名足够长 + 带上下文后缀，副行必然折成两行：这正是真实
+      // provider/model 命名（如 agi-tongji-edu/DeepSeek-V4.1-Flash）的形状。
       document = upsertModel(
         document,
         profile.id,
         createModel({
-          modelName: "probe-model-alpha",
+          modelName: "agi-tongji-edu/DeepSeek-V4.1-Flash-probe-long",
           displayName: LONG_MODEL_NAME,
-          contextWindow: 128000,
+          contextWindow: 512000,
           multimodal: true,
           isDefault: true,
         }),
@@ -629,7 +707,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         document,
         profile.id,
         createModel({
-          modelName: "probe-model-beta",
+          modelName: "probe-beta",
           displayName: "布局探针 Beta",
         }),
       );
@@ -684,8 +762,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         `标签文字与控件没有同轴对齐：label=${(labelText.top + labelText.bottom) / 2} control=${(controlBox.top + controlBox.bottom) / 2}`,
       ).to.be.at.most(2);
 
-      const columns = ["名称", "接口预设", "接口地址", "接口公共参数"].map(
-        (name) => Math.round(rectOf(controlOf(root, name)).left - rootLeft),
+      const columns = ["名称", "接口预设", "接口地址"].map((name) =>
+        Math.round(rectOf(controlOf(root, name)).left - rootLeft),
       );
       expect(columns, "字段控件没有共用同一条控件列").to.deep.equal(
         columns.map(() => LABEL_COL + LABEL_GAP),
@@ -770,6 +848,33 @@ describe("偏好面板布局（Seam 2a）", function () {
         overlappingPairs(visibleControls(root)),
         "620 档存在重叠控件",
       ).to.deep.equal([]);
+    });
+
+    it("副行元信息不单独落到行首：长接口模型名折行时「· 512K」跟着前一段", async function () {
+      for (const width of [760, 480]) {
+        const pane = await openMounted(width);
+        const sub = pane.models.querySelector<HTMLElement>(
+          ".zah-model-added-row .zah-model-sub",
+        )!;
+        expect(sub, `${width} 档缺少模型副行`).to.exist;
+        const meta = sub.querySelector<HTMLElement>(".zah-model-sub-meta");
+        expect(meta, `${width} 档副行没有把元信息分段`).to.exist;
+        expect((meta!.textContent ?? "").trim(), "元信息段内容不对").to.equal(
+          "· 512K",
+        );
+        expect(
+          styleOf(meta!).whiteSpace,
+          `${width} 档元信息段允许换行，会自己落到行首`,
+        ).to.equal("nowrap");
+        // 分段后的副行文本必须与未分段的原串等价，不能丢字或重复。
+        expect(
+          (sub.textContent ?? "").replace(/\s+/g, " ").trim(),
+          `${width} 档副行文本与未分段时不等价`,
+        ).to.equal("agi-tongji-edu/DeepSeek-V4.1-Flash-probe-long · 512K");
+        expect(rectOf(sub).right, `${width} 档副行越出容器`).to.be.at.most(
+          rectOf(pane.root).right + 1,
+        );
+      }
     });
 
     it("480 档：模型行操作换行且远程清单不溢出", async function () {
@@ -923,13 +1028,62 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.equal("http://127.0.0.1:8787/v1");
     });
 
+    it("密钥行：更换密钥前后标签不跳位，输入框与显示 / 取消同行", async function () {
+      const pane = await openMounted(760);
+      const field = () => fieldOf(pane.root, "密钥") as HTMLElement;
+      const labelText = () => labelTextOf(pane.root, "密钥");
+
+      const maskHeight = Math.round(rectOf(field()).height);
+
+      const maskLabelTop = Math.round(rectOf(labelText()).top);
+
+      buttonOf(pane.connection, "更换密钥").click();
+      const keyInput = pane.connection.querySelector<HTMLInputElement>(
+        "input[type=password]",
+      )!;
+      expect(keyInput.hidden, "更换密钥后输入框仍隐藏").to.equal(false);
+
+      // 掩码行与编辑行必须占同一个控件格：否则标签留在原行、输入行落到下一行，
+      // 标签上方就空出一块。字段高度必须与掩码态持平（只多出错误 / 状态行的高度）。
+      expect(
+        Math.round(rectOf(labelText()).top),
+        "更换密钥后标签跳位（掩码行与编辑行没共用一个控件格）",
+      ).to.equal(maskLabelTop);
+      // 掩码行与编辑行必须是同一个控件格的成员：作为 label 的两个兄弟节点时，
+      // 网格把第二行落到控件格下方，字段高出一行且标签不再与控件同轴。
+      const keySlot =
+        pane.connection.querySelector<HTMLElement>(".zah-key-slot");
+      expect(keySlot, "密钥掩码行与编辑行没有共用控件格").to.exist;
+      expect(
+        keySlot!.contains(keyInput),
+        "密钥输入框不在共用控件格里",
+      ).to.equal(true);
+      expect(
+        Math.round(rectOf(field()).height),
+        `更换密钥后字段多出留白：掩码态=${maskHeight}px 编辑态=${Math.round(rectOf(field()).height)}px`,
+      ).to.equal(maskHeight);
+      const toggle = buttonOf(pane.connection, "显示");
+      expect(
+        Math.round(rectOf(toggle).top - rectOf(keyInput).top),
+        "「显示」按钮没有与密钥输入框同行",
+      ).to.equal(0);
+      expect(
+        Math.round(rectOf(toggle).bottom - rectOf(keyInput).bottom),
+        "「显示」按钮与密钥输入框高度不一致",
+      ).to.equal(0);
+      expect(
+        rectOf(toggle).left,
+        "「显示」按钮没有落在输入框右侧",
+      ).to.be.at.least(rectOf(keyInput).right - 1);
+    });
+
     it("详情态：配置只读摘要、生成参数与保存模型栏，无拉取/新增/删除入口", async function () {
       const pane = await openMounted(760);
       const root = pane.root;
       const longRow = pane.models.querySelector<HTMLElement>(
         ".zah-model-added-row",
       )!;
-      longRow.querySelector<HTMLButtonElement>(".zah-model-row-main")!.click();
+      longRow.querySelector<HTMLElement>(".zah-model-row-main")!.click();
       await until(
         () =>
           root.querySelector<HTMLElement>(".zah-config-summary")?.hidden ===
@@ -969,9 +1123,9 @@ describe("偏好面板布局（Seam 2a）", function () {
       for (const label of [
         "新建供应商配置",
         "删除这个配置…",
-        "拉取模型列表",
-        "重新拉取模型列表",
-        "添加模型",
+        "拉取",
+        "重新拉取",
+        "模型列表",
         "已添加 (2)",
         "测试",
       ]) {

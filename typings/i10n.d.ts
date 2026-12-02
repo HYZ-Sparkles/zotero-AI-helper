@@ -7,7 +7,6 @@ export type FluentMessageId =
   | 'aipanel-new-conversation'
   | 'aipanel-sidenav-tooltip'
   | 'pref-help'
-  | 'pref-title'
   | 'prefs-title'
   | 'startup-begin'
   | 'startup-finish'

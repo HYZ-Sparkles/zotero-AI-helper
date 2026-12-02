@@ -29,10 +29,7 @@ import {
   encryptKey,
   isEncryptedKey,
 } from "../../src/modules/profiles/secrets";
-import {
-  MODEL_MENU_EMPTY_LABEL,
-  modelMenuGroups,
-} from "../../src/modules/ui/modelMenu";
+import { modelMenuGroups } from "../../src/modules/ui/modelMenu";
 import {
   describeKeyDecryptFailure,
   logKeyDecryptFailure,
@@ -454,8 +451,7 @@ describe("模型选择分组", () => {
     expect(groups[1].models[0].current).toBe(false);
   });
 
-  it("没有配置时给出偏好设置引导文案", () => {
+  it("没有配置时没有分组：空态引导改由侧边栏按钮直接给配置入口", () => {
     expect(modelMenuGroups(emptyProfilesDocument(), {})).toEqual([]);
-    expect(MODEL_MENU_EMPTY_LABEL).toBe("尚未配置模型 · 打开偏好设置");
   });
 });

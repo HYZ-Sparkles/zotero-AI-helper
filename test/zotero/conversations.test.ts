@@ -351,7 +351,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
   });
 
   describe("新建对话与命令", function () {
-    it("未知命令显示内联提示，模型按钮可用并提示未配置", function () {
+    it("未知命令显示内联提示，没有模型时模型按钮直接给配置入口", function () {
       const win = Zotero.getMainWindow();
       const doc: Document = win.document;
       const host = doc.createElement("div");
@@ -359,12 +359,16 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       doc.documentElement.append(host);
       try {
         let opened = 0;
+        let configured = 0;
         const render = createComposer(host, {
           onDraft() {},
           onSend() {},
           onStop() {},
           onOpenModelMenu() {
             opened += 1;
+          },
+          onOpenPreferences() {
+            configured += 1;
           },
         });
         render(composerState("/foo", "/foo"));
@@ -376,11 +380,14 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
         const modelButton =
           host.querySelector<HTMLButtonElement>(".zah-model-button");
         expect(modelButton?.disabled).to.equal(false);
-        expect(modelButton?.textContent).to.equal(
-          "尚未配置模型 · 打开偏好设置",
-        );
+        expect(modelButton?.textContent).to.equal("未配置模型，点击配置");
+        expect(
+          modelButton?.getAttribute("aria-haspopup"),
+          "没有模型时仍声明弹出菜单",
+        ).to.equal("false");
         modelButton?.click();
-        expect(opened).to.equal(1);
+        expect(configured, "没有模型时点击没有打开偏好设置").to.equal(1);
+        expect(opened, "没有模型时仍弹了空菜单").to.equal(0);
       } finally {
         host.remove();
       }

@@ -41,6 +41,20 @@ export async function writeProfiles(document: ProfilesDocument): Promise<void> {
     ...document,
     schemaVersion: PROFILES_SCHEMA_VERSION,
   });
+  bumpProfilesRevision();
+}
+
+/**
+ * 已挂载的侧边栏无法监听 profiles.json：偏好面板每次写盘后推一个 pref 修订号，
+ * 侧边栏据它重读配置，配置保存后不必重新挂载就能看到新模型。
+ */
+export function readProfilesRevision(): number {
+  const value = getPref("profilesRevision");
+  return typeof value === "number" ? value : 0;
+}
+
+function bumpProfilesRevision(): void {
+  setPref("profilesRevision", readProfilesRevision() + 1);
 }
 
 /** 全局上次使用配置只存这一处标量，不进 profiles 文档。 */

@@ -1,8 +1,6 @@
 import type { ProfilesDocument } from "../profiles/schema";
 import { modelsOf } from "../profiles/schema";
 
-export const MODEL_MENU_EMPTY_LABEL = "尚未配置模型 · 打开偏好设置";
-
 export interface ModelMenuEntry {
   profileId: string;
   modelId: string;
@@ -55,7 +53,6 @@ export function modelMenuGroups(
 
 export interface ModelMenuHandlers {
   onSelect(selection: ModelMenuSelection): void;
-  onOpenPreferences(): void;
 }
 
 export interface ModelMenuHandle {
@@ -95,7 +92,7 @@ export function openPreferencesPane(): void {
   internal?.openPreferences?.();
 }
 
-/** 模型选择 popover：按配置分组，当前项带勾选，无配置时给偏好设置引导。 */
+/** 模型选择 popover：按配置分组，当前项带勾选；没有可选模型时不开弹层。 */
 export function createModelMenu(
   win: Window,
   handlers: ModelMenuHandlers,
@@ -157,38 +154,32 @@ export function createModelMenu(
   return {
     open(anchor, document, current) {
       close();
+      const groups = modelMenuGroups(document, current);
+      if (!groups.length) {
+        return;
+      }
       const doc = anchor.ownerDocument as Document;
       popover = doc.createElement("div");
       popover.className = "zah-popover zah-model-menu";
       popover.setAttribute("role", "menu");
       anchorElement = anchor;
 
-      const groups = modelMenuGroups(document, current);
-      if (!groups.length) {
-        const empty = item(doc, MODEL_MENU_EMPTY_LABEL, false);
-        empty.addEventListener("click", () => {
-          close();
-          handlers.onOpenPreferences();
-        });
-        popover.append(empty);
-      } else {
-        for (const group of groups) {
-          const heading = doc.createElement("div");
-          heading.className = "zah-menu-group";
-          heading.setAttribute("role", "presentation");
-          heading.textContent = group.profileName;
-          popover.append(heading);
-          for (const entry of group.models) {
-            const button = item(doc, entry.label, entry.current);
-            button.addEventListener("click", () => {
-              close();
-              handlers.onSelect({
-                profileId: entry.profileId,
-                modelId: entry.modelId,
-              });
+      for (const group of groups) {
+        const heading = doc.createElement("div");
+        heading.className = "zah-menu-group";
+        heading.setAttribute("role", "presentation");
+        heading.textContent = group.profileName;
+        popover.append(heading);
+        for (const entry of group.models) {
+          const button = item(doc, entry.label, entry.current);
+          button.addEventListener("click", () => {
+            close();
+            handlers.onSelect({
+              profileId: entry.profileId,
+              modelId: entry.modelId,
             });
-            popover.append(button);
-          }
+          });
+          popover.append(button);
         }
       }
 

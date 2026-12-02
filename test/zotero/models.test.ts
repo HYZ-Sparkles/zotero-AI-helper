@@ -653,6 +653,11 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(actionsOf(1), "非默认行不该有测试动作").to.not.include("测试");
     expect(actionsOf(1)).to.include("编辑");
     expect(actionsOf(1)).to.include("移除");
+    // 「设为默认」只影响新对话：悬停提示要说清它不改写已记住模型的对话。
+    const makeDefault = exactButton(probe.addedRows()[1], "设为默认");
+    expect(makeDefault.title, "设为默认缺少默认模型语义的悬停提示").to.contain(
+      "新对话",
+    );
 
     exactButton(probe.addedRows()[1], "设为默认").click();
     await until(
@@ -795,7 +800,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
 
     const rowMain = probe
       .addedRows()[0]
-      .querySelector<HTMLButtonElement>(".zah-model-row-main");
+      .querySelector<HTMLElement>(".zah-model-row-main");
     expect(rowMain, "已添加行缺少打开详情的入口").to.exist;
     rowMain!.click();
 

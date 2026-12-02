@@ -239,40 +239,6 @@
   display: none;
 }
 
-.zah-pref-cheatsheet {
-  font-size: 12px;
-  color: #5c5956;
-}
-
-.zah-pref-cheatsheet summary {
-  cursor: pointer;
-}
-
-.zah-pref-table {
-  margin-top: 6px;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.zah-pref-table th,
-.zah-pref-table td {
-  padding: 4px 8px;
-  border: 1px solid #e3e0de;
-  text-align: left;
-  vertical-align: top;
-}
-
-.zah-pref-table th {
-  font-weight: 600;
-  color: #5c5956;
-  background: #f7f6f5;
-}
-
-.zah-pref-table code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
 .zah-connection-field {
   display: flex;
   flex-direction: column;
@@ -286,6 +252,31 @@
 
 .zah-connection-field > .zah-pref-actions {
   gap: 6px;
+}
+
+/* 密钥的掩码行与编辑行共用同一个控件格，切换时标签不跳位。 */
+.zah-key-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zah-key-slot > [hidden] {
+  display: none;
+}
+
+/* 密钥的输入框与显示 / 取消必须在同一行：换行会把「显示」挤到输入框下方留白。 */
+.zah-key-edit-row {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.zah-key-edit-row .zah-pref-input {
+  flex: 1 1 auto;
+}
+
+.zah-key-edit-row .zah-pref-button {
+  flex: 0 0 auto;
 }
 
 /* 字段内除标签以外的行（错误、提示、行内动作）落到控件列，与控件同轴。 */
@@ -312,36 +303,6 @@
 
 .zah-connection-field .zah-pref-input[hidden] {
   display: none;
-}
-
-.zah-pref-advanced {
-  margin-top: 8px;
-  border-top: 1px solid #e4e2e0;
-}
-
-.zah-pref-advanced > summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--zah-row-h);
-  color: #5c5956;
-  font-size: 12px;
-  list-style: none;
-  cursor: pointer;
-}
-
-.zah-pref-advanced > summary::-webkit-details-marker {
-  display: none;
-}
-
-.zah-pref-advanced > summary::before {
-  content: "▸";
-  color: #767270;
-  transition: transform var(--zah-pref-dur) var(--zah-pref-ease);
-}
-
-.zah-pref-advanced[open] > summary::before {
-  transform: rotate(90deg);
 }
 
 .zah-param-toggle {
@@ -441,7 +402,7 @@
 .zah-model-added-main {
   display: flex;
   flex: 1 1 160px;
-  align-items: center;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -602,6 +563,11 @@
   font-size: 12px;
   font-weight: 400;
   overflow-wrap: anywhere;
+}
+
+/* 「· 512K」不单独落到行首：长接口模型名折行时它跟着前一段一起走。 */
+.zah-model-sub-meta {
+  white-space: nowrap;
 }
 
 .zah-badge {

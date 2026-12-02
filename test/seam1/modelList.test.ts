@@ -13,6 +13,7 @@ import {
   remoteHint,
   selectAllUnadded,
   selectedModels,
+  splitModelSub,
 } from "../../src/modules/prefs/modelList";
 import type { ModelListState } from "../../src/modules/prefs/modelList";
 
@@ -350,5 +351,33 @@ describe("徽标与悬停说明", () => {
     const bareHint = remoteHint(remote("bare"));
     expect(bareHint).toContain("接口只返回 ID，能力按默认值处理");
     expect(bareHint).not.toContain("不自动填写");
+  });
+});
+
+describe("副行的接口模型名与元信息分段", () => {
+  it("「· 512K」这类后缀单独成段，不跟接口模型名连成一串", () => {
+    expect(splitModelSub("agi-tongji-edu/DeepSeek-V4.1-Flash · 512K")).toEqual({
+      head: "agi-tongji-edu/DeepSeek-V4.1-Flash",
+      tail: " · 512K",
+    });
+    expect(splitModelSub("deepseek-v4-pro · 128K")).toEqual({
+      head: "deepseek-v4-pro",
+      tail: " · 128K",
+    });
+  });
+
+  it("没有元信息后缀时整串留在前段，不凭空造分隔符", () => {
+    expect(splitModelSub("kimi-k2")).toEqual({ head: "kimi-k2", tail: "" });
+    expect(splitModelSub("仅 ID · 能力未知")).toEqual({
+      head: "仅 ID",
+      tail: " · 能力未知",
+    });
+  });
+
+  it("只按最后一个分隔符切：接口模型名自身含「·」时不误拆", () => {
+    expect(splitModelSub("vendor · group/model · 64K")).toEqual({
+      head: "vendor · group/model",
+      tail: " · 64K",
+    });
   });
 });

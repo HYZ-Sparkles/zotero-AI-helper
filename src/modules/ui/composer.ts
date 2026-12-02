@@ -10,6 +10,8 @@ export interface ComposerHandlers {
   /** 对话级携带全文开关；不提供时开关置灰。 */
   setCarryFullText?(next: boolean): void;
   onOpenModelMenu?(anchor: HTMLElement): void;
+  /** 没有可用模型时按钮直接给配置入口，不再弹只重复空态文案的菜单。 */
+  onOpenPreferences?(): void;
   /** 粘贴或文件选择得到的图片，交给输入层的格式 / 数量 / 压缩流程。 */
   addImageFiles?(files: File[]): void;
   removeImage?(hash: string): void;
@@ -64,7 +66,7 @@ function usageText(usage: UsageStatus): string {
 function modelText(state: PanelState): string {
   const current = state.models.current;
   if (!current) {
-    return "尚未配置模型 · 打开偏好设置";
+    return "未配置模型，点击配置";
   }
   return `${current.profileName} · ${current.modelName}`;
 }
@@ -117,8 +119,14 @@ export function createComposer(
   modelButton.className = "zah-model-button";
   modelButton.title = "选择模型";
   modelButton.setAttribute("aria-haspopup", "menu");
+  /** 按钮在「弹模型菜单」与「打开偏好设置」两种行为间切换，只在 render 里更新。 */
+  let hasModel = false;
   modelButton.addEventListener("click", () => {
-    handlers.onOpenModelMenu?.(modelButton);
+    if (hasModel) {
+      handlers.onOpenModelMenu?.(modelButton);
+      return;
+    }
+    handlers.onOpenPreferences?.();
   });
   footer.append(status, modelButton);
 
@@ -260,7 +268,14 @@ export function createComposer(
 
     status.textContent = usageText(state.usage);
     modelButton.textContent = modelText(state);
-    modelButton.disabled = !handlers.onOpenModelMenu;
+    // 没有可用模型时菜单只会重复按钮上的空态文案，直接给配置入口。
+    hasModel = !!state.models.current;
+    modelButton.dataset.configured = String(hasModel);
+    modelButton.title = hasModel ? "选择模型" : "打开偏好设置配置模型";
+    modelButton.setAttribute("aria-haspopup", hasModel ? "menu" : "false");
+    modelButton.disabled = !(hasModel
+      ? handlers.onOpenModelMenu
+      : handlers.onOpenPreferences);
 
     carryFullText = state.conversation.carryFullText;
     fullTextToggle.setAttribute("aria-checked", String(carryFullText));

@@ -64,8 +64,8 @@ describe("新建草稿", () => {
 describe("编辑草稿与脏判定", () => {
   const profile = createProfile({ name: "Magpie", baseURL: DEEPSEEK_URL });
 
-  it("从已保存配置生成的草稿初始不脏，改名称 / 地址 / 公共参数后变脏", () => {
-    const draft = editDraftFromForm(profile, "");
+  it("从已保存配置生成的草稿初始不脏，改名称或地址后变脏", () => {
+    const draft = editDraftFromForm(profile);
     expect(profileDraftIsDirty(draft, profile)).toBe(false);
     expect(profileDraftIsDirty({ ...draft, name: "Magpie 2" }, profile)).toBe(
       true,
@@ -73,13 +73,10 @@ describe("编辑草稿与脏判定", () => {
     expect(
       profileDraftIsDirty({ ...draft, baseURL: KIMI.baseURL }, profile),
     ).toBe(true);
-    expect(
-      profileDraftIsDirty({ ...draft, extraParamsText: '{"x":1}' }, profile),
-    ).toBe(true);
   });
 
   it("更换密钥态下空输入不算脏，但保存时报错：换密钥必须粘贴新值或取消更换", () => {
-    const draft = editDraftFromForm(profile, "");
+    const draft = editDraftFromForm(profile);
     const replacing = { ...draft, keyEditing: true, apiKey: "" };
     expect(profileDraftIsDirty(replacing, profile)).toBe(false);
     expect(validateProfileDraft(replacing)).toEqual({
@@ -88,13 +85,10 @@ describe("编辑草稿与脏判定", () => {
   });
 
   it("编辑态不强制密钥：留空保留旧密钥，地址仍必须合法", () => {
-    const draft = editDraftFromForm(profile, "");
+    const draft = editDraftFromForm(profile);
     expect(validateProfileDraft(draft)).toEqual({});
     expect(validateProfileDraft({ ...draft, baseURL: "ftp://x" })).toEqual({
       baseURL: "接口地址必须以 http:// 或 https:// 开头",
-    });
-    expect(validateProfileDraft({ ...draft, extraParamsText: "{" })).toEqual({
-      extraParamsText: "JSON 格式无效",
     });
   });
 });
@@ -144,15 +138,12 @@ describe("保存后是否自动拉取", () => {
     ).toBe(true);
   });
 
-  it("地址或密钥变化才拉取；只改名称或公共参数不拉取", () => {
-    const draft = editDraftFromForm(profile, "");
+  it("地址或密钥变化才拉取；只改名称不拉取", () => {
+    const draft = editDraftFromForm(profile);
     expect(draftConnectionChanged(draft, profile)).toBe(false);
     expect(draftConnectionChanged({ ...draft, name: "改名" }, profile)).toBe(
       false,
     );
-    expect(
-      draftConnectionChanged({ ...draft, extraParamsText: '{"x":1}' }, profile),
-    ).toBe(false);
     expect(
       draftConnectionChanged({ ...draft, baseURL: KIMI.baseURL }, profile),
     ).toBe(true);
@@ -165,30 +156,20 @@ describe("保存后是否自动拉取", () => {
   });
 });
 
-describe("公共参数 JSON 的保留生成参数键", () => {
+describe("接口公共参数不再是可编辑字段", () => {
   const profile = createProfile({ name: "Magpie", baseURL: DEEPSEEK_URL });
 
-  it("写入保留键时保存被阻止，错误指向模型详情且只报一次", () => {
-    const draft = editDraftFromForm(profile, '{"temperature":0.2,"top_k":5}');
-    expect(validateProfileDraft(draft)).toEqual({
-      extraParamsText:
-        "公共参数不能包含 temperature，请到具体模型的高级生成参数中设置",
-    });
-
-    const several = editDraftFromForm(
-      profile,
-      '{"max_tokens":4096,"top_p":1,"temperature":0.2}',
-    );
-    expect(validateProfileDraft(several).extraParamsText).toBe(
-      "公共参数不能包含 temperature / top_p / max_tokens，请到具体模型的高级生成参数中设置",
-    );
-  });
-
-  it("只有真正的公共参数照旧通过校验", () => {
-    const draft = editDraftFromForm(
-      profile,
-      '{"top_k":5,"extra_body":{"temperature":0.2}}',
-    );
-    expect(validateProfileDraft(draft)).toEqual({});
+  it("编辑草稿只承载名称、地址与密钥，不再有公共参数文本", () => {
+    const draft = editDraftFromForm(profile);
+    expect(Object.keys(draft).sort()).toEqual([
+      "apiKey",
+      "baseURL",
+      "keyEditing",
+      "kind",
+      "name",
+      "nameTouched",
+      "presetBaseURL",
+    ]);
+    expect(newProfileDraft()).not.toHaveProperty("extraParamsText");
   });
 });

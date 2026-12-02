@@ -298,7 +298,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
         const button = doc.getElementById(
           MODEL_VIEW_ADD_ID,
         ) as HTMLButtonElement | null;
-        expect(button, "模型区缺少添加模型视图").to.exist;
+        expect(button, "模型区缺少模型列表视图").to.exist;
         button!.click();
       },
       showAddedView: () => {
@@ -560,7 +560,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     await until(
       () =>
         win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
-        "重新拉取模型列表",
+        "重新拉取",
       "模型拉取结束",
     );
 
@@ -597,7 +597,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     await until(
       () =>
         win.document.getElementById(FETCH_MODELS_BUTTON_ID)?.textContent ===
-        "重新拉取模型列表",
+        "重新拉取",
       "模型拉取结束",
     );
     expect(MODEL_PAGE_SIZE).to.equal(20);
@@ -734,41 +734,48 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     ).to.equal("保存并继续的配置名");
   });
 
-  it("公共参数写入保留生成参数键时保存被阻止，错误只在字段行内出现一次", async function () {
-    const extraParamsInput = controls<HTMLTextAreaElement>(
-      probe!.connection,
-      "textarea",
-    )[0];
-    expect(extraParamsInput, "连接区缺少接口公共参数字段").to.exist;
-    setValue(extraParamsInput, '{"temperature":0.2,"top_k":5}');
-
-    const before = JSON.stringify(await readProfiles());
-    const save = exactButton(probe!.host, "保存");
-    expect(save.disabled, "改了公共参数后保存按钮仍不可用").to.equal(false);
-    save.click();
-    await Zotero.Promise.delay(150);
-
-    const field = extraParamsInput.closest<HTMLElement>(".zah-pref-field")!;
-    const error = field.querySelector<HTMLElement>(".zah-pref-error")!;
-    expect(error, "保留键错误没有出现在公共参数字段行内").to.exist;
-    expect(error.hidden, "保留键错误被隐藏").to.equal(false);
-    expect(error.textContent).to.contain("temperature");
-    expect(error.textContent).to.contain("请到具体模型的高级生成参数中设置");
-    expect(extraParamsInput.dataset.invalid, "保留键字段没有标出来").to.equal(
-      "true",
-    );
-    const message = "请到具体模型的高级生成参数中设置";
+  it("接口公共参数不再有编辑入口，保存时原样保留历史值", async function () {
     expect(
-      (probe!.host.textContent ?? "").split(message).length - 1,
-      "同一条保留键错误出现了不止一次",
-    ).to.equal(1);
-    expect(JSON.stringify(await readProfiles()), "保留键配置仍被保存").to.equal(
-      before,
-    );
-    expect(
-      requests.filter((request) => request.url.endsWith("/models")),
-      "保存被拦下仍触发了模型拉取",
+      controls<HTMLTextAreaElement>(probe!.connection, "textarea"),
+      "连接区仍有接口公共参数输入框",
     ).to.have.lengthOf(0);
+
+    // 历史文档里的公共参数不在界面上暴露，但保存配置不得把它们静默抹掉。
+    const before = await readProfiles();
+    await writeProfiles({
+      ...before,
+      profiles: before.profiles.map((profile) => ({
+        ...profile,
+        extraParams: { top_k: 5 },
+      })),
+    });
+    probe!.remove();
+    probe = mountProbe();
+    const nameInput = () =>
+      controls<HTMLInputElement>(probe!.connection, "input").find((input) =>
+        (input.placeholder ?? "").includes("Magpie"),
+      )!;
+    const originalName = nameInput().value;
+
+    setValue(nameInput(), "改名不动公共参数");
+    exactButton(probe!.host, "保存").click();
+    await until(
+      async () =>
+        (await readProfiles()).profiles[0].name === "改名不动公共参数",
+      "改名落盘",
+    );
+    expect(
+      (await readProfiles()).profiles[0].extraParams,
+      "保存配置抹掉了历史公共参数",
+    ).to.deep.equal({ top_k: 5 });
+
+    // 还原现场：后续用例按原名称断言。
+    setValue(nameInput(), originalName);
+    exactButton(probe!.host, "保存").click();
+    await until(
+      async () => (await readProfiles()).profiles[0].name === originalName,
+      "配置名还原",
+    );
   });
 
   const addressInput = () =>
@@ -1182,7 +1189,7 @@ describe("偏好面板模型配置流程（Seam 2a）", function () {
     // 切到第二个配置并翻到第 2 页。
     setValue(profileSelect()!, other.id);
     await until(
-      () => probe!.fetchButton()?.textContent?.trim() === "拉取模型列表",
+      () => probe!.fetchButton()?.textContent?.trim() === "拉取",
       "第二个配置的拉取按钮可用",
     );
     probe!.click(FETCH_MODELS_BUTTON_ID);
