@@ -40,9 +40,11 @@ import {
   cacheFullText,
   conversationFullText,
   extractReaderFullText,
+  readerPdfDocument,
   registerFullTextReference,
   type FullTextMaterial,
 } from "../context/fullTextCache";
+import { getPageText } from "../context/pageText";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { decryptKey } from "../profiles/secrets";
@@ -574,12 +576,14 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       session.conversation = retracted.conversation;
       session.draft = retracted.draft.text;
       session.draftImages = images;
+      const selection = retracted.draft.selection;
       setDraftSelection(
         context.body,
-        retracted.draft.selection
+        selection
           ? createSelectionMaterial(
-              retracted.draft.selection.text,
-              retracted.draft.selection.pageLabels,
+              selection.text,
+              selection.pageLabels,
+              await getPageText(readerPdfDocument(win), selection.pageLabels),
             )
           : null,
       );

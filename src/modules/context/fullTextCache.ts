@@ -66,20 +66,28 @@ interface PdfViewerWindow {
 }
 
 /**
+ * 主窗口当前 Reader tab 的内层 `pdfDocument`；不在 Reader tab 或 Reader 尚未就绪时为 null。
+ */
+export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
+  const tabs = (win as unknown as ReaderTabHost | null)?.Zotero_Tabs;
+  if (!tabs?.selectedID || tabs.selectedType !== "reader") {
+    return null;
+  }
+  const reader = Zotero.Reader.getByTabID(tabs.selectedID);
+  return (
+    (reader?._iframeWindow as PdfViewerWindow | undefined)?.PDFViewerApplication
+      ?.pdfDocument ?? null
+  );
+}
+
+/**
  * 从主窗口当前 Reader tab 取内层 `pdfDocument` 后整篇提取；不在 Reader tab 或
  * Reader 尚未就绪时返回 null。
  */
 export async function extractReaderFullText(
   win: Window | null,
 ): Promise<FullTextMaterial | null> {
-  const tabs = (win as unknown as ReaderTabHost | null)?.Zotero_Tabs;
-  if (!tabs?.selectedID || tabs.selectedType !== "reader") {
-    return null;
-  }
-  const reader = Zotero.Reader.getByTabID(tabs.selectedID);
-  const pdfDocument = (reader?._iframeWindow as PdfViewerWindow | undefined)
-    ?.PDFViewerApplication?.pdfDocument;
-  return extractFullText(pdfDocument);
+  return extractFullText(readerPdfDocument(win));
 }
 
 /** 按内容 hash 去重：同一份全文只存一条，重复提取不会产生第二份。 */
