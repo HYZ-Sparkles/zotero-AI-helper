@@ -52,11 +52,14 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - brief 写明文件改法：已存在且 >20KB 的文件（如 `prototype/preferences-redesign.html`）只用 `edit` 改，新建文件才用 `write`；整文件重写是 worker 上下文最大的单项消耗。
 - brief 写要跑的命令与路径，不写「已通过」结论；实测值只放报告（environment 是 source of truth，文档只是 cache）。
 - 验收靠测量：brief 要求读图 ≤ 3 张、其余用 DOM 量，交付必须附测量值；父会话复跑 `prototype/verify.mjs` 后再给用户看。
+- **变异验证必须真红**：用测试锁死行为后，临时回退实现/数据验证至少一条用例失败、且失败信息指向症状，再恢复；「改了代码测试仍绿」是假绿——测试数据没触发路径或断言太松，停下查原因再继续，不要接受假绿。
+- **测试环境对齐要有断言**：布局/几何探针必须对「环境与生产一致」有可失败的断言（如 `compatMode === "CSS1Compat"`、宿主基础样式表已载入、视口语义真实），不能只靠注释承诺；像素阈值只锚在已验证的对齐基线上。
 
 ## 实现导航
 
 - 查证宿主行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
 - 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/adr/0001-mvp-implementation-decisions.md` 的「Zotero 10 item pane 传父条目」。
+- **本地 Zotero 是 release 10.0.8，CI 用 beta 11.x；本地绿 ≠ CI 绿**。涉及 Web 全局 / 宿主 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。已踩过的宿主差异：`windowUtils.sendMouseEvent`（beta 缺失，用例用 `this.skip()` 能力检测）、XHTML iframe 的 `srcdoc`（beta 忽略，探针改用 `about:blank` + `doc.write`）、`@media(-moz-platform: windows)` 宿主边距（srcdoc 探针吃不到，doc.write 与真实窗口一致）。若本地无法复现 CI 宿主，验证走 push + CI，不要在本机安装 beta 或改系统环境。
 
 ## code-review 约定
 
