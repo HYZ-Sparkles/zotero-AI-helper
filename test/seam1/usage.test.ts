@@ -4,6 +4,7 @@ import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import { derivePanelState } from "../../src/modules/ui/state";
 import type { PanelState } from "../../src/modules/ui/state";
 import type { Conversation } from "../../src/modules/conversation/schema";
+import { emptyDraft } from "../../src/modules/draft/draft";
 import {
   DONE,
   answerChunk,
@@ -37,7 +38,7 @@ function statusOf(
   return derivePanelState({
     conversation,
     profiles: profilesOf(contextWindow),
-    draft: "",
+    draft: emptyDraft(),
     streaming: false,
     notice: null,
   }).usage;

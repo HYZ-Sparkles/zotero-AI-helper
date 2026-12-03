@@ -5,6 +5,7 @@ import type {
   QuestionTurn,
   Turn,
 } from "../conversation/schema";
+import type { Draft } from "../draft/draft";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 
@@ -56,6 +57,8 @@ export interface ModelChoice {
   modelId: string;
   modelName: string;
   showReasoning: boolean;
+  /** 决定草稿与历史图片能否发送，也决定思考条是否出现。 */
+  multimodal: boolean;
 }
 
 export interface UsageStatus {
@@ -66,9 +69,7 @@ export interface UsageStatus {
 }
 
 export interface ComposerState {
-  draft: string;
-  selection: SelectionChip | null;
-  images: ImageChip[];
+  draft: Draft;
   streaming: boolean;
   sendEnabled: boolean;
   unknownCommand: string | null;
@@ -87,7 +88,7 @@ export interface PanelState {
 export interface ViewInput {
   conversation: Conversation;
   profiles: ProfilesDocument;
-  draft: string;
+  draft: Draft;
   streaming: boolean;
   notice: Notice | null;
   unknownCommand?: string | null;
@@ -95,8 +96,6 @@ export interface ViewInput {
   pending?: { content: string; reasoning: string };
   /** 流式期间已发出、尚未落回对话的提问；排在 pending 回答之前。 */
   pendingQuestion?: QuestionTurn | null;
-  /** 输入区草稿图片；是否可发送由当前模型的多模态能力决定。 */
-  draftImages?: Array<Omit<ImageChip, "sent">>;
   /** 对话文档里的图片条目，用于显示字节数。 */
   images?: Record<string, ImageEntry>;
 }
@@ -211,6 +210,7 @@ function modelChoice(
     modelId: resolved.model.id,
     modelName: resolved.model.displayName || resolved.model.modelName,
     showReasoning: resolved.model.showReasoning,
+    multimodal: resolved.model.multimodal,
   };
 }
 
@@ -252,14 +252,11 @@ export function derivePanelState(input: ViewInput): PanelState {
     turns,
     composer: {
       draft: input.draft,
-      selection: null,
-      images: (input.draftImages ?? []).map((chip) => ({
-        ...chip,
-        sent: multimodal,
-      })),
       streaming: input.streaming,
       sendEnabled:
-        !input.streaming && !needsProfileSetup && input.draft.trim().length > 0,
+        !input.streaming &&
+        !needsProfileSetup &&
+        input.draft.text.trim().length > 0,
       unknownCommand: input.unknownCommand ?? null,
     },
     models: { current, configured: profiles.profiles.length > 0 },

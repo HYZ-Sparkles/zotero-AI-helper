@@ -9,6 +9,7 @@ import {
   takeDraftSelection,
 } from "../../src/modules/context/materials";
 import { createComposer } from "../../src/modules/ui/composer";
+import { emptyDraft } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";
 import type { PanelState } from "../../src/modules/ui/state";
 
@@ -54,9 +55,7 @@ function panelState(
       },
     ],
     composer: {
-      draft: "",
-      selection: null,
-      images: [],
+      draft: emptyDraft(),
       streaming: false,
       sendEnabled: false,
       unknownCommand: null,
@@ -67,6 +66,8 @@ function panelState(
         profileName: "本地假服务",
         modelId: "model-selection",
         modelName: "seam2-echo",
+        showReasoning: true,
+        multimodal: false,
       },
       configured: true,
     },

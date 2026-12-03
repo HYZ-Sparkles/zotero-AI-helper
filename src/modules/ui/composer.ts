@@ -1,7 +1,8 @@
+import type { Draft } from "../draft/draft";
 import { createIcon } from "./icons";
 import { createSelectionChipRow } from "./selectionChip";
 import { createImageChips } from "./imageChips";
-import type { PanelState, UsageStatus } from "./state";
+import type { ImageChip, PanelState, UsageStatus } from "./state";
 
 export interface ComposerHandlers {
   onDraft(text: string): void;
@@ -20,6 +21,18 @@ export interface ComposerHandlers {
 
 const MIN_HEIGHT_PX = 44;
 const MAX_HEIGHT_PX = 160;
+
+/** 草稿图片的 chip：能否发送由当前模型的多模态能力决定。 */
+export function draftImageChips(
+  draft: Draft,
+  multimodal: boolean,
+): ImageChip[] {
+  return draft.images.map((entry) => ({
+    hash: entry.hash,
+    byteLength: entry.byteLength,
+    sent: multimodal,
+  }));
+}
 
 export type ComposerCommand =
   | { kind: "text" }
@@ -239,6 +252,7 @@ export function createComposer(
 
   const render = (state: PanelState) => {
     const composer = state.composer;
+    const multimodal = state.models.current?.multimodal === true;
 
     notice.hidden = !state.notice;
     if (state.notice) {
@@ -251,7 +265,7 @@ export function createComposer(
       unknown.textContent = `未知命令 ${composer.unknownCommand}`;
     }
 
-    renderChips(composer.images);
+    renderChips(draftImageChips(composer.draft, multimodal));
 
     sendSlot.dataset.streaming = String(composer.streaming);
     sendButton.disabled = !composer.sendEnabled;
@@ -260,8 +274,8 @@ export function createComposer(
     stopButton.tabIndex = composer.streaming ? 0 : -1;
     stopButton.setAttribute("aria-hidden", String(!composer.streaming));
 
-    if (textarea.value !== composer.draft) {
-      textarea.value = composer.draft;
+    if (textarea.value !== composer.draft.text) {
+      textarea.value = composer.draft.text;
       resize();
     }
     textarea.disabled = false;

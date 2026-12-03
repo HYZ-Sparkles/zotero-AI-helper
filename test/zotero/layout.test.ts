@@ -1,6 +1,7 @@
 // Seam 2a：在真实 Zotero 主窗口里量 320 / 372 / 620 三档布局、跟随与键盘行为。
 // 视觉、动效、reduced-motion 与 header 换行需手工核对，见 docs/agents/seam2-runbook.md。
 import { createComposer } from "../../src/modules/ui/composer";
+import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";
 import type { PanelState } from "../../src/modules/ui/state";
 
@@ -59,6 +60,7 @@ interface Probe {
 }
 
 function panelState(draft: string, streaming = false): PanelState {
+  const typed = withText(emptyDraft(), draft);
   return {
     conversation: {
       id: "conversation-layout",
@@ -84,11 +86,9 @@ function panelState(draft: string, streaming = false): PanelState {
       },
     ],
     composer: {
-      draft,
-      selection: null,
-      images: [],
+      draft: typed,
       streaming,
-      sendEnabled: !streaming && draft.trim().length > 0,
+      sendEnabled: !streaming && typed.text.trim().length > 0,
       unknownCommand: null,
     },
     models: {
@@ -97,6 +97,8 @@ function panelState(draft: string, streaming = false): PanelState {
         profileName: "本地假服务",
         modelId: "model-layout",
         modelName: "seam2-echo",
+        showReasoning: true,
+        multimodal: false,
       },
       configured: true,
     },

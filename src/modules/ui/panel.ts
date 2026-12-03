@@ -31,11 +31,18 @@ import {
   logKeyDecryptFailure,
 } from "../pipeline/errors";
 import {
-  createSelectionMaterial,
   selectionQuestionContext,
   setDraftSelection,
   takeDraftSelection,
 } from "../context/materials";
+import {
+  addImages,
+  emptyDraft,
+  fromRetracted,
+  removeImage,
+  withText,
+  type Draft,
+} from "../draft/draft";
 import {
   cacheFullText,
   conversationFullText,
@@ -146,7 +153,7 @@ interface Session {
   document: ConversationDocument;
   conversation: Conversation;
   profiles: ProfilesDocument;
-  draft: string;
+  draft: Draft;
   streaming: boolean;
   pending: { content: string; reasoning: string };
   /** 流式中的这一轮提问；请求结束后落回对话，这里清空。 */
@@ -155,8 +162,6 @@ interface Session {
   pendingImages: ImageEntry[];
   notice: Notice | null;
   unknownCommand: string | null;
-  /** 输入区草稿图片；发送时才计入引用计数。 */
-  draftImages: ImageEntry[];
   controller: AbortController | null;
   noticeTimer: ReturnType<typeof setTimeout> | null;
   saveFailureNotified: boolean;
@@ -251,14 +256,13 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     document,
     conversation,
     profiles,
-    draft: "",
+    draft: emptyDraft(),
     streaming: false,
     pending: { content: "", reasoning: "" },
     pendingQuestion: null,
     pendingImages: [],
     notice: null,
     unknownCommand: null,
-    draftImages: [],
     controller: null,
     noticeTimer: null,
     saveFailureNotified: false,
@@ -288,10 +292,6 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       unknownCommand: session.unknownCommand,
       pending: session.pending,
       pendingQuestion: session.pendingQuestion,
-      draftImages: session.draftImages.map((entry) => ({
-        hash: entry.hash,
-        byteLength: entry.byteLength,
-      })),
       images: imageIndex().images,
     });
 
@@ -302,7 +302,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     images: {
       ...(session.document.images ?? {}),
       ...Object.fromEntries(
-        [...session.draftImages, ...session.pendingImages].map((entry) => [
+        [...session.draft.images, ...session.pendingImages].map((entry) => [
           entry.hash,
           entry,
         ]),
@@ -336,7 +336,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   });
   const composer = createComposer(composerRoot, {
     onDraft: (text: string) => {
-      session.draft = text;
+      session.draft = withText(session.draft, text);
       session.unknownCommand = null;
       renderComposer();
     },
@@ -370,9 +370,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       void addDraftImages(files);
     },
     removeImage: (hash: string) => {
-      session.draftImages = session.draftImages.filter(
-        (entry) => entry.hash !== hash,
-      );
+      session.draft = removeImage(session.draft, hash);
       render();
     },
     imageThumbnail,
@@ -397,23 +395,19 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     const intake = await intakeImages({
       files,
       multimodal,
-      acceptedCount: session.draftImages.length,
+      acceptedCount: session.draft.images.length,
       win,
     });
-    const known = new Set(session.draftImages.map((entry) => entry.hash));
+    const saved: ImageEntry[] = [];
     for (const image of intake.images) {
       try {
-        const entry = await saveImage(image);
-        if (known.has(entry.hash)) {
-          continue;
-        }
-        known.add(entry.hash);
-        session.draftImages = [...session.draftImages, entry];
+        saved.push(await saveImage(image));
       } catch (error) {
         logError(error);
         intake.notices.push("图片保存失败，详情见日志");
       }
     }
+    session.draft = addImages(session.draft, saved);
     const notice = noticeText(intake.notices);
     if (notice) {
       setNotice(notice, "warning");
@@ -543,8 +537,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       }
       session.document = result.document;
       session.conversation = result.conversation;
-      session.draft = "";
-      session.draftImages = [];
+      session.draft = emptyDraft();
       session.unknownCommand = null;
       session.pending = { content: "", reasoning: "" };
       session.pendingQuestion = null;
@@ -574,19 +567,15 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
         .map((hash) => session.document.images?.[hash])
         .filter((entry): entry is ImageEntry => Boolean(entry));
       session.conversation = retracted.conversation;
-      session.draft = retracted.draft.text;
-      session.draftImages = images;
       const selection = retracted.draft.selection;
-      setDraftSelection(
-        context.body,
+      session.draft = fromRetracted(
+        retracted.draft,
+        images,
         selection
-          ? createSelectionMaterial(
-              selection.text,
-              selection.pageLabels,
-              await getPageText(readerPdfDocument(win), selection.pageLabels),
-            )
-          : null,
+          ? await getPageText(readerPdfDocument(win), selection.pageLabels)
+          : {},
       );
+      setDraftSelection(context.body, session.draft.selection);
       session.unknownCommand = null;
       session.pending = { content: "", reasoning: "" };
       session.pendingQuestion = null;
@@ -688,8 +677,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       profileId: starting?.profile.id ?? "",
       modelId: starting?.model.id ?? "",
     });
-    session.draft = "";
-    session.draftImages = [];
+    session.draft = emptyDraft();
     session.unknownCommand = null;
     session.pending = { content: "", reasoning: "" };
     session.pendingQuestion = null;
@@ -738,21 +726,21 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   }
 
   async function send(): Promise<void> {
-    const command = parseComposerCommand(session.draft);
+    const command = parseComposerCommand(session.draft.text);
     if (command.kind === "unknown") {
       session.unknownCommand = command.command;
       render();
       return;
     }
     if (command.kind === "new") {
-      session.draft = "";
+      session.draft = emptyDraft();
       session.unknownCommand = null;
       render();
       startNewConversation();
       return;
     }
     if (command.kind === "retry") {
-      session.draft = "";
+      session.draft = emptyDraft();
       session.unknownCommand = null;
       render();
       retryLastTurn();
@@ -761,7 +749,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     if (session.streaming) {
       return;
     }
-    const text = session.draft.trim();
+    const text = session.draft.text.trim();
     if (!text) {
       return;
     }
@@ -792,8 +780,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       return;
     }
 
-    const imageHashes = session.draftImages.map((entry) => entry.hash);
-    const imageEntries = session.draftImages;
+    const imageHashes = session.draft.images.map((entry) => entry.hash);
+    const imageEntries = session.draft.images;
     const historyHashes = session.conversation.turns.flatMap((turn) =>
       turn.kind === "question" ? turn.context.imageHashes : [],
     );
@@ -816,8 +804,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     session.pending = { content: "", reasoning: "" };
     session.pendingQuestion = null;
     session.pendingImages = imageEntries;
-    session.draft = "";
-    session.draftImages = [];
+    session.draft = emptyDraft();
     session.unknownCommand = null;
     session.notice = null;
     const selection = takeDraftSelection(context.body);

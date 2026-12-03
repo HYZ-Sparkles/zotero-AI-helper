@@ -14,6 +14,7 @@ import type { ImageEntry } from "../../src/modules/conversation/schema";
 import { emptyConversationDocument } from "../../src/modules/conversation/store";
 import { stripImages } from "../../src/modules/pipeline/requestBuilder";
 import { unsentHint } from "../../src/modules/ui/imageChips";
+import { draftImageChips } from "../../src/modules/ui/composer";
 import { derivePanelState } from "../../src/modules/ui/state";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
@@ -444,10 +445,22 @@ function viewState(multimodalModelId: string) {
       turns: [imageQuestion],
     }),
     profiles: profilesWith(),
-    draft: "",
+    draft: {
+      text: "",
+      selection: null,
+      images: [
+        {
+          hash: "hash-draft",
+          mimeType: "image/png",
+          width: 10,
+          height: 10,
+          byteLength: 2048,
+          referenceCount: 0,
+        },
+      ],
+    },
     streaming: false,
     notice: null,
-    draftImages: [{ hash: "hash-draft", byteLength: 2048 }],
     images: {
       "hash-a": {
         hash: "hash-a",
@@ -473,7 +486,8 @@ describe("图片在界面状态里的可发送性", () => {
     expect(question.images).toEqual([
       { hash: "hash-a", byteLength: 1024, sent: true },
     ]);
-    expect(state.composer.images).toEqual([
+    expect(state.models.current?.multimodal).toBe(true);
+    expect(draftImageChips(state.composer.draft, true)).toEqual([
       { hash: "hash-draft", byteLength: 2048, sent: true },
     ]);
   });
@@ -487,7 +501,8 @@ describe("图片在界面状态里的可发送性", () => {
       return;
     }
     expect(question.images[0].sent).toBe(false);
-    expect(state.composer.images[0].sent).toBe(false);
+    expect(state.models.current?.multimodal).toBe(false);
+    expect(draftImageChips(state.composer.draft, false)[0].sent).toBe(false);
     expect(unsentHint(question.images)).toBe(
       "当前模型不支持图片，1 张图片未发送",
     );

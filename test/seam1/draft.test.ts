@@ -10,6 +10,10 @@ import {
   type Selection,
 } from "../../src/modules/draft/draft";
 import type { RetryDraft } from "../../src/modules/pipeline/history";
+import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
+import type { ProfilesDocument } from "../../src/modules/profiles/schema";
+import { derivePanelState } from "../../src/modules/ui/state";
+import { defaultModel, defaultProfile, emptyConversation } from "./harness";
 
 const PAGE_3_TEXT = "第三页正文：注意力机制最早由机器翻译任务引入。";
 
@@ -144,5 +148,40 @@ describe("输入草稿的值转移", () => {
       selection: null,
       images: [],
     });
+  });
+});
+
+describe("视图状态里的输入草稿", () => {
+  const profiles: ProfilesDocument = {
+    schemaVersion: PROFILES_SCHEMA_VERSION,
+    profiles: [defaultProfile],
+    models: { [defaultProfile.id]: [defaultModel] },
+  };
+
+  function composerOf(draft: ReturnType<typeof emptyDraft>) {
+    return derivePanelState({
+      conversation: emptyConversation(),
+      profiles,
+      draft,
+      streaming: false,
+      notice: null,
+    }).composer;
+  }
+
+  it("草稿原样进入输入区状态，选段不再恒为空", () => {
+    const draft = withText(
+      withSelection(emptyDraft(), selection()),
+      "这段说的什么？",
+    );
+
+    const composer = composerOf(draft);
+
+    expect(composer.draft).toBe(draft);
+    expect(composer.draft.selection?.pageLabels).toEqual([3]);
+    expect(composer.sendEnabled).toBe(true);
+  });
+
+  it("只有空白的文本发不出去", () => {
+    expect(composerOf(withText(emptyDraft(), "  \n ")).sendEnabled).toBe(false);
   });
 });
