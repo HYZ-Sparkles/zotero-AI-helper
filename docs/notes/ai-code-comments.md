@@ -58,7 +58,7 @@
 
 ### 8. 经典基线：Ousterhout（medium）
 
-*A Philosophy of Software Design*（2018/2021）：第 12 章 "Why Write Comments? The Four Excuses"、第 13 章 "Comments Should Describe Things That Aren't Obvious From the Code"、第 15 章 "Write The Comments First"（[章节索引](https://synchronium.github.io/software-architecture-wiki/sources/a-philosophy-of-software-design.html) 为二手，仅定位）。**章节标题为原话；正文措辞未取得作者在线原文，故不逐字引用。**
+_A Philosophy of Software Design_（2018/2021）：第 12 章 "Why Write Comments? The Four Excuses"、第 13 章 "Comments Should Describe Things That Aren't Obvious From the Code"、第 15 章 "Write The Comments First"（[章节索引](https://synchronium.github.io/software-architecture-wiki/sources/a-philosophy-of-software-design.html) 为二手，仅定位）。**章节标题为原话；正文措辞未取得作者在线原文，故不逐字引用。**
 
 ### 9. 实证
 
@@ -71,18 +71,18 @@
 
 ## 立场对照表
 
-| 来源（日期） | (a) 该不该写、写哪些 | (b) 帮助还是误导；是否「代码唯一真相」 | (c) 规则落点 |
-| --- | --- | --- | --- |
-| Codex 提示词（2026-02-25） | 稀有、简短、非显然处；禁复述 | 未直接讨论；**未主张代码唯一真相** | `AGENTS.md` 注入；apply_patch/测试 |
-| PStack（main；X 帖未直核） | 默认删；5 类例外 | 最激进反注释；但 `/why` 说 "Answer from the record, not the code" → **非代码唯一真相** | lint/类型/运行时/测试优先，docs 最后 |
-| Pocock（2026-11-18） | 过多（18% vs 12%）；fig leaf | 负面：agent 要同步的额外表面 | ADR / GLOSSARY / ratcheted lint |
-| Ronacher（2025-06-12） | 不鼓励解释性 breadcrumbs | 明确误导：升级后沿用过时模式 | 简单代码、长名字、局部检查、CLAUDE.md |
-| Osmani（2026-01-04） | prompt 说明有用；难懂时补注释或改写 | 中性，未直接讨论 | spec.md、context packing、Skills、评审 |
-| Hashimoto（2026-02-05） | 无直接规则；TODO 作脚手架 | 未直接讨论 | AGENTS.md / harness 工具 |
-| Thorsten Ball（一手未取） | 未核实 | 未核实 | 仅二手：what-not-how、证据导向 |
-| Anthropic / Cursor docs（当前） | 无直接规则 | 写 CLAUDE.md 中「code is misleading」处 | 短指令、路径作用域、hooks/linter |
-| Ousterhout（2018/2021） | 写不显然的信息、先写注释 | 不适用 | 注释即设计 |
-| 论文（2025-12 至 2026-10） | 内容正确的注释有益 | 过时/错主题有害；**非所有注释有害** | 不适用 |
+| 来源（日期）                    | (a) 该不该写、写哪些                | (b) 帮助还是误导；是否「代码唯一真相」                                                 | (c) 规则落点                           |
+| ------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------- |
+| Codex 提示词（2026-02-25）      | 稀有、简短、非显然处；禁复述        | 未直接讨论；**未主张代码唯一真相**                                                     | `AGENTS.md` 注入；apply_patch/测试     |
+| PStack（main；X 帖未直核）      | 默认删；5 类例外                    | 最激进反注释；但 `/why` 说 "Answer from the record, not the code" → **非代码唯一真相** | lint/类型/运行时/测试优先，docs 最后   |
+| Pocock（2026-11-18）            | 过多（18% vs 12%）；fig leaf        | 负面：agent 要同步的额外表面                                                           | ADR / GLOSSARY / ratcheted lint        |
+| Ronacher（2025-06-12）          | 不鼓励解释性 breadcrumbs            | 明确误导：升级后沿用过时模式                                                           | 简单代码、长名字、局部检查、CLAUDE.md  |
+| Osmani（2026-01-04）            | prompt 说明有用；难懂时补注释或改写 | 中性，未直接讨论                                                                       | spec.md、context packing、Skills、评审 |
+| Hashimoto（2026-02-05）         | 无直接规则；TODO 作脚手架           | 未直接讨论                                                                             | AGENTS.md / harness 工具               |
+| Thorsten Ball（一手未取）       | 未核实                              | 未核实                                                                                 | 仅二手：what-not-how、证据导向         |
+| Anthropic / Cursor docs（当前） | 无直接规则                          | 写 CLAUDE.md 中「code is misleading」处                                                | 短指令、路径作用域、hooks/linter       |
+| Ousterhout（2018/2021）         | 写不显然的信息、先写注释            | 不适用                                                                                 | 注释即设计                             |
+| 论文（2025-12 至 2026-10）      | 内容正确的注释有益                  | 过时/错主题有害；**非所有注释有害**                                                    | 不适用                                 |
 
 ---
 

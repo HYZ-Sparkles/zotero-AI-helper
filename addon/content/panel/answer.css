@@ -1,0 +1,180 @@
+/* KaTeX 的样式与字体由 `npm run sync:katex` 生成到 addon/content/vendor/katex/。 */
+@import url("../vendor/katex/katex.min.css");
+
+.zah-answer-body {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--zah-fs-reading);
+  line-height: 1.65;
+  color: var(--zah-text);
+  overflow-wrap: anywhere;
+}
+
+.zah-answer-body > :first-child {
+  margin-top: 0;
+}
+
+.zah-answer-body > :last-child {
+  margin-bottom: 0;
+}
+
+.zah-answer-body p {
+  margin: 0 0 10px;
+}
+
+.zah-answer-body ul,
+.zah-answer-body ol {
+  margin: 0 0 10px;
+  padding-left: var(--zah-sp-5);
+}
+
+.zah-answer-body li {
+  margin-bottom: var(--zah-sp-1);
+}
+
+.zah-answer-body li::marker {
+  color: var(--zah-text-tertiary);
+}
+
+.zah-answer-body h1,
+.zah-answer-body h2,
+.zah-answer-body h3 {
+  margin: var(--zah-sp-4) 0 6px;
+  font-size: var(--zah-fs-reading-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.zah-answer-body h4,
+.zah-answer-body h5,
+.zah-answer-body h6 {
+  margin: var(--zah-sp-3) 0 6px;
+  font-size: var(--zah-fs-reading);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.zah-answer-body a {
+  color: var(--zah-accent);
+  text-decoration: none;
+}
+
+.zah-answer-body a:hover {
+  text-decoration: underline;
+}
+
+.zah-answer-body code {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--zah-bg-pressed);
+  font-family: var(--zah-font-mono);
+  font-size: var(--zah-fs-small);
+}
+
+.zah-answer-body pre {
+  max-width: 100%;
+  margin: 0 0 10px;
+  padding: 10px var(--zah-sp-3);
+  border: 1px solid var(--zah-border-hairline);
+  border-radius: var(--zah-r-md);
+  background: var(--zah-bg-subtle);
+  font-family: var(--zah-font-mono);
+  font-size: var(--zah-fs-small);
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+.zah-answer-body pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.zah-answer-body blockquote {
+  margin: 0 0 10px;
+  padding-left: var(--zah-sp-2);
+  border-left: 2px solid var(--zah-border);
+  color: var(--zah-text-secondary);
+}
+
+.zah-answer-body hr {
+  margin: var(--zah-sp-3) 0;
+  border: 0;
+  border-top: 1px solid var(--zah-border-hairline);
+}
+
+.zah-md-scroll {
+  max-width: 100%;
+  margin: 0 0 10px;
+  overflow-x: auto;
+}
+
+.zah-answer-body table {
+  border: 1px solid var(--zah-border-hairline);
+  border-collapse: collapse;
+  font-size: var(--zah-fs-body);
+}
+
+.zah-answer-body th,
+.zah-answer-body td {
+  padding: 6px var(--zah-sp-2);
+  border: 1px solid var(--zah-border-hairline);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.zah-answer-body th {
+  background: var(--zah-bg-subtle);
+  font-weight: 600;
+}
+
+.zah-answer-body .katex-display {
+  max-width: 100%;
+  margin: var(--zah-sp-2) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.zah-answer-body .zah-md-math-fallback {
+  white-space: pre-wrap;
+}
+
+.zah-answer-body :is(pre, .zah-md-scroll, .katex-display) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--zah-border) transparent;
+}
+
+@media (min-width: 520px) {
+  .zah-answer-body pre {
+    padding: 14px var(--zah-sp-4);
+  }
+
+  .zah-answer-body th,
+  .zah-answer-body td {
+    padding: 10px var(--zah-sp-3);
+  }
+}
+
+.zah-stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  border-radius: 1px;
+  background: var(--zah-accent);
+  vertical-align: -0.15em;
+  animation: zah-caret-blink 1s steps(2, end) infinite;
+}
+
+@keyframes zah-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zah-stream-caret {
+    animation: none;
+  }
+}

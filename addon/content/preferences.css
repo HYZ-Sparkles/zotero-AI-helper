@@ -1,0 +1,861 @@
+:root {
+  --zah-pref-dur: 120ms;
+  --zah-pref-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --zah-label-col: 96px;
+  --zah-label-gap: 8px;
+  --zah-control-h: 26px;
+  --zah-control-h-sm: 24px;
+  --zah-row-h: 28px;
+  --zah-radius-ctl: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --zah-pref-dur: 0ms;
+  }
+}
+
+#zah-connection-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 4px;
+}
+
+.zah-pref-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 作者样式里的 display 会盖掉 UA 的 [hidden]：详情态切只读必须真的不渲染。 */
+.zah-pref-field[hidden],
+.zah-connection-field[hidden] {
+  display: none;
+}
+
+.zah-pref-label {
+  display: grid;
+  grid-template-columns: var(--zah-label-col) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--zah-label-gap);
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-pref-label > span:first-child {
+  min-width: 0;
+  padding-top: 5px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.zah-pref-label > :not(span:first-child) {
+  min-width: 0;
+}
+
+.zah-pref-input,
+.zah-pref-textarea,
+.zah-pref-select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--zah-control-h);
+  padding: 0 6px;
+  border: 1px solid #c9c6c4;
+  border-radius: var(--zah-radius-ctl);
+  font-size: 13px;
+  color: inherit;
+  background: #fff;
+}
+
+.zah-pref-select:disabled {
+  color: #b8b4b1;
+  background: #f6f5f4;
+}
+
+.zah-pref-select option[value=""] {
+  color: #767270;
+}
+
+.zah-pref-textarea {
+  padding: 4px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.zah-pref-input:focus,
+.zah-pref-textarea:focus,
+.zah-pref-select:focus,
+.zah-model-search:focus {
+  border-color: #2f5ec4;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(47, 94, 196, 0.28);
+}
+
+.zah-pref-button:focus-visible,
+.zah-pref-save:focus-visible,
+.zah-pref-link:focus-visible,
+.zah-model-view:focus-visible,
+.zah-pager button:focus-visible,
+.zah-model-row:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(47, 94, 196, 0.28);
+}
+
+.zah-pref-input[data-invalid="true"],
+.zah-pref-textarea[data-invalid="true"],
+.zah-pref-select[data-invalid="true"] {
+  border-color: #b3372b;
+  background: #fdf3f2;
+}
+
+.zah-pref-heading {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2b2a29;
+}
+
+.zah-pref-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.zah-pref-row .zah-pref-field {
+  flex: 1 1 120px;
+}
+
+.zah-pref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.zah-pref-actions[hidden] {
+  display: none;
+}
+
+.zah-pref-button,
+.zah-pref-save {
+  height: var(--zah-control-h);
+  padding: 0 12px;
+  border: 1px solid #c9c6c4;
+  border-radius: var(--zah-radius-ctl);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.zah-pref-button[disabled] {
+  color: #9a9795;
+  cursor: default;
+}
+
+.zah-pref-danger {
+  color: #b3372b;
+  border-color: #d9bab6;
+}
+
+.zah-pref-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-pref-status,
+.zah-pref-hint {
+  min-height: 16px;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-pref-error {
+  font-size: 12px;
+  color: #b3372b;
+}
+
+.zah-pref-error[hidden] {
+  display: none;
+}
+
+.zah-key-mask {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 1px;
+  color: #5c5956;
+}
+
+.zah-key-mask[hidden] {
+  display: none;
+}
+
+.zah-save-bar {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e4e2e0;
+}
+
+.zah-save-bar[hidden] {
+  display: none;
+}
+
+.zah-save-hint {
+  margin-right: auto;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-pref-status[data-kind="ok"],
+.zah-pref-hint[data-kind="ok"],
+.zah-pref-notice[data-kind="ok"] {
+  color: #2b7a4b;
+}
+
+.zah-pref-status[data-kind="warning"],
+.zah-pref-hint[data-kind="warning"],
+.zah-pref-notice[data-kind="warning"] {
+  color: #8a5a00;
+}
+
+.zah-pref-status[data-kind="danger"],
+.zah-pref-hint[data-kind="danger"],
+.zah-pref-notice[data-kind="danger"] {
+  color: #b3372b;
+}
+
+.zah-pref-notice {
+  padding: 6px 8px;
+  border: 1px solid #e5d2a8;
+  border-radius: 4px;
+  background: #fdf8ec;
+  font-size: 12px;
+}
+
+.zah-pref-notice[hidden] {
+  display: none;
+}
+
+.zah-connection-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zah-select-label {
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-connection-field > .zah-pref-actions {
+  gap: 6px;
+}
+
+/* 密钥的掩码行与编辑行共用同一个控件格，切换时标签不跳位。 */
+.zah-key-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zah-key-slot > [hidden] {
+  display: none;
+}
+
+/* 密钥的输入框与显示 / 取消必须在同一行：换行会把「显示」挤到输入框下方留白。 */
+.zah-key-edit-row {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.zah-key-edit-row .zah-pref-input {
+  flex: 1 1 auto;
+}
+
+.zah-key-edit-row .zah-pref-button {
+  flex: 0 0 auto;
+}
+
+/* 字段内除标签以外的行（错误、提示、行内动作）落到控件列，与控件同轴。 */
+.zah-pref-field > :not(.zah-pref-label),
+.zah-connection-field > :not(.zah-pref-label) {
+  margin-inline-start: calc(var(--zah-label-col) + var(--zah-label-gap));
+}
+
+.zah-pref-row .zah-pref-label,
+.zah-param-toggle .zah-pref-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zah-pref-row .zah-pref-label > span:first-child {
+  padding-top: 0;
+}
+
+.zah-connection-field .zah-pref-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.zah-connection-field .zah-pref-input[hidden] {
+  display: none;
+}
+
+.zah-param-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.zah-pref-row .zah-param-toggle {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.zah-model-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-height: var(--zah-row-h);
+  margin-top: 8px;
+}
+
+.zah-model-head .zah-pref-heading {
+  margin: 0;
+}
+
+.zah-model-views {
+  display: flex;
+  gap: 2px;
+}
+
+.zah-model-view {
+  height: var(--zah-control-h-sm);
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--zah-radius-ctl);
+  background: transparent;
+  color: #5c5956;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.zah-model-view[aria-pressed="true"] {
+  border-color: #c9c6c4;
+  background: #f6f5f4;
+  color: #2b2a29;
+  font-weight: 600;
+}
+
+.zah-model-note {
+  font-size: 12px;
+  color: #767270;
+}
+
+.zah-model-note[hidden] {
+  display: none;
+}
+
+.zah-model-dirty-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #767270;
+}
+
+.zah-model-dirty-hint[hidden] {
+  display: none;
+}
+
+.zah-model-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  font-size: 12px;
+  color: #767270;
+}
+
+.zah-model-empty[hidden] {
+  display: none;
+}
+
+.zah-model-added-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: var(--zah-row-h);
+  border-bottom: 1px solid #e4e2e0;
+}
+
+.zah-model-added-row:last-child {
+  border-bottom: 0;
+}
+
+.zah-model-added-main {
+  display: flex;
+  flex: 1 1 160px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.zah-model-row-status {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-model-row-status[data-kind="ok"] {
+  color: #2b7a4b;
+}
+
+.zah-model-row-status[data-kind="danger"] {
+  color: #b3372b;
+}
+
+.zah-model-fetch-status {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: #b3372b;
+}
+
+.zah-model-fetch-status[hidden] {
+  display: none;
+}
+
+.zah-model-search-toolbar {
+  gap: 8px;
+  margin-top: 0;
+}
+
+.zah-model-search-toolbar .zah-model-search {
+  flex: 1 1 160px;
+}
+
+.zah-model-search-toolbar .zah-model-count {
+  flex: none;
+}
+
+.zah-model-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.zah-model-footer .zah-pref-hint {
+  font-size: 12px;
+}
+
+.zah-model-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--zah-control-h);
+  padding: 0 6px;
+  border: 1px solid #c9c6c4;
+  border-radius: var(--zah-radius-ctl);
+  font-size: 13px;
+  color: inherit;
+  background: #fff;
+}
+
+.zah-model-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.zah-model-count {
+  margin-right: auto;
+  font-size: 12px;
+  color: #5c5956;
+  white-space: nowrap;
+}
+
+.zah-pref-link {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #2f5ec4;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.zah-pref-link[hidden] {
+  display: none;
+}
+
+.zah-pref-link:hover:not(:disabled) {
+  color: #264da6;
+  text-decoration: underline;
+}
+
+.zah-model-list {
+  border-top: 1px solid #e4e2e0;
+  border-bottom: 1px solid #e4e2e0;
+}
+
+.zah-model-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: var(--zah-row-h);
+  border-bottom: 1px solid #e4e2e0;
+  cursor: pointer;
+}
+
+.zah-model-row:last-child {
+  border-bottom: 0;
+}
+
+.zah-model-row:hover:not(.zah-model-row--added) {
+  background: #fafaf9;
+}
+
+.zah-model-row--added {
+  background: #f6f5f4;
+  cursor: default;
+}
+
+.zah-model-row--added .zah-model-name,
+.zah-model-row--added .zah-model-sub {
+  color: #b8b4b1;
+}
+
+.zah-model-row input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #2f5ec4;
+}
+
+.zah-model-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.zah-model-sub {
+  min-width: 0;
+  color: #6d6a67;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* 「· 512K」不单独落到行首：长接口模型名折行时它跟着前一段一起走。 */
+.zah-model-sub-meta {
+  white-space: nowrap;
+}
+
+.zah-badge {
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--zah-radius-ctl);
+  background: #eaf0fa;
+  color: #2f5ec4;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.zah-badge--muted {
+  border: 1px solid #e4e2e0;
+  background: transparent;
+  color: #5c5956;
+}
+
+.zah-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.zah-pager[hidden] {
+  display: none;
+}
+
+.zah-pager button {
+  height: var(--zah-control-h-sm);
+  padding: 0 9px;
+  border: 1px solid #c9c6c4;
+  border-radius: var(--zah-radius-ctl);
+  background: #fff;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.zah-pager span {
+  min-width: 60px;
+  color: #5c5956;
+  font-size: 12px;
+  text-align: center;
+}
+
+.zah-pref-save {
+  background: #2f5ec4;
+  border-color: #2f5ec4;
+  color: #fff;
+  font-weight: 600;
+}
+
+.zah-pref-button:hover:not(:disabled),
+.zah-pager button:hover:not(:disabled) {
+  background: #f6f5f4;
+  border-color: #a8a4a1;
+}
+
+.zah-pref-save:hover:not(:disabled) {
+  background: #264da6;
+  border-color: #264da6;
+}
+
+.zah-pref-button[disabled],
+.zah-pref-save[disabled],
+.zah-pager button[disabled] {
+  color: #b8b4b1;
+  background: #f6f5f4;
+  cursor: default;
+}
+
+.zah-pref-link[disabled] {
+  color: #b8b4b1;
+  cursor: default;
+  text-decoration: none;
+}
+
+.zah-model-search:disabled,
+.zah-pref-input:disabled {
+  color: #b8b4b1;
+  background: #f6f5f4;
+}
+
+.zah-pref-input,
+.zah-pref-textarea,
+.zah-model-search,
+.zah-pref-button,
+.zah-pref-save,
+.zah-pref-link,
+.zah-pager button,
+.zah-model-row,
+.zah-badge {
+  transition:
+    border-color var(--zah-pref-dur) var(--zah-pref-ease),
+    background var(--zah-pref-dur) var(--zah-pref-ease),
+    color var(--zah-pref-dur) var(--zah-pref-ease),
+    box-shadow var(--zah-pref-dur) var(--zah-pref-ease);
+}
+
+/* 原生下拉打开时按 select 的计算样式逐帧同步选项，过渡 background/color 会让选项反复重建、悬停灰高亮闪动。见 docs/agents/seam2/endpoint-select-hover.md。 */
+.zah-pref-select {
+  transition:
+    border-color var(--zah-pref-dur) var(--zah-pref-ease),
+    box-shadow var(--zah-pref-dur) var(--zah-pref-ease);
+}
+
+.zah-model-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--zah-radius-ctl);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.zah-model-row-main:focus-visible,
+.zah-dialog-actions button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(47, 94, 196, 0.28);
+}
+
+.zah-model-added-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.zah-model-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px solid #e4e2e0;
+  border-radius: 6px;
+  background: #f6f5f4;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-model-undo-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.zah-model-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 16px;
+  border-left: 1px solid #e4e2e0;
+}
+
+.zah-model-detail > .zah-pref-heading {
+  margin: 0;
+}
+
+.zah-model-detail-id {
+  overflow-wrap: anywhere;
+  color: #2b2a29;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.zah-model-detail-summary {
+  font-size: 12px;
+  color: #2b2a29;
+}
+
+.zah-config-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #e4e2e0;
+  border-radius: 6px;
+  background: #faf9f8;
+}
+
+.zah-config-summary[hidden] {
+  display: none;
+}
+
+.zah-config-summary-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.zah-config-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.zah-config-summary-label {
+  flex: 0 0 auto;
+  color: #5c5956;
+}
+
+.zah-config-summary-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #2b2a29;
+}
+
+.zah-config-summary-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.zah-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(43, 42, 41, 0.32);
+}
+
+.zah-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  padding: 16px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(43, 42, 41, 0.24);
+}
+
+.zah-dialog-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2b2a29;
+}
+
+.zah-dialog p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #5c5956;
+}
+
+.zah-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* 模型区工具行与字段行同轴：宽屏落到控件列，窄屏回到左边缘。 */
+.zah-model-add > .zah-model-toolbar,
+.zah-model-add > .zah-model-footer {
+  margin-inline-start: calc(var(--zah-label-col) + var(--zah-label-gap));
+}
+
+/* 窄屏：标签单行成列，控件回到左边缘。 */
+@media (max-width: 620px) {
+  .zah-pref-label {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .zah-pref-label > span:first-child {
+    padding-top: 0;
+  }
+
+  .zah-pref-field > :not(.zah-pref-label),
+  .zah-connection-field > :not(.zah-pref-label),
+  .zah-model-add > .zah-model-toolbar,
+  .zah-model-add > .zah-model-footer {
+    margin-inline-start: 0;
+  }
+}

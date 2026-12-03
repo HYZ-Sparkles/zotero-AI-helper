@@ -1,0 +1,79 @@
+{
+  "name": "zotero-ai-helper",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Zotero 10 PDF Reader 内基于 OpenAI 兼容模型的 AI 问答侧边栏",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HYZ-Sparkles/zotero-AI-helper.git"
+  },
+  "author": "HYZ-Sparkles",
+  "homepage": "https://github.com/HYZ-Sparkles/zotero-AI-helper",
+  "license": "AGPL-3.0-or-later",
+  "config": {
+    "addonName": "Zotero AI Helper",
+    "addonID": "zotero-ai-helper@local.invalid",
+    "addonRef": "zoteroaihelper",
+    "addonInstance": "ZoteroAIHelper",
+    "prefsPrefix": "extensions.zotero.zoteroaihelper"
+  },
+  "scripts": {
+    "start": "zotero-plugin serve",
+    "build": "node scripts/sync-katex.mjs && zotero-plugin build && tsc --noEmit",
+    "lint:check": "prettier --check . && eslint .",
+    "lint:fix": "prettier --write . && eslint . --fix",
+    "release": "zotero-plugin release",
+    "test": "zotero-plugin test",
+    "test:seam1": "vitest run test/seam1",
+    "test:e2e": "node scripts/e2e.mjs",
+    "test:all": "npm run test:seam1 && npm run test:e2e",
+    "seam2": "node scripts/seam2/run.mjs",
+    "sync:katex": "node scripts/sync-katex.mjs",
+    "update-deps": "npm update --save"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.0",
+    "katex": "^0.19.1",
+    "marked": "^18.3.0",
+    "zotero-plugin-toolkit": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.6",
+    "@zotero-plugin/eslint-config": "^0.6.10",
+    "chai": "^6.3.0",
+    "eslint": "^10.15.0",
+    "mocha": "^12.0.3",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "zotero-plugin-scaffold": "^0.9.4",
+    "zotero-types": "^4.1.3"
+  },
+  "prettier": {
+    "printWidth": 80,
+    "tabWidth": 2,
+    "endOfLine": "lf",
+    "overrides": [
+      {
+        "files": [
+          "*.xhtml"
+        ],
+        "options": {
+          "htmlWhitespaceSensitivity": "css"
+        }
+      }
+    ]
+  },
+  "overrides": {
+    "typescript-eslint": {
+      "typescript": "6.0.3"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@swc/core@1.16.22": true,
+    "es5-ext@0.10.64": true
+  }
+}

@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI Helper 偏好面板 · 交互原型</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --bg-subtle: #f6f5f4;
+        --bg-pressed: #eceae8;
+        --border: #c9c6c4;
+        --hairline: #e4e2e0;
+        --strong: #a8a4a1;
+        --text: #1c1c1c;
+        --secondary: #5c5956;
+        --tertiary: #767270;
+        --disabled: #b8b4b1;
+        --accent: #2f5ec4;
+        --accent-hover: #264da6;
+        --accent-subtle: #eaf0fa;
+        --accent-ring: rgba(47, 94, 196, 0.28);
+        --danger: #b3372b;
+        --danger-bg: #fbeceb;
+        --warning: #8a5a00;
+        --success: #2b7a4b;
+        --r-sm: 4px;
+        --r-md: 6px;
+        --r-lg: 8px;
+        --dur: 120ms;
+        --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+        --font:
+          "Segoe UI", "Segoe UI Variable Text", -apple-system, "PingFang SC",
+          "Microsoft YaHei UI", Arial, sans-serif;
+        --mono: "Cascadia Code", Consolas, Menlo, monospace;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        :root {
+          --dur: 0ms;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px;
+        background: #eeece9;
+        color: var(--text);
+        font: 13px/1.5 var(--font);
+      }
+      .pane {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 24px 28px 32px;
+        background: var(--bg);
+        border: 1px solid var(--hairline);
+        border-radius: 12px;
+        box-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.05),
+          0 10px 40px rgba(0, 0, 0, 0.07);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 20px;
+        font-weight: 650;
+        letter-spacing: -0.2px;
+      }
+      .lead {
+        margin: 0 0 24px;
+        color: var(--secondary);
+        font-size: 12px;
+      }
+      h2 {
+        margin: 24px 0 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--hairline);
+        font-size: 13px;
+        font-weight: 650;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      h2 .num {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--accent-subtle);
+        color: var(--accent);
+        font-size: 11px;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+      }
+      .field {
+        margin-bottom: 12px;
+      }
+      .field > label {
+        display: block;
+        margin-bottom: 5px;
+        font-size: 12px;
+        color: var(--secondary);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .row > .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      input[type="text"],
+      input[type="password"],
+      select,
+      textarea {
+        width: 100%;
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        background: var(--bg);
+        color: inherit;
+        font: 13px var(--font);
+        transition:
+          border-color var(--dur),
+          box-shadow var(--dur);
+      }
+      textarea {
+        height: auto;
+        padding: 8px 10px;
+        font: 12px var(--mono);
+        resize: vertical;
+      }
+      input:focus,
+      select:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-ring);
+      }
+      input:disabled {
+        background: var(--bg-subtle);
+        color: var(--disabled);
+      }
+      button {
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        background: var(--bg);
+        color: var(--text);
+        font: 13px var(--font);
+        cursor: pointer;
+        transition:
+          background var(--dur),
+          border-color var(--dur),
+          color var(--dur);
+        white-space: nowrap;
+      }
+      button:hover:not(:disabled) {
+        background: var(--bg-subtle);
+        border-color: var(--strong);
+      }
+      button:active:not(:disabled) {
+        background: var(--bg-pressed);
+      }
+      button:disabled {
+        color: var(--disabled);
+        cursor: default;
+        opacity: 0.7;
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+        font-weight: 600;
+      }
+      button.primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+      button.link {
+        border: 0;
+        background: none;
+        color: var(--accent);
+        padding: 0 4px;
+        height: auto;
+      }
+      button.link:hover:not(:disabled) {
+        background: none;
+        text-decoration: underline;
+      }
+      button.icon {
+        width: 32px;
+        padding: 0;
+        font-size: 14px;
+      }
+      button.danger {
+        color: var(--danger);
+        border-color: #d9bab6;
+      }
+      .hint {
+        margin: 5px 0 0;
+        font-size: 11px;
+        color: var(--tertiary);
+      }
+      .status {
+        min-height: 18px;
+        margin: 8px 0 0;
+        font-size: 12px;
+        color: var(--secondary);
+      }
+      .status[data-kind="ok"] {
+        color: var(--success);
+      }
+      .status[data-kind="warn"] {
+        color: var(--warning);
+      }
+      .status[data-kind="danger"] {
+        color: var(--danger);
+      }
+
+      .section-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .search-wrap {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+      }
+      .search-wrap input {
+        padding-left: 30px;
+      }
+      .search-wrap::before {
+        content: "";
+        position: absolute;
+        left: 11px;
+        top: 10px;
+        width: 10px;
+        height: 10px;
+        border: 1.5px solid var(--tertiary);
+        border-radius: 50%;
+        pointer-events: none;
+      }
+      .search-wrap::after {
+        content: "";
+        position: absolute;
+        left: 21px;
+        top: 20px;
+        width: 6px;
+        height: 1.5px;
+        background: var(--tertiary);
+        transform: rotate(45deg);
+        pointer-events: none;
+      }
+      .count {
+        font-size: 12px;
+        color: var(--secondary);
+        white-space: nowrap;
+      }
+      .list {
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        overflow: hidden;
+      }
+      .list-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        background: var(--bg-subtle);
+        border-bottom: 1px solid var(--hairline);
+        font-size: 11px;
+        color: var(--secondary);
+      }
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--hairline);
+        cursor: pointer;
+        transition: background var(--dur);
+      }
+      .item:last-child {
+        border-bottom: 0;
+      }
+      .item:hover {
+        background: #fafaf9;
+      }
+      .item.added {
+        background: var(--bg-subtle);
+        cursor: default;
+      }
+      .item.added .name,
+      .item.added .sub {
+        color: var(--disabled);
+      }
+      .item input[type="checkbox"] {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: var(--accent);
+        flex: none;
+      }
+      .item .main {
+        flex: 1;
+        min-width: 0;
+      }
+      .item .name {
+        display: block;
+        font-weight: 600;
+        font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .item .sub {
+        display: block;
+        font: 11px var(--mono);
+        color: var(--tertiary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+      }
+      .item .tags {
+        display: flex;
+        gap: 4px;
+        flex: none;
+      }
+      .tag {
+        padding: 1px 6px;
+        border-radius: 10px;
+        font-size: 10px;
+        line-height: 17px;
+        background: var(--accent-subtle);
+        color: var(--accent);
+        white-space: nowrap;
+      }
+      .tag.neutral {
+        background: var(--bg-pressed);
+        color: var(--secondary);
+      }
+      .tag.muted {
+        background: transparent;
+        color: var(--disabled);
+        border: 1px solid var(--hairline);
+      }
+      .pager {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .pager button {
+        height: 26px;
+        padding: 0 9px;
+        font-size: 12px;
+      }
+      .pager span {
+        font-size: 12px;
+        color: var(--secondary);
+        min-width: 60px;
+        text-align: center;
+      }
+
+      details.advanced {
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        padding: 0 12px;
+      }
+      details.advanced > summary {
+        padding: 10px 0;
+        cursor: pointer;
+        font-size: 12px;
+        color: var(--secondary);
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      details.advanced > summary::-webkit-details-marker {
+        display: none;
+      }
+      details.advanced > summary::before {
+        content: "▸";
+        color: var(--tertiary);
+        transition: transform var(--dur);
+      }
+      details.advanced[open] > summary::before {
+        transform: rotate(90deg);
+      }
+      .advanced-body {
+        padding: 4px 0 14px;
+        border-top: 1px solid var(--hairline);
+      }
+      .param-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .param input {
+        font: 12px var(--mono);
+      }
+      .param .toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+        font-size: 11px;
+        color: var(--secondary);
+      }
+      .param .toggle input {
+        width: auto;
+        height: auto;
+        accent-color: var(--accent);
+      }
+      .notice {
+        margin-top: 12px;
+        padding: 8px 10px;
+        border: 1px solid #e5d2a8;
+        border-radius: var(--r-md);
+        background: #fdf8ec;
+        color: var(--warning);
+        font-size: 11px;
+      }
+      .footer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 24px;
+        padding-top: 16px;
+        border-top: 1px solid var(--hairline);
+      }
+      .footer .spacer {
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pane">
+      <h1>AI Helper</h1>
+      <p class="lead">填接口 → 自动拉模型 → 勾选想要的 → 开始提问</p>
+
+      <h2><span class="num">1</span>连接</h2>
+      <div class="field">
+        <label>当前配置</label>
+        <div class="row">
+          <select class="grow" id="profileSelect">
+            <option>DeepSeek 官方</option>
+            <option>Kimi 官方</option>
+          </select>
+          <button id="addProfile">新增</button>
+          <button class="danger" id="delProfile">删除</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>接口地址</label>
+        <div class="row">
+          <select class="grow" id="endpointSelect">
+            <option value="https://api.deepseek.com/v1">
+              DeepSeek 官方 — api.deepseek.com
+            </option>
+            <option value="https://api.moonshot.cn/v1">
+              Kimi 官方 — api.moonshot.cn
+            </option>
+            <option value="https://open.bigmodel.cn/api/paas/v4">
+              智谱 GLM — open.bigmodel.cn
+            </option>
+            <option value="https://dashscope.aliyuncs.com/compatible-mode/v1">
+              通义千问 — DashScope 兼容模式
+            </option>
+            <option value="https://api.siliconflow.cn/v1">
+              硅基流动 — api.siliconflow.cn
+            </option>
+            <option value="https://api.openai.com/v1">
+              OpenAI 官方（需代理）
+            </option>
+            <option value="https://openrouter.ai/api/v1">
+              OpenRouter（需代理）
+            </option>
+            <option value="custom">自定义…</option>
+          </select>
+          <button id="refetch" title="重新拉取模型">重新拉取</button>
+        </div>
+        <p class="hint" id="endpointHint">
+          GET https://api.deepseek.com/v1/models
+        </p>
+      </div>
+      <div class="field">
+        <label>密钥</label>
+        <div class="row">
+          <input
+            class="grow"
+            type="password"
+            id="keyInput"
+            value="sk-this-is-a-demo-key"
+          />
+          <button class="icon" id="eye" title="显示 / 隐藏密钥">◉</button>
+        </div>
+        <p class="hint">已加密保存 · 留空表示不修改</p>
+      </div>
+      <div class="row">
+        <button class="primary" id="save">保存连接</button>
+        <button id="test">测试连接</button>
+      </div>
+      <p class="status" id="connStatus" data-kind="ok">已自动拉取 103 个模型</p>
+
+      <h2><span class="num">2</span>模型</h2>
+      <div class="section-bar">
+        <div class="search-wrap">
+          <input type="text" id="search" placeholder="搜索模型名或 ID" />
+        </div>
+        <span class="count" id="count">共 103 个 · 已选 0 个</span>
+        <button class="link" id="selectAll">全选当前结果</button>
+        <button class="link" id="clearAll">清空选择</button>
+      </div>
+      <div class="list">
+        <div class="list-head">
+          <span>勾选想要的模型，添加后即可在侧边栏切换</span>
+        </div>
+        <div id="items"></div>
+      </div>
+      <div class="pager">
+        <button id="prev">上一页</button><span id="pageInfo">1 / 13</span
+        ><button id="next">下一页</button>
+      </div>
+      <div class="row" style="margin-top: 10px">
+        <button class="primary" id="addModels">添加勾选的模型</button>
+        <button id="defaultModel">设为默认</button>
+        <span class="hint" style="margin: 0"
+          >鼠标停在标签上可看完整能力说明</span
+        >
+      </div>
+      <p class="status" id="modelStatus"></p>
+
+      <h2><span class="num">3</span>高级设置</h2>
+      <details class="advanced" open>
+        <summary>已按读文献场景预填推荐值 · 取消勾选即不发送该参数</summary>
+        <div class="advanced-body">
+          <div class="param-grid">
+            <div class="param">
+              <label>temperature</label>
+              <input type="text" value="0.2" data-param />
+              <div class="toggle">
+                <input type="checkbox" checked data-send /> 发送此参数
+              </div>
+            </div>
+            <div class="param">
+              <label>max_tokens</label>
+              <input type="text" value="4096" data-param />
+              <div class="toggle">
+                <input type="checkbox" checked data-send /> 发送此参数
+              </div>
+            </div>
+            <div class="param">
+              <label>top_p</label>
+              <input type="text" value="1" data-param />
+              <div class="toggle">
+                <input type="checkbox" checked data-send /> 发送此参数
+              </div>
+            </div>
+          </div>
+          <div class="notice">
+            少数推理模型不接受 temperature /
+            top_p。若接口报错提示参数不支持，回到这里取消勾选对应项即可；清空输入框同样等于不发送。
+          </div>
+        </div>
+      </details>
+
+      <h2><span class="num">4</span>数据清理</h2>
+      <div class="row">
+        <button class="danger">清空全部对话</button
+        ><span class="hint" style="margin: 0">包含回收站，模型配置会保留</span>
+      </div>
+
+      <div class="footer">
+        <span class="spacer"></span
+        ><span class="hint" style="margin: 0"
+          >原型 · 仅演示布局与交互，不写入任何配置</span
+        >
+      </div>
+    </div>
+
+    <script>
+      const NAMES = [
+        [
+          "DeepSeek V4.1 Flash",
+          "deepseek-v4.1-flash",
+          128000,
+          true,
+          true,
+          ["low", "medium", "high"],
+        ],
+        [
+          "DeepSeek V4 Pro",
+          "deepseek-v4-pro",
+          128000,
+          true,
+          true,
+          ["low", "medium", "high"],
+        ],
+        ["Kimi K2.5", "kimi-k2.5", 256000, true, true, []],
+        [
+          "GLM-4.6",
+          "glm-4.6",
+          200000,
+          true,
+          true,
+          ["minimal", "low", "medium", "high"],
+        ],
+        ["Qwen3 Max", "qwen3-max", 262144, false, true, []],
+        [
+          "GPT-6.1 Sol",
+          "gpt-6.1-sol",
+          400000,
+          true,
+          true,
+          ["low", "medium", "high"],
+        ],
+        ["", "deepseek-chat", 64000, false, false, []],
+        ["", "moonshot-v1-8k", 8000, false, false, []],
+      ];
+      const models = NAMES.map(
+        ([displayName, id, ctx, image, reasoning, levels], i) => ({
+          id,
+          displayName,
+          ctx,
+          image,
+          reasoning,
+          levels,
+          added: i === 0 || i === 2,
+        }),
+      );
+      for (let i = models.length; i < 103; i++) {
+        const id = `provider/model-${String(i + 1).padStart(3, "0")}`;
+        models.push({
+          id,
+          displayName: "",
+          ctx: i % 3 === 0 ? 32000 : undefined,
+          image: i % 7 === 0,
+          reasoning: i % 4 !== 0,
+          levels: [],
+          added: false,
+        });
+      }
+
+      const PAGE = 8;
+      let page = 0;
+      const selected = new Set();
+      const $ = (id) => document.getElementById(id);
+
+      function tags(m) {
+        const out = [];
+        if (m.ctx)
+          out.push(`<span class="tag">${Math.round(m.ctx / 1000)}K</span>`);
+        if (m.image) out.push(`<span class="tag">图片</span>`);
+        if (m.reasoning) out.push(`<span class="tag">思考</span>`);
+        if (!m.ctx && !m.image && !m.reasoning)
+          out.push(`<span class="tag muted">仅 ID · 能力未知</span>`);
+        return out.join("");
+      }
+
+      function fullHint(m) {
+        const parts = [
+          `接口模型名 ${m.id}`,
+          m.ctx ? `上下文窗口 ${m.ctx} tokens` : "上下文窗口未提供",
+          m.image ? "支持图片输入" : "不含图片输入",
+          m.reasoning ? "已声明思考能力" : "未声明思考能力",
+        ];
+        if (m.levels.length) parts.push(`可用思考档位 ${m.levels.join(" / ")}`);
+        return parts.join(" · ");
+      }
+
+      function filtered() {
+        const q = $("search").value.trim().toLowerCase();
+        return models.filter(
+          (m) =>
+            !q ||
+            m.id.toLowerCase().includes(q) ||
+            m.displayName.toLowerCase().includes(q),
+        );
+      }
+
+      function render() {
+        const rows = filtered();
+        const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+        page = Math.min(page, pages - 1);
+        const slice = rows.slice(page * PAGE, page * PAGE + PAGE);
+        $("items").innerHTML =
+          slice
+            .map((m, idx) => {
+              const i = models.indexOf(m);
+              const checked = selected.has(m.id) ? "checked" : "";
+              const disabled = m.added ? "disabled" : "";
+              const cls = m.added ? "item added" : "item";
+              const sub = m.displayName
+                ? m.id
+                : m.ctx || m.image || m.reasoning
+                  ? "接口模型名即显示名"
+                  : "仅返回 ID，能力按默认值处理";
+              return `<label class="${cls}" title="${fullHint(m).replace(/"/g, "&quot;")}" data-id="${m.id}">
+      <input type="checkbox" ${checked} ${disabled} data-idx="${i}" />
+      <span class="main"><span class="name">${m.displayName || m.id}${m.added ? " · 已添加" : ""}</span>
+        <span class="sub">${m.added ? "已添加，不重复创建" : sub}</span></span>
+      <span class="tags">${tags(m)}</span></label>`;
+            })
+            .join("") ||
+          `<div class="item" style="color:var(--tertiary);cursor:default">没有匹配的模型</div>`;
+        $("count").textContent =
+          `共 ${rows.length} 个 · 已选 ${selected.size} 个`;
+        $("pageInfo").textContent = `${page + 1} / ${pages}`;
+        $("prev").disabled = page === 0;
+        $("next").disabled = page >= pages - 1;
+        $("addModels").disabled = selected.size === 0;
+      }
+
+      $("items").addEventListener("change", (event) => {
+        const box = event.target;
+        if (box.type !== "checkbox") return;
+        const m = models[Number(box.dataset.idx)];
+        if (box.checked) selected.add(m.id);
+        else selected.delete(m.id);
+        render();
+      });
+      $("search").addEventListener("input", () => {
+        page = 0;
+        render();
+      });
+      $("prev").addEventListener("click", () => {
+        page--;
+        render();
+      });
+      $("next").addEventListener("click", () => {
+        page++;
+        render();
+      });
+      $("selectAll").addEventListener("click", () => {
+        for (const m of filtered()) if (!m.added) selected.add(m.id);
+        render();
+      });
+      $("clearAll").addEventListener("click", () => {
+        selected.clear();
+        render();
+      });
+      $("addModels").addEventListener("click", () => {
+        const count = selected.size;
+        for (const m of models) if (selected.has(m.id)) m.added = true;
+        selected.clear();
+        $("modelStatus").textContent =
+          `已添加 ${count} 个模型，可在侧边栏的模型菜单中切换`;
+        $("modelStatus").dataset.kind = "ok";
+        render();
+      });
+      $("eye").addEventListener("click", () => {
+        const input = $("keyInput");
+        input.type = input.type === "password" ? "text" : "password";
+        $("eye").textContent = input.type === "password" ? "◉" : "⊘";
+      });
+      $("endpointSelect").addEventListener("change", () => {
+        const value = $("endpointSelect").value;
+        $("endpointHint").textContent =
+          value === "custom"
+            ? "自定义地址：可填写任意 OpenAI 兼容的 /v1 根地址"
+            : `GET ${value}/models`;
+      });
+      document.querySelectorAll("[data-send]").forEach((box) => {
+        const input = box.closest(".param").querySelector("[data-param]");
+        box.addEventListener("change", () => {
+          input.disabled = !box.checked;
+        });
+      });
+      $("save").addEventListener("click", () => {
+        $("connStatus").textContent = "已保存，正在拉取模型列表…";
+        $("connStatus").dataset.kind = "";
+        window.setTimeout(() => {
+          $("connStatus").textContent = "已保存，自动拉取到 103 个模型";
+          $("connStatus").dataset.kind = "ok";
+        }, 420);
+      });
+      render();
+    </script>
+  </body>
+</html>

@@ -19,6 +19,18 @@
 
 只把 issues 提交到用户自己的 repo。绝不向 `mattpocock/skills`（这些 skills 的来源 repo）提交 issue，除非用户拥有它。在 fork 中，`gh` 可能默认指向上游 parent，因此在 session 的第一次 `gh issue create` 之前，先用 `gh repo view --json nameWithOwner` 检查目标；如果它不是用户的 repo，先与用户确认。
 
+## 关闭 spec 的判据
+
+关闭 spec issue 前必须同时满足以下三项，缺任一项**不关闭**（判据指针见 `AGENTS.md` 的仓库 guardrails）：
+
+1. `npm run test:all` 全绿：`test:seam1` + `test:e2e`（隔离 Zotero dev 实例、按退出码判定）。
+2. CI 的 `e2e` job 通过。缺 e2e 证据视为未完成，不能用 `lint:check` / `test:seam1` / `build` 全绿代替。
+3. `docs/agents/seam2-runbook.md` 与 `docs/agents/seam2/*.md` 中标注「需手工」的项已逐条记录结果（通过 / 不通过 / 待办 + 证据位置）；
+   确实需要人工制造条件的场景不伪称已自动化。
+
+关闭前按上方 **Close** 惯例发说明，并在 comment 里附上三项判据的证据链接（CI run、e2e 结果、runbook 手工项记录）；
+`code-review` 的 Spec 轴若发现完成标准未达成，verdict 必须写 BLOCK，不得 OK with notes。
+
 ## Pull requests 作为 triage surface
 
 **PRs as a request surface: no.** _（如果这个 repo 把 external PRs 当作 feature requests，则设为 `yes`；`/triage` 会读取这个 flag。）_

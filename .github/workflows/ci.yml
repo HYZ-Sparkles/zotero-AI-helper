@@ -1,0 +1,77 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - master
+      - impl/**
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fix line endings
+        run: git config core.autocrlf false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting and lint
+        run: npm run lint:check
+
+      - name: Run request pipeline tests
+        run: npm run test:seam1
+
+      - name: Build and typecheck
+        run: npm run build
+
+  e2e:
+    name: "e2e: 隔离 Zotero dev 实例"
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install isolated Zotero dev instance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'zotero-setup.exe'
+          $url = 'https://www.zotero.org/download/client/dl?platform=win-x64&channel=beta'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          if (-not (Test-Path $installer) -or (Get-Item $installer).Length -lt 1MB) {
+            throw "Zotero 安装包下载失败或文件不完整：$installer"
+          }
+          $target = 'C:\zotero-dev'
+          Start-Process -FilePath $installer -ArgumentList '/S', "/D=$target" -Wait
+          $exe = Join-Path $target 'zotero.exe'
+          if (-not (Test-Path $exe)) {
+            throw "静默安装后未找到 $exe：hosted runner 无法安装隔离 Zotero dev 实例"
+          }
+          "ZOTERO_PLUGIN_ZOTERO_BIN_PATH=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run end-to-end tests
+        run: npm run test:e2e

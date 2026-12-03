@@ -1,2 +1,5 @@
 # 钩子脚本必须保持 LF：CRLF 会让 #!/bin/sh 失效
 .githooks/* text eol=lf
+
+# prettier 用 endOfLine: lf；强制 checkout 为 LF，避免 core.autocrlf 造成的假告警
+* text=auto eol=lf

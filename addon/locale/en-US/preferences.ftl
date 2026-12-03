@@ -1,0 +1,1 @@
+pref-help = { $name } Build { $version } { $time }

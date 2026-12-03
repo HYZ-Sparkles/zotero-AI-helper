@@ -1,0 +1,25 @@
+<linkset>
+  <html:link rel="localization" href="__addonRef__-preferences.ftl" />
+  <html:link
+    rel="stylesheet"
+    href="chrome://__addonRef__/content/preferences.css"
+  />
+</linkset>
+<groupbox
+  onload="Zotero.__addonInstance__.hooks.onPrefsEvent('load', { window })"
+>
+  <html:div id="zah-connection-slot"></html:div>
+
+  <html:div id="zah-models-slot"></html:div>
+  <html:div
+    id="zah-diagnostics-status"
+    class="zah-pref-status"
+    role="status"
+  ></html:div>
+</groupbox>
+<vbox>
+  <html:label
+    data-l10n-id="pref-help"
+    data-l10n-args='{"time": "__buildTime__","name": "__addonName__","version": "__buildVersion__"}'
+  ></html:label>
+</vbox>
