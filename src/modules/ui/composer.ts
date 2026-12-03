@@ -16,6 +16,7 @@ export interface ComposerHandlers {
   /** 粘贴或文件选择得到的图片，交给输入层的格式 / 数量 / 压缩流程。 */
   addImageFiles?(files: File[]): void;
   removeImage?(hash: string): void;
+  onRemoveSelection?(): void;
   imageThumbnail?(hash: string): Promise<string | null>;
 }
 
@@ -88,9 +89,7 @@ function modelText(state: PanelState): string {
  * 输入区渲染 = f(state)：DOM 骨架只建一次，之后每次只同步文本、图标与
  * 可用态，避免每次流式增量重建 textarea 造成光标丢失。
  */
-export type ComposerRenderer = ((state: PanelState) => void) & {
-  dispose: () => void;
-};
+export type ComposerRenderer = (state: PanelState) => void;
 
 export function createComposer(
   root: HTMLElement,
@@ -144,7 +143,9 @@ export function createComposer(
   footer.append(status, modelButton);
 
   root.append(notice, chipsRoot, unknown, toolbar, textarea, footer);
-  const selectionChipRow = createSelectionChipRow(root);
+  const selectionChipRow = createSelectionChipRow(root, {
+    onRemoveSelection: () => handlers.onRemoveSelection?.(),
+  });
   root.insertBefore(selectionChipRow, toolbar);
 
   let composing = false;
@@ -266,6 +267,7 @@ export function createComposer(
     }
 
     renderChips(draftImageChips(composer.draft, multimodal));
+    selectionChipRow.render(composer.draft.selection);
 
     sendSlot.dataset.streaming = String(composer.streaming);
     sendButton.disabled = !composer.sendEnabled;
@@ -296,9 +298,5 @@ export function createComposer(
     fullTextToggle.disabled = !handlers.setCarryFullText || composer.streaming;
   };
 
-  const dispose = () => {
-    selectionChipRow.dispose();
-  };
-
-  return Object.assign(render, { dispose });
+  return render;
 }

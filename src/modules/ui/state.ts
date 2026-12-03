@@ -57,7 +57,7 @@ export interface ModelChoice {
   modelId: string;
   modelName: string;
   showReasoning: boolean;
-  /** 决定草稿与历史图片能否发送，也决定思考条是否出现。 */
+  /** 决定草稿与历史图片能否发送；非多模态模型下图片标为未发送。 */
   multimodal: boolean;
 }
 

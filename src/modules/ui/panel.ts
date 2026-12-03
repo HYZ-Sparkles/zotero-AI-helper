@@ -30,18 +30,16 @@ import {
   logError,
   logKeyDecryptFailure,
 } from "../pipeline/errors";
-import {
-  selectionQuestionContext,
-  setDraftSelection,
-  takeDraftSelection,
-} from "../context/materials";
+import { selectionQuestionContext } from "../context/materials";
 import {
   addImages,
   emptyDraft,
   fromRetracted,
   removeImage,
+  withSelection,
   withText,
   type Draft,
+  type Selection,
 } from "../draft/draft";
 import {
   cacheFullText,
@@ -61,6 +59,7 @@ import {
   readProfilesRevision,
   writeLastProfileId,
 } from "../profiles/store";
+import type { Transport } from "../pipeline/transport";
 import { createAbortController } from "../../utils/abort";
 import { createComposer, parseComposerCommand } from "./composer";
 import {
@@ -96,6 +95,8 @@ export interface PanelContext {
   title: string;
   abstract: string;
   setHeaderTitle(title: string): void;
+  /** 请求注入点，缺省走真实 HTTP；e2e 用它截获面板发出的请求体。 */
+  transport?: Transport;
 }
 
 export interface PanelHandle {
@@ -107,6 +108,8 @@ export interface PanelActivation {
   focusComposer(): void;
   startNewConversation(): void;
   openConversationList(): void;
+  /** 划选「问 AI」把选中文字放进草稿；null 清空草稿里的选中文字。 */
+  setDraftSelection(selection: Selection | null): void;
 }
 
 const activations = new WeakMap<HTMLElement, PanelActivation>();
@@ -373,6 +376,10 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       session.draft = removeImage(session.draft, hash);
       render();
     },
+    onRemoveSelection: () => {
+      session.draft = withSelection(session.draft, null);
+      render();
+    },
     imageThumbnail,
   });
 
@@ -575,7 +582,6 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
           ? await getPageText(readerPdfDocument(win), selection.pageLabels)
           : {},
       );
-      setDraftSelection(context.body, session.draft.selection);
       session.unknownCommand = null;
       session.pending = { content: "", reasoning: "" };
       session.pendingQuestion = null;
@@ -803,11 +809,11 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     session.streaming = true;
     session.pending = { content: "", reasoning: "" };
     session.pendingQuestion = null;
+    const selection = session.draft.selection;
     session.pendingImages = imageEntries;
     session.draft = emptyDraft();
     session.unknownCommand = null;
     session.notice = null;
-    const selection = takeDraftSelection(context.body);
     render();
 
     try {
@@ -818,6 +824,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
         apiKey,
         question: text,
         pageTexts: selection?.pageTexts,
+        transport: context.transport,
         attachment: {
           title: context.title,
           abstract: context.abstract,
@@ -948,6 +955,10 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     focusComposer,
     startNewConversation,
     openConversationList,
+    setDraftSelection: (selection) => {
+      session.draft = withSelection(session.draft, selection);
+      render();
+    },
   });
   panelResets.add(resetAfterClearAll);
 
@@ -972,7 +983,6 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       conversationList.close();
       modelMenu.close();
       thread.dispose();
-      composer.dispose();
       // 被更新的一次挂载接管后，旧 handle 不得再动共享容器。
       if (threadRoot.dataset.zahMount === mountId) {
         threadRoot.replaceChildren();

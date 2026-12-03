@@ -35,11 +35,8 @@ import {
   writeProfiles,
 } from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
-import {
-  draftSelection,
-  selectionQuestionContext,
-  type SelectionMaterial,
-} from "../../src/modules/context/materials";
+import { selectionQuestionContext } from "../../src/modules/context/materials";
+import type { Selection } from "../../src/modules/draft/draft";
 import { parseComposerCommand } from "../../src/modules/ui/composer";
 import type { PanelHandle } from "../../src/modules/ui/panel";
 import { mountPanel } from "../../src/modules/ui/panel";
@@ -214,7 +211,7 @@ function send(input: {
   conversation: Conversation;
   question: string;
   transport: Transport;
-  selection?: SelectionMaterial;
+  selection?: Selection;
   signal?: AbortSignal;
   onUpdate?: (progress: { content: string; reasoning: string }) => void;
 }) {
@@ -310,17 +307,29 @@ function mountBody(win: any): HTMLElement {
   return host;
 }
 
-async function waitForDraftSelection(
-  body: HTMLElement,
-): Promise<SelectionMaterial> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const material = draftSelection(body);
-    if (material) {
-      return material;
+async function until(predicate: () => boolean, message: string): Promise<void> {
+  for (let attempt = 0; attempt < 150; attempt++) {
+    if (predicate()) {
+      return;
     }
     await Zotero.Promise.delay(20);
   }
-  throw new Error("撤回后草稿没有回填选段材料");
+  throw new Error(message);
+}
+
+/** 等面板发出提问请求，取回那条请求的 user 消息正文。 */
+async function untilLastUserMessage(bodies: any[]): Promise<string> {
+  const sent: any[] = [];
+  await until(() => {
+    sent.splice(
+      0,
+      sent.length,
+      ...bodies.filter((body) => body.stream !== false),
+    );
+    return sent.length > 0;
+  }, "面板没有发出提问请求");
+  const messages = sent[sent.length - 1].messages;
+  return String(messages[messages.length - 1].content);
 }
 
 describe("/retry 与所见即所得历史（Seam 2a）", function () {
@@ -557,7 +566,7 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       const profile = createProfile({
         name: "Seam2 撤回页全文",
         baseURL: "http://127.0.0.1:8787/v1",
-        keyCipher: "oskv1:seam2-retry-page",
+        keyCipher: "seam2-retry-page",
       });
       const model = createModel({
         modelName: "seam2-echo",
@@ -569,6 +578,7 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       await writeProfiles(profiles);
       writeLastProfileId(profile.id);
 
+      const run = routedTransport("忽略");
       handle = await mountPanel({
         body,
         attachmentKey: key,
@@ -576,6 +586,7 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
         title: "注意力机制综述",
         abstract: "本文综述注意力机制。",
         setHeaderTitle() {},
+        transport: run.transport,
       });
 
       const textarea = body.querySelector<HTMLTextAreaElement>(".zah-textarea");
@@ -586,26 +597,18 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       textarea!.dispatchEvent(new win.Event("input", { bubbles: true }));
       sendButton!.click();
 
-      const material = await waitForDraftSelection(body);
-      expect(material.text).to.equal(SELECTED_TEXT);
-      expect(material.pageLabels).to.deep.equal([3]);
-      expect(textarea!.value, "草稿没有回填撤回的提问").to.equal("第二问");
-      const pageText = material.pageTexts[3];
-      expect(pageText, "回填草稿丢了所在页全文").to.be.a("string");
-      expect(pageText).to.contain(PAGE_3_MARKER);
+      await until(() => textarea!.value === "第二问", "草稿没有回填撤回的提问");
+      expect(
+        body.querySelector(".zah-selection-chip-label")?.textContent,
+        "回填草稿丢了选中文字 chip",
+      ).to.contain("选中文字 · 第 3 页");
 
-      const run = routedTransport("忽略");
-      await send({
-        conversation: emptyConversation(),
-        question: textarea!.value,
-        transport: run.transport,
-        selection: material,
-      });
-      const lastUser = String(
-        run.bodies[0].messages[run.bodies[0].messages.length - 1].content,
-      );
+      sendButton!.click();
+
+      const lastUser = await untilLastUserMessage(run.bodies);
       expect(lastUser, "重发的请求体没有页全文块").to.contain("第 3 页全文：");
       expect(lastUser).to.contain(PAGE_3_MARKER);
+      expect(lastUser).to.contain(SELECTED_TEXT);
     } finally {
       handle?.dispose();
       body.remove();

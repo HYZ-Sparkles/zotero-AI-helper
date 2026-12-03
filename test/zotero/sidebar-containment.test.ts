@@ -1,7 +1,5 @@
 // Q1 验收：AI Helper section 的滚动链隔离与高度撑满；合成 WheelEvent 不触发浏览器
 // 默认滚动链，宿主 scrollTop 断言仅作回归保护，真实滚轮手感见 seam2-runbook。
-import { createComposer } from "../../src/modules/ui/composer";
-import { createSelectionChipRow } from "../../src/modules/ui/selectionChip";
 import { createThread } from "../../src/modules/ui/thread";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
@@ -261,23 +259,6 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
       expect(removed.slice().sort(), "注册与注销未配对").to.deep.equal(
         added.slice().sort(),
       );
-    });
-
-    it("createComposer 与 createSelectionChipRow 的 dispose 可安全调用", function () {
-      const doc: Document = win.document;
-      const root = doc.createElement("div");
-      const render = createComposer(root, {
-        onDraft() {},
-        onSend() {},
-        onStop() {},
-      });
-      expect(typeof render, "渲染函数契约被破坏").to.equal("function");
-      expect(typeof render.dispose).to.equal("function");
-      render.dispose();
-
-      const row = createSelectionChipRow(doc.createElement("div"));
-      expect(typeof row.dispose).to.equal("function");
-      row.dispose();
     });
   });
 });
