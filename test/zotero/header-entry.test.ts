@@ -1,6 +1,6 @@
 // Seam 2a：宿主把 section 的 paneID 命名空间化，标题节点是 `.head .title`。
 // 两处取错都会让入口静默失效：标题点击打不开对话列表，划选「问 AI」找不到 section 主体。
-// 依据见 docs/adr/0001「section 的 paneID 被宿主命名空间化」。
+// 依据见 docs/agents/zotero-host-constraints.md「section 的 paneID 被宿主命名空间化」。
 import { sectionHost } from "../../src/modules/lifecycle/readerSection";
 
 const PDF_BASE64 =

@@ -5,7 +5,7 @@
 只能手工的是真实点击 header 标题与加号、流式中新建先停止、重启后切回对话恢复当时模型，
 对应下表四行（`对话列表 popover`、`两种新建入口`、`流式中新建`、`模型记忆与重启`）。
 标题点击依赖宿主 section header 的 `collapsible-section .head .title`（Zotero 10.0.8 没有 `.label` 节点），
-见 `docs/adr/0001` 的「section header 的标题节点是 `.head .title`」；监听是否挂上、点击是否真的开出 popover
+见 `docs/agents/zotero-host-constraints.md` 的「section header 的标题节点是 `.head .title`」；监听是否挂上、点击是否真的开出 popover
 由 `test/zotero/header-entry.test.ts` 用合成点击覆盖，真实鼠标点击仍需手工。
 
 ## 手工场景

@@ -185,8 +185,7 @@ function activeConversationOf(
 
 /**
  * 同一 body 的挂载按 body 串行：宿主可能连续触发 onRender，而两次挂载共用
- * 模板里的线程 / 输入区容器，并发时会互相清空并留下两份控件，见
- * docs/adr/0001「面板挂载按 body 串行」。
+ * 模板里的线程 / 输入区容器，并发时会互相清空并留下两份控件。
  */
 const mountQueues = new WeakMap<HTMLElement, Promise<unknown>>();
 

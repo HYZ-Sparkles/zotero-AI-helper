@@ -1,5 +1,5 @@
 // Seam 2a：插件沙箱（Cu.Sandbox 的 wantGlobalProperties 白名单）里没有 AbortController，
-// 摘掉测试作用域的全局后，发送路径仍必须推进。依据见 docs/adr/0001「插件沙箱缺失的 Web 全局」。
+// 摘掉测试作用域的全局后，发送路径仍必须推进。依据见 docs/agents/zotero-host-constraints.md「插件沙箱缺失的 Web 全局」。
 import type {
   Conversation,
   ConversationDocument,

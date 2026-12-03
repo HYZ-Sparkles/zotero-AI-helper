@@ -1,4 +1,4 @@
-// Seam 2a：Reader item pane 传父条目时仍启用 section；依据见 docs/adr/0001「Zotero 10 item pane 传父条目」。
+// Seam 2a：Reader item pane 传父条目时仍启用 section；依据见 docs/agents/zotero-host-constraints.md「Zotero 10 item pane 传父条目」。
 import { resolveSectionAttachment } from "../../src/modules/lifecycle/readerSection";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";

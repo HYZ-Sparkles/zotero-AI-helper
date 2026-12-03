@@ -10,7 +10,7 @@ let renderGeneration = 0;
 
 /**
  * 宿主把插件 section 的 paneID 命名空间化成 `<pluginID>-<paneID>`，`data-pane` 与 sidenav
- * 按钮都用这个值，见 docs/adr/0001「section 的 paneID 被宿主命名空间化」。
+ * 按钮都用这个值，见 docs/agents/zotero-host-constraints.md「section 的 paneID 被宿主命名空间化」。
  */
 export function sectionPaneKey(): string | false {
   return paneKey;
@@ -19,7 +19,7 @@ export function sectionPaneKey(): string | false {
 /**
  * 上下文面板里本插件的 section。宿主会把 section 的 paneID 命名空间化成
  * `<pluginID>-<paneID>`，所以用插件自己打上的 `zah-section` class 找，不拼 paneID，
- * 见 docs/adr/0001「section 的 paneID 被宿主命名空间化」。
+ * 见 docs/agents/zotero-host-constraints.md「section 的 paneID 被宿主命名空间化」。
  */
 export function sectionHost(
   itemDetails: ParentNode | null | undefined,
@@ -55,7 +55,7 @@ function isPdfAttachment(
 export interface ReaderSectionContext {
   tabType: string;
   isMainWindow: boolean;
-  /** 见 docs/adr/0001「Zotero 10 item pane 传父条目」。 */
+  /** 见 docs/agents/zotero-host-constraints.md「Zotero 10 item pane 传父条目」。 */
   item: SectionItem | null | undefined;
   /** body.closest("item-details")?.dataset.tabId，回退 win.Zotero_Tabs.selectedID。 */
   tabID: string;
@@ -70,7 +70,7 @@ export interface SectionResolution {
   attachment: SectionItem | null;
 }
 
-/** 附件身份的反查依据见 docs/adr/0001「Zotero 10 item pane 传父条目」。 */
+/** 附件身份的反查依据见 docs/agents/zotero-host-constraints.md「Zotero 10 item pane 传父条目」。 */
 export function resolveSectionAttachment(
   context: ReaderSectionContext,
 ): SectionResolution {

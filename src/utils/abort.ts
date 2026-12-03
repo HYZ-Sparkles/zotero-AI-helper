@@ -20,7 +20,7 @@ function sandboxGlobal(name: "Zotero" | "Services"): any {
 
 /**
  * 插件沙箱只暴露 Zotero 白名单里的 Web 全局，`AbortController` 不在其中，
- * 见 docs/adr/0001「插件沙箱缺失的 Web 全局」；因此从窗口作用域取构造函数。
+ * 见 docs/agents/zotero-host-constraints.md「插件沙箱缺失的 Web 全局」；因此从窗口作用域取构造函数。
  */
 export function createAbortController(scope?: unknown): AbortController {
   const ctor =
