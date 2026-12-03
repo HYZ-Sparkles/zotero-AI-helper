@@ -58,7 +58,7 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 ## 实现导航
 
 - 查证宿主行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
-- 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/adr/0001-mvp-implementation-decisions.md` 的「Zotero 10 item pane 传父条目」。
+- 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/agents/zotero-host-constraints.md` 的「Zotero 10 item pane 传父条目」。
 - **本地 Zotero 是 release 10.0.8，CI 用 beta 11.x；本地绿 ≠ CI 绿**。涉及 Web 全局 / 宿主 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。已踩过的宿主差异：`windowUtils.sendMouseEvent`（beta 缺失，用例用 `this.skip()` 能力检测）、XHTML iframe 的 `srcdoc`（beta 忽略，探针改用 `about:blank` + `doc.write`）、`@media(-moz-platform: windows)` 宿主边距（srcdoc 探针吃不到，doc.write 与真实窗口一致）。若本地无法复现 CI 宿主，验证走 push + CI，不要在本机安装 beta 或改系统环境。
 
 ## code-review 约定

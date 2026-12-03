@@ -1,5 +1,4 @@
 // Seam 2a：同一 body 上两次挂载（宿主可能连续触发 onRender）不能互相清空 DOM。
-// 依据见 docs/adr/0001「面板挂载按 body 串行」。
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import {
   createModel,

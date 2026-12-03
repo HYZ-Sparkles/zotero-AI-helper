@@ -54,15 +54,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** 公共参数 JSON 里出现的生成参数保留键：这些参数只归属具体模型。 */
-export function reservedGenerationKeysIn(
-  params: Record<string, unknown>,
-): GenerationParamKey[] {
-  return GENERATION_PARAM_KEYS.filter((key) =>
-    Object.prototype.hasOwnProperty.call(params, key),
-  );
-}
-
 /** 额外请求参数与思考参数只接受 JSON 对象；空白文本等价于空对象。 */
 export function parseJSONObjectField(text: string): JSONObjectParse {
   const trimmed = text.trim();
