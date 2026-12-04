@@ -43,6 +43,7 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。
 - 提交检查（格式）：`.githooks/pre-commit` 对暂存文件跑 `prettier --check`；失败时用 `npx prettier --write <file>` 修好再 `git add`。
 - 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉。
+- 提交检查（术语）：`.githooks/pre-commit` 与 `lint:check` 都跑 `npm run check-terms`，它从 `GLOSSARY.md` 的 `_避免_` 自动派生禁词，扫 `src` / `test` 的 TypeScript 注释与标识符、`addon/locale` 与 `docs` 全文；**新增术语只改 `GLOSSARY.md`**，检查自动跟上，不维护第二份配置。用户可见文案不在扫描范围内。
 - 人工检验：`npm start` 热重载侧载到隔离 profile 并启动带界面的真实 Zotero，最终人工检验在这个窗口里做；`npm run test:e2e` 是自动化部分。系统级故障（OSKeyStore 不可用、磁盘满、目录只读、权限失败）自动化造不出，涉及这类改动时记录验收结果，不伪称已覆盖。
 - 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。
 - **内测期数据策略**：当前为内测版，不做数据向下兼容——遗留格式（旧 schema 版本、废弃字段、迁移代码）用最简方式直接改掉，不写兼容分支。公测前统一补向下兼容与「读取失败」提示（待办：对话文档版本不等的两处策略——`conversation/store.ts` 隔离 vs `conversation/trash.ts` 跳过）。

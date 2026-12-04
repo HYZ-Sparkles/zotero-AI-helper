@@ -20,7 +20,8 @@
   "scripts": {
     "start": "zotero-plugin serve",
     "build": "node scripts/sync-katex.mjs && zotero-plugin build && tsc --noEmit",
-    "lint:check": "prettier --check . && eslint .",
+    "check-terms": "node scripts/check-terms/cli.mjs",
+    "lint:check": "prettier --check . && eslint . && npm run check-terms",
     "lint:fix": "prettier --write . && eslint . --fix",
     "release": "zotero-plugin release",
     "test": "zotero-plugin test",
