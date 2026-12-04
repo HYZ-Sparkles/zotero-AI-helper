@@ -67,7 +67,7 @@ Multi-context repo（根目录存在 `GLOSSARY-MAP.md`）：
 
 **文献（Item）**:
 Zotero 中的一条引用记录，对应一个 PDF 附件或元数据条目。
-_避免_: 条目、论文、Paper
+_避免_: 旧词甲、旧词乙
 
 **知识库（Library）**:
 用户在 Zotero 中维护的全部文献集合，可按分类（Collection）组织。
