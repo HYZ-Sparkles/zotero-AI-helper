@@ -20,17 +20,17 @@ import {
 import { decryptKey } from "../profiles/secrets";
 import { readLastProfileId, writeProfiles } from "../profiles/store";
 import {
-  addRemoteModels,
-  connectionTest,
-  DIAGNOSTICS_GUIDANCE,
+  addFromModelList,
+  modelTest,
+  MODEL_TEST_GUIDANCE,
   fetchModelsForProfile,
   formatAddReport,
   formatFailure,
   formatFetchReport,
   PARAMETER_INCOMPATIBILITY_HINT,
-  profileForDiagnostics,
-  type RemoteModel,
-} from "./diagnostics";
+  profileForModelTest,
+  type ModelListEntry,
+} from "./modelTest";
 import {
   generationDraftFromParams,
   generationDraftIsDirty,
@@ -66,7 +66,7 @@ import type { SavedRevisions } from "./savedConfig";
 
 export const MODEL_WORKSPACE_ID = "zah-model-picker";
 export const MODEL_ITEMS_ID = "zah-model-items";
-export const DIAGNOSTICS_STATUS_ID = "zah-diagnostics-status";
+export const MODEL_TEST_STATUS_ID = "zah-model-test-status";
 export const FETCH_MODELS_BUTTON_ID = "zah-fetch-models";
 export const SELECT_ALL_ID = "zah-select-all";
 export const CLEAR_SELECTION_ID = "zah-clear-selection";
@@ -107,7 +107,7 @@ interface TestResult {
 
 /** 单个配置的异步结果与就近反馈：切换、新建、取消都不互相污染。 */
 interface ProfileViewState {
-  remote: RemoteModel[];
+  list: ModelListEntry[];
   selected: Set<string>;
   /** 拉取失败的文案：只出现在拉取按钮旁，成功或相关输入变化后清空。 */
   fetchError: string;
@@ -124,7 +124,7 @@ function modelName(model: Model): string {
   return model.displayName || model.modelName || UNNAMED_MODEL;
 }
 
-/** 模型详情的唯一草稿：与供应商配置编辑器互斥，同一时刻只有一份未保存内容。 */
+/** 模型详情的唯一未保存修改：与供应商配置编辑器互斥，同一时刻只有一份未保存内容。 */
 interface ModelDraft {
   modelId: string;
   displayName: string;
@@ -148,19 +148,19 @@ export interface ModelWorkspaceHost {
   profileId(): string;
   /** 待保存的新建配置：模型区只留标题与一句说明。 */
   creating(): boolean;
-  /** 与面板同源的已保存文档：拉取与测试只读它，不读屏幕草稿。 */
+  /** 与偏好面板同源的配置文档：拉取与测试只读它，不读屏幕上的未保存修改。 */
   document(): ProfilesDocument;
   /** 当前配置有未保存修改：请求仍读已保存值，但要持续提示来源。 */
   dirty(): boolean;
-  /** 每个配置的保存修订号：响应只有同身份同修订号才能落地。 */
+  /** 每个配置的保存修订号：响应只有同身份同保存修订号才能落地。 */
   revisions: SavedRevisions;
   /**
-   * 供应商配置编辑器是否持有未保存草稿：有草稿时先处理它才能进模型详情。
+   * 供应商配置编辑器是否持有未保存修改：有未保存修改时先处理它才能进模型详情。
    */
   profileDraftDirty?(): boolean;
   /**
-   * 进详情前处理配置草稿的三选一（保存并继续 / 放弃修改 / 取消）。
-   * 返回 true 表示草稿已处理完、可以进详情。
+   * 进详情前处理供应商配置的未保存修改的三选一（保存并继续 / 放弃修改 / 取消）。
+   * 返回 true 表示未保存修改已处理完、可以进详情。
    */
   resolveProfileDraft?(): Promise<boolean>;
   onDocumentChanged?(document: ProfilesDocument, profileId: string): void;
@@ -174,9 +174,9 @@ export interface ModelWorkspaceHandle {
   refresh(): void;
   /** 地址或密钥一改，上一次拉取的错误就不再对应当前配置。 */
   clearFetchError(): void;
-  /** 模型详情里是否有未保存内容：面板据此判断能否切配置或删除。 */
+  /** 模型详情里是否有未保存内容：偏好面板据此判断能否切配置或删除。 */
   detailDirty(): boolean;
-  /** 放弃模型详情草稿：收起详情，不落盘。 */
+  /** 放弃模型详情的未保存修改：收起详情，不落盘。 */
   discardDetail(): void;
   /** 保存模型详情：与「保存模型」同一条路径，成功返回 true。 */
   saveDetail(): Promise<boolean>;
@@ -195,9 +195,7 @@ export function mountModelWorkspace(
 ): ModelWorkspaceHandle {
   const doc = win.document;
   const slot = doc.getElementById(MODELS_SLOT_ID);
-  const status = doc.getElementById(
-    DIAGNOSTICS_STATUS_ID,
-  ) as HTMLElement | null;
+  const status = doc.getElementById(MODEL_TEST_STATUS_ID) as HTMLElement | null;
   const noop: ModelWorkspaceHandle = {
     refresh() {},
     clearFetchError() {},
@@ -235,7 +233,7 @@ export function mountModelWorkspace(
 
   const addedViewButton = actionButton(doc, "已添加", "zah-model-view");
   addedViewButton.id = MODEL_VIEW_ADDED_ID;
-  const addViewButton = actionButton(doc, "模型列表", "zah-model-view");
+  const addViewButton = actionButton(doc, "添加模型", "zah-model-view");
   addViewButton.id = MODEL_VIEW_ADD_ID;
 
   const addedRoot = htmlElement(doc, "div", "zah-model-added");
@@ -308,7 +306,7 @@ export function mountModelWorkspace(
   detailIdLabelText.textContent = "接口模型名";
   detailIdLabel.append(detailIdLabelText);
   const detailIdHint = htmlElement(doc, "div", "zah-pref-hint");
-  detailIdHint.textContent = "模型只能从拉取结果里添加，接口模型名不可改。";
+  detailIdHint.textContent = "模型只能从模型清单里添加，接口模型名不可改。";
   detailIdField.append(detailIdLabel, detailIdValue, detailIdHint);
   const detailContextInput = textInput(doc, { placeholder: "可选，token 数" });
   const detailContextError = fieldError(doc);
@@ -394,7 +392,7 @@ export function mountModelWorkspace(
     let state = profileViews.get(profileId);
     if (!state) {
       state = {
-        remote: [],
+        list: [],
         selected: new Set<string>(),
         fetchError: "",
         fetching: false,
@@ -429,11 +427,7 @@ export function mountModelWorkspace(
   };
 
   const activeProfile = () =>
-    profileForDiagnostics(
-      host.document(),
-      host.profileId(),
-      readLastProfileId(),
-    );
+    profileForModelTest(host.document(), host.profileId(), readLastProfileId());
 
   /** 当前视图所属配置；没有配置（新建态）时为空串。 */
   const activeId = (): string =>
@@ -609,7 +603,7 @@ export function mountModelWorkspace(
   const addPageState = (profileId: string) => {
     const state = viewOf(profileId);
     return buildModelPage({
-      models: state.remote,
+      models: state.list,
       known: new Set(addedModels().map((model) => model.modelName)),
       selected: state.selected,
       query,
@@ -626,17 +620,15 @@ export function mountModelWorkspace(
     count.textContent = formatCount(pageView.total, pageView.selectedCount);
     fetchButton.textContent = state.fetching
       ? "正在拉取…"
-      : state.fetchError
-        ? "重试"
-        : state.remote.length
-          ? "重新拉取"
-          : "拉取";
+      : state.fetchError || state.list.length
+        ? "重新拉取"
+        : "拉取";
     fetchButton.disabled = state.fetching;
     fetchStatus.textContent = state.fetchError;
     fetchStatus.hidden = !state.fetchError;
     showAddedBox.checked = showAdded;
     showAddedText.textContent = `显示已添加（${pageView.addedCount}）`;
-    selectAllLink.disabled = state.remote.length === 0;
+    selectAllLink.disabled = state.list.length === 0;
     clearLink.disabled = pageView.selectedCount === 0;
     addButton.disabled = adding || pageView.selectedCount === 0;
     pager.hidden = pageView.total === 0;
@@ -700,7 +692,7 @@ export function mountModelWorkspace(
     const creating = host.creating();
     const profile = creating ? null : activeProfile();
     const models = profile ? modelsOf(host.document(), profile.id) : [];
-    // 切配置或模型被删后详情不再成立：先收起草稿再告知面板解除锁定。
+    // 切配置或模型被删后详情不再成立：先收起未保存修改再告知偏好面板解除锁定。
     if (
       detail &&
       (!profile ||
@@ -751,11 +743,11 @@ export function mountModelWorkspace(
     }
   };
 
-  /** 拉取与测试只读已保存文档：有未保存修改时仍然发请求，但请求值不变。 */
+  /** 拉取与测试只读配置文档：有未保存修改时仍然发请求，但请求值不变。 */
   const runFetch = async (supersede = false) => {
     const profile = activeProfile();
     if (!profile) {
-      report(DIAGNOSTICS_GUIDANCE, "warning");
+      report(MODEL_TEST_GUIDANCE, "warning");
       return;
     }
     const state = viewOf(profile.id);
@@ -785,16 +777,16 @@ export function mountModelWorkspace(
         return;
       }
       if (result.status === "error") {
-        state.remote = [];
+        state.list = [];
         state.fetchError = result.text;
         state.selected.clear();
         return;
       }
-      state.remote = result.models;
+      state.list = result.models;
       const known = new Set(
         modelsOf(host.document(), profile.id).map((model) => model.modelName),
       );
-      const ids = new Set(state.remote.map((model) => model.id));
+      const ids = new Set(state.list.map((model) => model.id));
       for (const id of Array.from(state.selected)) {
         if (!ids.has(id) || known.has(id)) {
           state.selected.delete(id);
@@ -834,14 +826,14 @@ export function mountModelWorkspace(
   const runAdd = async () => {
     const profile = activeProfile();
     if (!profile) {
-      report(DIAGNOSTICS_GUIDANCE, "warning");
+      report(MODEL_TEST_GUIDANCE, "warning");
       return;
     }
     if (adding) {
       return;
     }
     const state = viewOf(profile.id);
-    const chosen = selectedModels(state.remote, state.selected);
+    const chosen = selectedModels(state.list, state.selected);
     if (!chosen.length) {
       report("请先勾选要添加的模型", "warning");
       return;
@@ -849,7 +841,7 @@ export function mountModelWorkspace(
     adding = true;
     render();
     try {
-      const outcome = addRemoteModels(host.document(), profile.id, chosen);
+      const outcome = addFromModelList(host.document(), profile.id, chosen);
       try {
         await writeProfiles(outcome.document);
       } catch (error) {
@@ -887,7 +879,7 @@ export function mountModelWorkspace(
       readLastProfileId(),
     );
     if (!target) {
-      report(DIAGNOSTICS_GUIDANCE, "warning");
+      report(MODEL_TEST_GUIDANCE, "warning");
       return;
     }
     const ticket = host.revisions.ticket(profileId);
@@ -900,7 +892,7 @@ export function mountModelWorkspace(
       if (apiKey === null) {
         return;
       }
-      const result = await connectionTest({
+      const result = await modelTest({
         document: host.document(),
         profileId,
         lastProfileId: readLastProfileId(),
@@ -928,7 +920,7 @@ export function mountModelWorkspace(
       state.testResult = {
         modelId,
         kind: "danger",
-        text: formatFailure("连接失败", describeError(error).summary),
+        text: formatFailure("测试失败", describeError(error).summary),
         parameterIncompatible: false,
       };
     } finally {
@@ -939,7 +931,7 @@ export function mountModelWorkspace(
     }
   };
 
-  /** 模型区自己的写盘出口：失败只在一处报错，成功后把新文档与配置身份交回面板。 */
+  /** 模型区自己的写盘出口：失败只在一处报错，成功后把新文档与配置身份交回偏好面板。 */
   const persist = async (
     next: ProfilesDocument,
     profileId: string,
@@ -1101,7 +1093,7 @@ export function mountModelWorkspace(
       enterDetail(modelId);
       return;
     }
-    // 同一时刻只允许一份草稿：配置编辑器的未保存内容先由它自己走三选一。
+    // 同一时刻只允许一份未保存修改：配置编辑器的未保存内容先由它自己走三选一。
     void (host.resolveProfileDraft?.() ?? Promise.resolve(false)).then(
       (proceed) => {
         if (proceed) {
@@ -1353,7 +1345,7 @@ export function mountModelWorkspace(
     const profileId = activeId();
     const state = viewOf(profileId);
     const next = selectAllUnadded({
-      models: state.remote,
+      models: state.list,
       known: new Set(addedModels().map((model) => model.modelName)),
       selected: state.selected,
       query,
@@ -1383,7 +1375,7 @@ export function mountModelWorkspace(
   if (previous) {
     win.removeEventListener("zah-profiles-saved", previous);
   }
-  // 保存后自动拉取用新修订号取代在飞的旧请求：最新保存值胜出。
+  // 保存后自动拉取用新的保存修订号取代在飞的旧请求：最新保存值胜出。
   const onSaved: EventListener = () => void runFetch(true);
   savedListeners.set(win, onSaved);
   win.addEventListener("zah-profiles-saved", onSaved);
@@ -1395,7 +1387,7 @@ export function mountModelWorkspace(
     detailDirty,
     clearFetchError() {
       const profile = activeProfile();
-      // 新建态的输入属于还没落盘的草稿，不该动旧配置的提示。
+      // 新建态的输入属于还没落盘的未保存修改，不该动旧配置的提示。
       if (!profile || host.creating()) {
         return;
       }

@@ -29,8 +29,8 @@ export interface NonStreamingRequest {
   signal?: AbortSignal;
 }
 
-/** 要求只回复 OK 的最短探针提示，用于连接测试。 */
-export const CONNECTION_TEST_PROMPT = "请只回复 OK，不要添加其他内容。";
+/** 要求只输出 OK 的最短探针提示，用于模型测试。 */
+export const MODEL_TEST_PROMPT = "请只输出 OK，不要添加其他内容。";
 
 /**
  * 非流式核心字段只有 model / messages / stream:false，
@@ -46,7 +46,7 @@ export function buildNonStreamingBody(
 }
 
 /**
- * 标题生成与连接测试按 spec §4 不发送 max_tokens，其余高级参数与额外 JSON 沿用。
+ * 标题生成与模型测试按 spec §4 不发送 max_tokens，其余生成参数与额外 JSON 沿用。
  */
 export function buildProbeBody(
   profile: Profile,
@@ -58,12 +58,12 @@ export function buildProbeBody(
   return body;
 }
 
-export function connectionTestBody(
+export function modelTestBody(
   profile: Profile,
   model: Model,
 ): Record<string, unknown> {
   return buildProbeBody(profile, model, [
-    { role: "user", content: CONNECTION_TEST_PROMPT },
+    { role: "user", content: MODEL_TEST_PROMPT },
   ]);
 }
 
@@ -96,8 +96,8 @@ function messageContent(payload: unknown): string {
 }
 
 /**
- * 非流式补全：标题生成与连接测试共用。返回 `ok` 时只有正文、不带用量，
- * 因此不会污染对话历史与对话用量；失败归一化成可读摘要 + HTTP 状态。
+ * 非流式补全：标题生成与模型测试共用。返回 `ok` 时只有正文、不带用量，
+ * 因此不会污染对话与对话用量；失败归一化成可读摘要 + HTTP 状态。
  */
 export async function completeOnce(
   input: NonStreamingRequest,
