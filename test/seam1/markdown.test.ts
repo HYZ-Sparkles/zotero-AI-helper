@@ -96,7 +96,7 @@ describe("出错行提示", () => {
   });
 });
 
-describe("线程跟随判定", () => {
+describe("对话区跟随判定", () => {
   it("距底不到 48px 时继续跟随，且不需要回到最新", () => {
     expect(scrollAffordance(0)).toEqual({
       following: true,

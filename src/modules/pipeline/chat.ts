@@ -75,7 +75,7 @@ function normalizeUsage(raw: unknown): Usage | undefined {
 }
 
 /**
- * 思考字段按 reasoning_content → reasoning 顺序探测，本次请求锁定首个非空字段，
+ * 思考过程字段按 reasoning_content → reasoning 顺序探测，本次请求锁定首个非空字段，
  * 之后只消费该字段；另一个字段即使同流出现也不追加。
  */
 function appendReasoning(state: StreamState, delta: Record<string, any>): void {
@@ -209,7 +209,7 @@ export async function streamChat(
       if (error instanceof PipelineError) {
         throw error;
       }
-      throw new PipelineError("响应中断", describeError(error).detail);
+      throw new PipelineError("响应未完成", describeError(error).detail);
     }
 
     if (options.signal?.aborted) {

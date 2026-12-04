@@ -26,7 +26,7 @@ function ambientLastProfileId(): string {
 }
 
 /**
- * 按「记住的配置 → 全局上次使用 → 第一个有效配置」回退，
+ * 按「记住的配置 → 全局上次使用配置 → 第一个有效配置」回退，
  * 模型按「记住的模型 → 该配置默认模型」回退。无可用配置返回 null。
  * `lastProfileId` 省略时读 Zotero prefs 里的全局上次使用配置。
  */

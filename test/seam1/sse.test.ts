@@ -13,7 +13,7 @@ import {
 
 const QUESTION = "什么是注意力机制？";
 
-/** 先交付第一个事件，再在下一次读取时以流错误中断。 */
+/** 先交付第一个事件，再在下一次读取时以流错误断开。 */
 function brokenSSE(firstEvent: string, error: Error): Response {
   const encoder = new TextEncoder();
   let delivered = false;
@@ -153,7 +153,7 @@ describe("SSE 失败路径", () => {
     );
 
     expect(result.answer.status).toBe("error");
-    expect(result.answer.errorText).toBe("响应中断");
+    expect(result.answer.errorText).toBe("响应未完成");
     expect(result.answer.content).toBe("半截回答");
     expect(requests).toHaveLength(1);
   });

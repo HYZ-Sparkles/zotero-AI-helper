@@ -1,4 +1,4 @@
-// Seam 2a：真实 Reader tab 的上下文面板里，AI Helper section 不被上方的原生 section 压成 0 高；
+// Seam 2a：真实阅读器的上下文面板里，AI Helper section 不被上方的原生 section 压成 0 高；
 // 依据见 docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」。
 const PDF_BASE64 =
   "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0OSA+PgpzdHJlYW0KQlQgL0YxIDE4IFRmIDMwIDEwMCBUZCAoWkFIIHJlcHJvIHBhZ2Ugb25lKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDM0MCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQxMAolJUVPRgo=";
@@ -49,7 +49,7 @@ function box(element: Element): {
   };
 }
 
-describe("Reader 上下文面板里的 AI Helper section", function () {
+describe("阅读器的上下文面板里的 AI Helper section", function () {
   this.timeout(60000);
 
   let win: any;
@@ -80,7 +80,7 @@ describe("Reader 上下文面板里的 AI Helper section", function () {
     }
   });
 
-  it("section 占满面板可视高度，输入区落在 section 内不被裁掉", async function () {
+  it("section 占满上下文面板可视高度，输入区落在 section 内不被裁掉", async function () {
     parent = new Zotero.Item("journalArticle");
     parent.libraryID = Zotero.Libraries.userLibraryID;
     parent.setField("title", "Reader 面板高度探针");
@@ -149,15 +149,15 @@ describe("Reader 上下文面板里的 AI Helper section", function () {
     expect(section.hidden, `section 被隐藏 ${measure}`).to.equal(false);
     expect(
       heightAbove,
-      `前提不成立：上方原生 section 总高未超过面板 ${measure}`,
+      `前提不成立：上方原生 section 总高未超过上下文面板 ${measure}`,
     ).to.be.above(paneParent.clientHeight);
     expect(
       box(section).height,
-      `面板空白：section 高度为 0 ${measure}`,
+      `上下文面板空白：section 高度为 0 ${measure}`,
     ).to.be.above(0);
     expect(
       box(section).height,
-      `section 未占满面板可视高度 ${measure}`,
+      `section 未占满上下文面板可视高度 ${measure}`,
     ).to.be.at.least(paneParent.clientHeight - 1);
     expect(box(textarea).height, `输入区高度为 0 ${measure}`).to.be.above(0);
     expect(

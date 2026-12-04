@@ -319,7 +319,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     );
   });
 
-  it("图片仍被别的附件引用时只减引用，不删图片文件", async function () {
+  it("图片仍被别的 PDF 附件引用时只减引用，不删图片文件", async function () {
     const key = testKey();
     const otherKey = testKey();
     const shared = await imageFixture("trash-cross-attachment-image");
@@ -371,7 +371,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     expect(await IOUtils.exists(imageFilePath(shared))).to.equal(true);
   });
 
-  it("附件数据加载时懒清理到期对话，未到期的不动", async function () {
+  it("PDF 附件数据加载时懒清理到期对话，未到期的不动", async function () {
     const key = testKey();
     const expiredImage = await imageFixture("trash-expired-image");
     const recent = conversationFixture("conversation-recent", {
@@ -435,7 +435,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     expect(await isolatedCopiesOf(brokenKey)).to.have.lengthOf(1);
   });
 
-  it("清空全部对话会连回收站一起清掉，而模型配置与上次使用配置保留", async function () {
+  it("清空全部对话会连回收站一起清掉，而供应商配置与全局上次使用配置保留", async function () {
     const profilesPath = pluginDataPath("profiles.json");
     const profilesBefore = (await IOUtils.exists(profilesPath))
       ? await rawRead(profilesPath)
@@ -471,7 +471,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     expect(readLastProfileId()).to.equal(lastProfileBefore);
   });
 
-  it("清空全部对话的报告里给出附件数量", async function () {
+  it("清空全部对话的报告里给出 PDF 附件数量", async function () {
     const key = testKey();
     await writeConversationDocument(
       key,
@@ -484,7 +484,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     expect(await IOUtils.exists(conversationFilePath(key))).to.equal(false);
   });
 
-  it("附件移入 Zotero 回收站保留对话，永久删除后清理对话与无引用图片", async function () {
+  it("PDF 附件移入 Zotero 回收站保留对话，永久删除后清理对话与无引用图片", async function () {
     const libraryID = Zotero.Libraries.userLibraryID;
     const item = new Zotero.Item("book");
     item.libraryID = libraryID;

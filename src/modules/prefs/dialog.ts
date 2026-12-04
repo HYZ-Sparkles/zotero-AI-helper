@@ -19,7 +19,7 @@ let openDialog: HTMLElement | null = null;
 let dialogSeq = 0;
 
 /**
- * 面板内的确认层：`Esc` 与「取消」都返回 null，危险按钮不会拿到默认焦点。
+ * 偏好面板内的确认层：`Esc` 与「取消」都返回 null，危险按钮不会拿到默认焦点。
  * 同一时刻只允许一层，已有确认层时返回 null（调用方不必重复处理）。
  */
 export function openPrefsDialog<T extends string>(

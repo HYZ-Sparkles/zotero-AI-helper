@@ -1,6 +1,6 @@
 // Seam 2a：真实主窗口里量偏好面板 select 宽度与模型清单首屏，样式取自产品 preferences.css。
 import {
-  DIAGNOSTICS_STATUS_ID,
+  MODEL_TEST_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
   MODEL_VIEW_ADD_ID,
   mountModelWorkspace,
@@ -66,8 +66,8 @@ async function loadPrefsCss(doc: Document): Promise<HTMLLinkElement> {
 }
 
 /**
- * 真实偏好窗口 `preferences.xhtml` 声明的宿主基础样式表。探针只带产品 CSS 时，
- * 宿主对原生控件的规则全部缺席（如 `chrome://zotero-platform` 的
+ * 真实偏好窗口 `preferences.xhtml` 声明的 Zotero 的基础样式表。探针只带产品 CSS 时，
+ * Zotero 对原生控件的规则全部缺席（如 `chrome://zotero-platform` 的
  * `button { height: 28px }`），按钮会随折行内容撑高，副行溢出量不到。
  */
 const HOST_BASE_STYLESHEETS = [
@@ -257,7 +257,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     models.id = "zah-models-slot";
     const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    status.id = DIAGNOSTICS_STATUS_ID;
+    status.id = MODEL_TEST_STATUS_ID;
     status.className = "zah-pref-status";
     root.append(models, status);
     doc.documentElement.append(root);
@@ -285,7 +285,7 @@ describe("偏好面板布局（Seam 2a）", function () {
 
     const rows = () =>
       Array.from(root.querySelectorAll<HTMLElement>(".zah-model-row"));
-    // 拉取按钮只在添加视图里；远程清单也只在添加视图里渲染。
+    // 拉取按钮只在添加视图里；模型清单也只在添加视图里渲染。
     (doc.getElementById(MODEL_VIEW_ADD_ID) as HTMLButtonElement).click();
     (doc.getElementById(FETCH_MODELS_BUTTON_ID) as HTMLButtonElement).click();
     await until(
@@ -309,13 +309,13 @@ describe("偏好面板布局（Seam 2a）", function () {
   const LABEL_GAP = 8;
   const CONTROL_H = 26;
   const CONTROL_H_SM = 24;
-  // 真实偏好窗口的单个模型行：26px 控件 + Windows 宿主给的上下 4px 块级外边距。
+  // 真实偏好窗口的单个模型行：26px 控件 + Zotero 在 Windows 上给的上下 4px 块级外边距。
   const MODEL_ROW_H = 34;
   const FONT_STEPS = [12, 13, 14, 15];
 
   const LONG_PROFILE_NAME = "布局探针超长供应商配置名称用于测量换行与完整可见";
   const LONG_MODEL_NAME = "布局探针超长模型显示名用于测量换行与完整可见性";
-  const REMOTE_LONG_NAME = "布局探针远程清单超长模型显示名用于测量换行";
+  const LONG_LIST_NAME = "布局探针模型清单超长模型显示名用于测量换行";
 
   interface PaneFrame {
     frame: any;
@@ -395,7 +395,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     const root = htmlDiv(doc, "zah-prefs-width-probe");
     const connection = htmlDiv(doc, "zah-connection-slot");
     const models = htmlDiv(doc, "zah-models-slot");
-    const status = htmlDiv(doc, DIAGNOSTICS_STATUS_ID, "zah-pref-status");
+    const status = htmlDiv(doc, MODEL_TEST_STATUS_ID, "zah-pref-status");
     root.append(connection, models, status);
     doc.body.append(root);
     return {
@@ -421,7 +421,7 @@ describe("偏好面板布局（Seam 2a）", function () {
   }
 
   /**
-   * 控件列的起点：控件外边距盒的左边。真实偏好窗口的宿主样式表给 input
+   * 控件列的起点：控件外边距盒的左边。真实偏好窗口的 Zotero 样式表给 input
    * `margin: 2px 4px`、select `margin: 5px 2px 3px`，边框盒会再偏 2～4px，
    * 靠外边距盒才对得上“标签列 + 间隙”这条列线。
    */
@@ -651,7 +651,7 @@ describe("偏好面板布局（Seam 2a）", function () {
             {
               id: "probe-remote-beta",
               object: "model",
-              display_name: REMOTE_LONG_NAME,
+              display_name: LONG_LIST_NAME,
               context_window: 128000,
               modalities: { input: ["text", "image"] },
             },
@@ -673,7 +673,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       );
       await until(
         () => pane.models.querySelectorAll(".zah-model-added-row").length === 2,
-        `${width}px 探针渲染已添加模型行`,
+        `${width}px 探针渲染模型行`,
       );
       return pane;
     };
@@ -687,7 +687,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         keyCipher: (await encryptKey("seam2-layout-key")).keyCipher,
       });
       let document = upsertProfile(emptyProfilesDocument(), profile);
-      // 接口模型名足够长 + 带上下文后缀，副行必然折成两行：这正是真实
+      // 接口模型名足够长 + 带 -probe-long 后缀，副行必然折成两行：这正是真实
       // provider/model 命名（如 agi-tongji-edu/DeepSeek-V4.1-Flash）的形状。
       document = upsertModel(
         document,
@@ -751,7 +751,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).to.equal(LABEL_COL + LABEL_GAP);
       const labelText = textRectOf(label);
       const controlBox = rectOf(control);
-      // 真实偏好窗口里 Windows 宿主规则给控件 4px 块级外边距，文字中心实测
+      // 真实偏好窗口里 Zotero 在 Windows 上的规则给控件 4px 块级外边距，文字中心实测
       // 比边框盒中心高 4px；探针按真实窗口的基线判定。
       expect(
         Math.abs(
@@ -761,7 +761,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         `标签文字与控件没有同轴对齐：label=${(labelText.top + labelText.bottom) / 2} control=${(controlBox.top + controlBox.bottom) / 2}`,
       ).to.be.at.most(4);
 
-      const columns = ["名称", "接口预设", "接口地址"].map((name) =>
+      const columns = ["名称", "服务商", "接口地址"].map((name) =>
         Math.round(controlColumnLeft(controlOf(root, name)) - rootLeft),
       );
       expect(columns, "字段控件没有共用同一条控件列").to.deep.equal(
@@ -771,7 +771,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       const rows = Array.from(
         pane.models.querySelectorAll<HTMLElement>(".zah-model-added-row"),
       );
-      expect(rows, "已添加模型行未渲染").to.have.lengthOf(2);
+      expect(rows, "模型行未渲染").to.have.lengthOf(2);
       expect(
         Math.round(rectOf(rows[1]).height),
         `模型行高不是 ${MODEL_ROW_H}px`,
@@ -876,7 +876,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       }
     });
 
-    // 探针已对齐真实偏好窗口的宿主基础样式表：宿主把 button 钉死 28px 高，
+    // 探针已对齐真实偏好窗口的 Zotero 的基础样式表：Zotero 把 button 钉死 28px 高，
     // 折行的副行不再撑高行框，副行第二行会压到下一行。
     it("副行折行后行高跟着长，不压到下一行", async function () {
       for (const width of [620, 480]) {
@@ -884,7 +884,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         const rows = Array.from(
           pane.models.querySelectorAll<HTMLElement>(".zah-model-added-row"),
         );
-        expect(rows, `${width} 档已添加模型行数不对`).to.have.lengthOf(2);
+        expect(rows, `${width} 档模型行数不对`).to.have.lengthOf(2);
         for (const row of rows) {
           const open = row.querySelector<HTMLElement>(".zah-model-row-main")!;
           expect(open, `${width} 档缺少打开详情的入口`).to.exist;
@@ -911,7 +911,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       }
     });
 
-    it("480 档：模型行操作换行且远程清单不溢出", async function () {
+    it("480 档：模型行操作换行且模型清单不溢出", async function () {
       const pane = await openMounted(480);
       const root = pane.root;
       expect(
@@ -922,7 +922,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       const rows = Array.from(
         pane.models.querySelectorAll<HTMLElement>(".zah-model-added-row"),
       );
-      expect(rows, "480 档已添加模型行数不对").to.have.lengthOf(2);
+      expect(rows, "480 档模型行数不对").to.have.lengthOf(2);
       const longRow = rows[0];
       const main = longRow.querySelector<HTMLElement>(".zah-model-added-main")!;
       const actions = longRow.querySelector<HTMLElement>(
@@ -948,7 +948,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       ).click();
       await until(
         () => pane.models.querySelectorAll(".zah-model-row").length === 2,
-        "480 档远程清单渲染",
+        "480 档模型清单渲染",
       );
       expect(
         root.scrollWidth,
@@ -1092,7 +1092,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         keySlot!.contains(keyInput),
         "密钥输入框不在共用控件格里",
       ).to.equal(true);
-      // 真实偏好窗口里 Windows 宿主规则给 input 与 button 相同的 4px 块级外边距，
+      // 真实偏好窗口里 Zotero 在 Windows 上的规则给 input 与 button 相同的 4px 块级外边距，
       // 掩码态与编辑态共用控件格时字段天然等高，不需要再扣输入框外边距。
       const keyInputMargin = Math.round(
         parseFloat(styleOf(keyInput).marginTop) +
@@ -1165,7 +1165,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         "删除这个配置…",
         "拉取",
         "重新拉取",
-        "模型列表",
+        "添加模型",
         "已添加 (2)",
         "测试",
       ]) {

@@ -28,7 +28,7 @@ export async function removeConversationDocument(
   });
 }
 
-/** 已存在对话文件的附件 key 列表；隔离后的 `*.corrupt-*` 不在其中。 */
+/** 已存在对话文件的 PDF 附件 key 列表；隔离后的 `*.corrupt-*` 不在其中。 */
 export async function listConversationAttachmentKeys(): Promise<string[]> {
   const dir = conversationsDir();
   if (!(await IOUtils.exists(dir))) {

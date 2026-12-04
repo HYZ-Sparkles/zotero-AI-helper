@@ -79,7 +79,7 @@ async function removeIfPresent(path: string): Promise<void> {
   await IOUtils.remove(path, { ignoreAbsent: true });
 }
 
-describe("对话按附件 key 持久化", function () {
+describe("对话按 PDF 附件 key 持久化", function () {
   afterEach(async function () {
     for (const key of createdKeys.splice(0)) {
       await removeIfPresent(conversationFilePath(key));
@@ -95,7 +95,7 @@ describe("对话按附件 key 持久化", function () {
     }
   });
 
-  it("重新读取同一附件的文件恢复全部对话、当前指针与终态状态", async function () {
+  it("重新读取同一 PDF 附件的文件恢复全部对话、当前指针与终态状态", async function () {
     const key = testKey();
     const question: QuestionTurn = {
       kind: "question",
@@ -157,7 +157,7 @@ describe("对话按附件 key 持久化", function () {
     expect(active.turns).to.deep.equal([question, answer]);
   });
 
-  it("不同附件的文件互相隔离，未落盘的附件从空对话开始", async function () {
+  it("不同 PDF 附件的文件互相隔离，未落盘的 PDF 附件从空对话开始", async function () {
     const firstKey = testKey();
     const secondKey = testKey();
     await writeConversationDocument(firstKey, {
@@ -215,7 +215,7 @@ describe("对话按附件 key 持久化", function () {
     expect(await rawRead(copies[0])).to.equal(future);
   });
 
-  it("永久删除附件时清理其对话数据与无引用图片", async function () {
+  it("永久删除 PDF 附件时清理其对话数据与无引用图片", async function () {
     const libraryID = Zotero.Libraries.userLibraryID;
     const surviving = new Zotero.Item("book");
     surviving.libraryID = libraryID;

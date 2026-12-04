@@ -12,7 +12,7 @@ function pluginInstance(): any {
 
 function registeredSection(addonID: string): any {
   const options = (Zotero.ItemPaneManager as any).customSectionData?.options;
-  expect(options, "宿主没有自定义 section 注册表").to.be.an("array");
+  expect(options, "Zotero 没有自定义 section 注册表").to.be.an("array");
   const registered = options.filter(
     (option: any) => option.pluginID === addonID,
   );
@@ -58,7 +58,7 @@ describe("Reader section 的父条目场景（Seam 2a）", function () {
     }
   });
 
-  it("按 Reader 附件 key 解析并在父条目下保持 section 可见", async function () {
+  it("按阅读器的 PDF 附件 key 解析并在父条目下保持 section 可见", async function () {
     const instance = pluginInstance();
     const section = registeredSection(instance.data.config.addonID);
     const doc: Document = win.document;

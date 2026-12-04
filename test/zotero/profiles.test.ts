@@ -1,4 +1,4 @@
-// Seam 2a：真实 Zotero 内的模型配置、默认模型、回退与密钥落盘。重启与密钥库故障见文件末尾「需手工」。
+// Seam 2a：真实 Zotero 内的供应商配置、默认模型、回退与密钥落盘。重启与密钥库故障靠 `npm start` 人工检验。
 import {
   createModel,
   createProfile,
@@ -56,7 +56,7 @@ function seeded(): {
   return { document, magpie: magpie.id, kimi: kimi.id, echo: echo.id };
 }
 
-describe("模型配置、回退与密钥（Seam 2a）", function () {
+describe("供应商配置、回退与密钥（Seam 2a）", function () {
   this.timeout(20000);
 
   let original: ProfilesDocument;
@@ -87,7 +87,7 @@ describe("模型配置、回退与密钥（Seam 2a）", function () {
     expect(defaultModelOf(reloaded, magpie)?.id).to.equal(echo);
   });
 
-  it("上次使用配置存进 Zotero prefs 并驱动全局回退", async function () {
+  it("全局上次使用配置存进 Zotero prefs 并驱动回退", async function () {
     const { document, magpie, kimi } = seeded();
     await writeProfiles(document);
     writeLastProfileId(kimi);
@@ -117,7 +117,7 @@ describe("模型配置、回退与密钥（Seam 2a）", function () {
     expect(defaultModelOf(reloaded, kimi)?.id).to.equal(beforeDelete[1].id);
   });
 
-  it("配置被删除后静默回退到上次使用配置", async function () {
+  it("配置被删除后静默回退到全局上次使用配置", async function () {
     const { document, magpie, kimi } = seeded();
     await writeProfiles(document);
     writeLastProfileId(kimi);

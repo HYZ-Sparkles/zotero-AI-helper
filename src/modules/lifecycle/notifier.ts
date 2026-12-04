@@ -6,7 +6,7 @@ const OBSERVER_ID = "zotero-ai-helper-notifier";
 
 let observerID: string | false = false;
 
-/** 只处理永久删除；附件移入回收站时条目仍在，对话数据照旧保留。 */
+/** 只处理永久删除；PDF 附件移入回收站时条目仍在，对话数据照旧保留。 */
 function notify(event: string, type: string): void {
   if (type !== "item" || event !== "delete") {
     return;
@@ -22,7 +22,7 @@ const notifier = {
       ["item"],
       OBSERVER_ID,
     );
-    // 启动时把所有附件文档过一遍 30 天懒清理；不做定期 GC。
+    // 启动时把所有 PDF 附件文档过一遍 30 天懒清理；不做定期 GC。
     void sweepExpiredTrash().catch(logError);
   },
   unregister(): void {

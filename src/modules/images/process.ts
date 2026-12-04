@@ -194,7 +194,7 @@ async function encode(
 }
 
 export interface PrepareOptions {
-  /** 面板所在窗口，用来建 canvas / img 与对象 URL。 */
+  /** 侧边栏所在窗口，用来建 canvas / img 与对象 URL。 */
   win: Window;
 }
 

@@ -173,7 +173,7 @@ export function purgeConversation(input: PurgeInput): PurgeOutcome {
 }
 
 /**
- * 图片按内容 hash 全局共用一个文件，因此删文件前要确认没有别的附件还在引用；
+ * 图片按内容 hash 全局共用一个文件，因此删文件前要确认没有别的 PDF 附件还在引用；
  * 读不回来的文档无法判断，宁可保留文件。
  */
 async function removeOrphanedImageFiles(
@@ -261,7 +261,7 @@ export function pruneExpiredConversations(
 }
 
 /**
- * 附件数据加载时的懒清理钩子：有到期对话才删无引用图片并写回；
+ * PDF 附件数据加载时的懒清理钩子：有到期对话才删无引用图片并写回；
  * 写盘失败只进日志，加载本身仍返回可用文档。
  */
 export async function applyExpiryPrune(
@@ -284,8 +284,8 @@ export async function applyExpiryPrune(
 }
 
 /**
- * 插件启动时的懒清理：把所有附件文档过一遍加载钩子，不做定期 GC。
- * 读不回来或版本未知的文件留在这里不动，由打开该附件时的加载去隔离并提示。
+ * 插件启动时的懒清理：把所有 PDF 附件文档过一遍加载钩子，不做定期 GC。
+ * 读不回来或版本未知的文件留在这里不动，由打开该 PDF 附件时的加载去隔离并提示。
  */
 export async function sweepExpiredTrash(now = Date.now()): Promise<void> {
   for (const attachmentKey of await listConversationAttachmentKeys()) {
@@ -326,7 +326,7 @@ async function removeAllImageFiles(): Promise<number> {
   return paths.length;
 }
 
-/** 清空全部对话（含回收站）与它们的无引用资产；模型配置文档完全不动。 */
+/** 清空全部对话（含回收站）与它们的无引用资产；配置文档完全不动。 */
 export async function clearAllConversations(): Promise<ClearAllResult> {
   const keys = await listConversationAttachmentKeys();
   for (const attachmentKey of keys) {

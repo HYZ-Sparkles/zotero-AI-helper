@@ -1,6 +1,6 @@
-// Seam 2a：宿主把 section 的 paneID 命名空间化，标题节点是 `.head .title`。
+// Seam 2a：Zotero 把 section 的 paneID 命名空间化，标题节点是 `.head .title`。
 // 两处取错都会让入口静默失效：标题点击打不开对话列表，划选「问 AI」找不到 section 主体。
-// 依据见 docs/agents/zotero-host-constraints.md「section 的 paneID 被宿主命名空间化」。
+// 依据见 docs/agents/zotero-host-constraints.md「section 的 paneID 被 Zotero 命名空间化」。
 import { sectionHost } from "../../src/modules/lifecycle/readerSection";
 
 const PDF_BASE64 =
@@ -33,7 +33,7 @@ async function waitFor<T>(
   }
 }
 
-/** 插件注册时宿主返回的 paneID（已被命名空间化），不是注册时写的 `aipanel`。 */
+/** 插件注册时 Zotero 返回的 paneID（已被命名空间化），不是注册时写的 `aipanel`。 */
 function registeredPaneKey(): string {
   const options =
     (Zotero.ItemPaneManager as any).customSectionData?.options ?? [];
@@ -44,7 +44,7 @@ function registeredPaneKey(): string {
   return section.paneID;
 }
 
-/** 测试侧自己按宿主返回的 paneID 找 section，不借用被测的 `sectionHost`。 */
+/** 测试侧自己按 Zotero 返回的 paneID 找 section，不借用被测的 `sectionHost`。 */
 function findSectionByKey(
   itemDetails: ParentNode,
   key: string,
@@ -159,7 +159,7 @@ describe("section 头部的入口（Seam 2a）", function () {
     );
     expect(
       popover.querySelector(".zah-conversation-empty"),
-      "新附件下只有空对话，列表给出空态",
+      "新 PDF 附件下只有空对话，列表给出空态",
     ).to.exist;
   });
 
@@ -179,7 +179,7 @@ describe("section 头部的入口（Seam 2a）", function () {
     );
     expect(
       buttons.some((button) => button.getAttribute("data-pane") === key),
-      "sidenav 按钮靠宿主返回的 paneID 激活 section",
+      "sidenav 按钮靠 Zotero 返回的 paneID 激活 section",
     ).to.equal(true);
   });
 
@@ -193,7 +193,7 @@ describe("section 头部的入口（Seam 2a）", function () {
     ).to.equal(true);
     expect(
       collapsible?.querySelector(".twisty")?.hasAttribute("hidden"),
-      "twisty 应在挂载时就隐藏，而不是等宿主下一次重绘",
+      "twisty 应在挂载时就隐藏，而不是等 Zotero 下一次重绘",
     ).to.equal(true);
   });
 });

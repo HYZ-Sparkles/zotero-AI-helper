@@ -91,7 +91,7 @@ describe("终态落回对话", () => {
     });
   });
 
-  it("思考与用量随回答一起保存", () => {
+  it("思考过程与用量随回答一起保存", () => {
     const next = append({
       answer: answer({
         reasoning: "先看摘要再看结论。",

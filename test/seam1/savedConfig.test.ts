@@ -31,7 +31,7 @@ function documentWithProfile(): {
 }
 
 describe("保存修订号", () => {
-  it("初始为 0，每次保存只推高该配置的修订号", () => {
+  it("初始为 0，每次保存只推高该配置的保存修订号", () => {
     const revisions = new SavedRevisions();
     expect(revisions.of("profile-a")).toBe(0);
     expect(revisions.bump("profile-a")).toBe(1);
@@ -40,7 +40,7 @@ describe("保存修订号", () => {
     expect(revisions.of("profile-b"), "保存一个配置不该改动另一个").toBe(0);
   });
 
-  it("请求票据记下发起时的修订号；同身份同修订号才算数", () => {
+  it("请求票据记下发起时的保存修订号；同身份同保存修订号才算数", () => {
     const { document, profileId } = documentWithProfile();
     const revisions = new SavedRevisions();
     revisions.bump(profileId);
@@ -73,7 +73,7 @@ describe("保存修订号", () => {
     ).toBe(false);
   });
 
-  it("配置从已保存文档里消失后，属于它的票据作废", () => {
+  it("配置从配置文档里消失后，属于它的票据作废", () => {
     const { document, profileId } = documentWithProfile();
     const revisions = new SavedRevisions();
     const ticket = revisions.ticket(profileId);

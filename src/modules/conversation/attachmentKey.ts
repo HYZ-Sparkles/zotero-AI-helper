@@ -65,7 +65,7 @@ function collectImageHashes(
   }
 }
 
-/** 库未加载时无法判断附件是否还在，保留数据。 */
+/** 库未加载时无法判断 PDF 附件是否还在，保留数据。 */
 async function attachmentExists(
   libraryID: number,
   attachmentKey: string,
@@ -103,8 +103,8 @@ async function removeImagesNotIn(referenced: Set<string>): Promise<void> {
 }
 
 /**
- * 附件永久删除后的清理入口。`delete` 事件只给 itemID，此时已无法反查附件 key，
- * 因此核对每个对话文件对应的附件是否仍然存在；仅移入回收站的附件仍存在，数据保留。
+ * PDF 附件永久删除后的清理入口。`delete` 事件只给 itemID，此时已无法反查 PDF 附件 key，
+ * 因此核对每个对话文件对应的 PDF 附件是否仍然存在；仅移入回收站的 PDF 附件仍存在，数据保留。
  */
 export async function cleanupDeletedAttachmentConversations(): Promise<void> {
   const keys = await listConversationAttachmentKeys();

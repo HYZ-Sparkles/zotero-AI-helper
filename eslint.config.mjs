@@ -64,7 +64,7 @@ export default zotero({
           "error",
           ...SANDBOX_MISSING_GLOBALS.map((name) => ({
             name,
-            message: `插件沙箱没有 ${name}：从窗口作用域取，或改走宿主 API。见 docs/agents/zotero-host-constraints.md「插件沙箱缺失的 Web 全局」。`,
+            message: `插件沙箱没有 ${name}：从窗口作用域取，或改走 Zotero API。见 docs/agents/zotero-host-constraints.md「插件沙箱缺失的 Web 全局」。`,
           })),
         ],
       },

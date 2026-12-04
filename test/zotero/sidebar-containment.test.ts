@@ -152,15 +152,16 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
       expect(containment(win, fixed!.section), "section 未隔离滚动链").to.equal(
         "contain",
       );
-      expect(parseFloat(style.height), "section 未撑满宿主高度").to.be.above(
-        500,
-      );
+      expect(
+        parseFloat(style.height),
+        "section 未撑满 Zotero 视口高度",
+      ).to.be.above(500);
     });
 
-    it("AI Helper section 撑满宿主视口，兄弟 section 不在视口内", function () {
+    it("AI Helper section 撑满 Zotero 视口，兄弟 section 不在视口内", function () {
       const sectionHeight = fixed!.section.getBoundingClientRect().height;
       const paneHeight = fixed!.pane.clientHeight;
-      expect(paneHeight, "宿主容器高度量测失败").to.be.above(500);
+      expect(paneHeight, "Zotero 容器高度量测失败").to.be.above(500);
       expect(
         Math.abs(sectionHeight - paneHeight),
         "AI Helper section 未撑满当前视口",
@@ -171,10 +172,10 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
       ).to.be.at.least(fixed!.pane.getBoundingClientRect().bottom - 1);
     });
 
-    it("线程自身可滚动，且滚动链上各处都有 overscroll-behavior:contain", function () {
+    it("对话区自身可滚动，且滚动链上各处都有 overscroll-behavior:contain", function () {
       expect(
         fixed!.thread.scrollHeight,
-        "线程没有可滚动内容，滚轮会外溢到宿主",
+        "对话区没有可滚动内容，滚轮会外溢到 Zotero",
       ).to.be.above(fixed!.thread.clientHeight);
       const nodes = [
         fixed!.section.querySelector(".zah-panel"),
@@ -191,14 +192,14 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
       }
     });
 
-    it("在 AI Helper 内向上翻动后，宿主 contextPane 的 scrollTop 不变", function () {
+    it("在 AI Helper 内向上翻动后，Zotero contextPane 的 scrollTop 不变", function () {
       fixed!.pane.scrollTop = 0;
       fixed!.thread.scrollTop = 0;
       fixed!.thread.dispatchEvent(
         new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
       );
       fixed!.thread.dispatchEvent(new win.Event("scroll"));
-      expect(fixed!.pane.scrollTop, "滚动外溢到宿主容器").to.equal(0);
+      expect(fixed!.pane.scrollTop, "滚动外溢到 Zotero").to.equal(0);
       expect(
         fixed!.sibling.getBoundingClientRect().top,
         "上翻后兄弟 section 进入视口",
