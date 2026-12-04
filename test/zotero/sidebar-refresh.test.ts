@@ -15,8 +15,11 @@ import {
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
-import type { PanelContext, PanelHandle } from "../../src/modules/ui/panel";
-import { mountPanel } from "../../src/modules/ui/panel";
+import type {
+  SidebarContext,
+  SidebarHandle,
+} from "../../src/modules/ui/sidebar";
+import { mountSidebar } from "../../src/modules/ui/sidebar";
 
 describe("侧边栏跟随配置保存（Seam 2a）", function () {
   this.timeout(30000);
@@ -47,7 +50,7 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     return host;
   }
 
-  function contextOf(target: HTMLElement, key: string): PanelContext {
+  function contextOf(target: HTMLElement, key: string): SidebarContext {
     return {
       body: target,
       attachmentKey: key,
@@ -141,15 +144,15 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
   it("偏好面板保存出第一个模型后，已挂载的侧边栏不再提示未配置", async function () {
     const key = `ZAHREFRESH${Date.now().toString(36).toUpperCase()}`;
     body = mountBody();
-    const handle: PanelHandle = await mountPanel(contextOf(body, key));
+    const handle: SidebarHandle = await mountSidebar(contextOf(body, key));
 
-    await until(() => modelButton() !== null, "面板输入区挂载");
+    await until(() => modelButton() !== null, "侧边栏输入区挂载");
     expect(
       modelButton()!.textContent,
       "空配置时侧边栏没有提示未配置模型",
     ).to.equal("未配置模型，点击配置");
 
-    // 模拟偏好面板写盘：writeProfiles 是面板与侧边栏之间的唯一约定。
+    // 模拟偏好面板写盘：writeProfiles 是偏好面板与侧边栏之间的唯一约定。
     const profile = createProfile({
       name: "侧边栏刷新",
       baseURL: "http://127.0.0.1:9/v1",
@@ -190,7 +193,7 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     await writeProfiles(document);
 
     body = mountBody();
-    const handle: PanelHandle = await mountPanel(contextOf(body, key));
+    const handle: SidebarHandle = await mountSidebar(contextOf(body, key));
     await until(
       () => (modelButton()?.textContent ?? "").includes("current-model"),
       "挂载后侧边栏没有显示当前模型",
@@ -239,8 +242,8 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     await writeProfiles(emptyProfilesDocument());
 
     body = mountBody();
-    const handle: PanelHandle = await mountPanel(contextOf(body, key));
-    await until(() => modelButton() !== null, "面板输入区挂载");
+    const handle: SidebarHandle = await mountSidebar(contextOf(body, key));
+    await until(() => modelButton() !== null, "侧边栏输入区挂载");
     expect(
       modelButton()!.textContent,
       "空配置时侧边栏没有提示未配置模型",
@@ -280,8 +283,8 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     await writeProfiles(emptyProfilesDocument());
 
     body = mountBody();
-    const handle: PanelHandle = await mountPanel(contextOf(body, key));
-    await until(() => modelButton() !== null, "面板输入区挂载");
+    const handle: SidebarHandle = await mountSidebar(contextOf(body, key));
+    await until(() => modelButton() !== null, "侧边栏输入区挂载");
 
     const profile = createProfile({
       name: "元数据配置",

@@ -9,10 +9,10 @@ import {
   withText,
   type Selection,
 } from "../../src/modules/draft/draft";
-import type { RetryDraft } from "../../src/modules/pipeline/history";
+import type { RetryDraft } from "../../src/modules/pipeline/priorTurns";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
-import { derivePanelState } from "../../src/modules/ui/state";
+import { deriveSidebarState } from "../../src/modules/ui/state";
 import { defaultModel, defaultProfile, emptyConversation } from "./harness";
 
 const PAGE_3_TEXT = "第三页正文：注意力机制最早由机器翻译任务引入。";
@@ -38,7 +38,7 @@ function selection(overrides: Partial<Selection> = {}): Selection {
 }
 
 describe("输入草稿的值转移", () => {
-  it("空草稿没有文本、选中文字与图片", () => {
+  it("空输入草稿没有文本、选中文字与图片", () => {
     expect(emptyDraft()).toEqual({ text: "", selection: null, images: [] });
   });
 
@@ -53,10 +53,10 @@ describe("输入草稿的值转移", () => {
     expect(next.text).toBe("这段说的什么？");
     expect(next.selection).toBe(drafted.selection);
     expect(next.images).toBe(drafted.images);
-    expect(drafted.text, "改文本不得改动原草稿").toBe("");
+    expect(drafted.text, "改文本不得改动原输入草稿").toBe("");
   });
 
-  it("一条草稿最多一段选中文字，新选段替换旧选段", () => {
+  it("一条输入草稿最多一段选中文字，新的替换旧的", () => {
     const first = withSelection(emptyDraft(), selection());
     const second = selection({
       text: "随后扩展到视觉任务。",
@@ -67,11 +67,11 @@ describe("输入草稿的值转移", () => {
     const replaced = withSelection(first, second);
 
     expect(replaced.selection).toBe(second);
-    expect(first.selection, "替换不得改动原草稿").toBe(first.selection);
-    expect(replaced.text, "换选段不影响文本").toBe("");
+    expect(first.selection, "替换不得改动原输入草稿").toBe(first.selection);
+    expect(replaced.text, "换选中文字不影响文本").toBe("");
   });
 
-  it("清空选中文字后草稿变回通用提问", () => {
+  it("清空选中文字后输入草稿变回通用提问", () => {
     const drafted = withSelection(emptyDraft(), selection());
 
     const cleared = withSelection(drafted, null);
@@ -97,7 +97,7 @@ describe("输入草稿的值转移", () => {
       "hash-c",
     ]);
     expect(next.images[1].byteLength, "重复 hash 保留先到的条目").toBe(1024);
-    expect(drafted.images, "加图片不得改动原草稿").toHaveLength(2);
+    expect(drafted.images, "加图片不得改动原输入草稿").toHaveLength(2);
   });
 
   it("移除图片只按 hash 删掉那一条", () => {
@@ -112,7 +112,7 @@ describe("输入草稿的值转移", () => {
     expect(removeImage(next, "hash-missing").images).toHaveLength(1);
   });
 
-  it("撤回的轮次回填成草稿时带上所在页全文", () => {
+  it("撤回的轮次回填成输入草稿时带上所在页的页文本", () => {
     const retracted: RetryDraft = {
       text: "第二问",
       selection: {
@@ -136,7 +136,7 @@ describe("输入草稿的值转移", () => {
     expect(drafted.images.map((entry) => entry.hash)).toEqual(["hash-a"]);
   });
 
-  it("撤回的轮次没有选段时只回填文本与图片", () => {
+  it("撤回的轮次没有选中文字时只回填文本与图片", () => {
     const drafted = fromRetracted(
       { text: "通用提问", selection: null, imageHashes: [] },
       [],
@@ -159,7 +159,7 @@ describe("视图状态里的输入草稿", () => {
   };
 
   function composerOf(draft: ReturnType<typeof emptyDraft>) {
-    return derivePanelState({
+    return deriveSidebarState({
       conversation: emptyConversation(),
       profiles,
       draft,
@@ -168,7 +168,7 @@ describe("视图状态里的输入草稿", () => {
     }).composer;
   }
 
-  it("草稿原样进入输入区状态，选段不再恒为空", () => {
+  it("输入草稿原样进入输入区状态，选中文字不再恒为空", () => {
     const draft = withText(
       withSelection(emptyDraft(), selection()),
       "这段说的什么？",

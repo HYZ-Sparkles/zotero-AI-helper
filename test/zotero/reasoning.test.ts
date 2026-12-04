@@ -1,5 +1,5 @@
-// Seam 2a：真实 Zotero 里的思考条折叠与状态行（两类 reasoning、停止、usage 时序与缺失降级）。
-// 真实重启、真实模型服务返回的 reasoning 时序无法自动化，见 docs/agents/seam2-runbook.md 的「需手工」清单。
+// Seam 2a：真实 Zotero 里的思考过程条折叠与状态行（两类 reasoning、停止、usage 时序与缺失降级）。
+// 真实重启、真实模型服务返回的 reasoning 时序无法自动化，靠 `npm start` 人工检验。
 import type {
   AnswerTurn,
   Conversation,
@@ -19,10 +19,10 @@ import type {
   ProfilesDocument,
 } from "../../src/modules/profiles/schema";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
-import type { PanelState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
 import { ask } from "../../src/modules/conversation/service";
 import { emptyDraft } from "../../src/modules/draft/draft";
-import { derivePanelState } from "../../src/modules/ui/state";
+import { deriveSidebarState } from "../../src/modules/ui/state";
 import { createComposer } from "../../src/modules/ui/composer";
 import { createThread } from "../../src/modules/ui/thread";
 
@@ -111,9 +111,9 @@ function stateOf(
   options: {
     showReasoning?: boolean;
     contextWindow?: number | null;
-    pendingReasoning?: string;
+    streamingReasoning?: string;
   } = {},
-): PanelState {
+): SidebarState {
   const nextModel: Model = {
     ...model,
     showReasoning: options.showReasoning ?? true,
@@ -124,7 +124,7 @@ function stateOf(
     nextModel.contextWindow = options.contextWindow;
   }
   const base = conversationOf(answer ?? answerTurn());
-  return derivePanelState({
+  return deriveSidebarState({
     conversation: answer ? base : { ...base, turns: [] },
     profiles: {
       schemaVersion: PROFILES_SCHEMA_VERSION,
@@ -132,10 +132,10 @@ function stateOf(
       models: { [profile.id]: [nextModel] },
     },
     draft: emptyDraft(),
-    streaming: Boolean(options.pendingReasoning),
+    streaming: Boolean(options.streamingReasoning),
     notice: null,
-    pending: options.pendingReasoning
-      ? { content: "半截回答", reasoning: options.pendingReasoning }
+    streamingAnswer: options.streamingReasoning
+      ? { content: "半截回答", reasoning: options.streamingReasoning }
       : undefined,
   });
 }
@@ -143,7 +143,7 @@ function stateOf(
 interface Probe {
   thread: HTMLElement;
   composer: HTMLElement;
-  render(state: PanelState): void;
+  render(state: SidebarState): void;
   remove(): void;
 }
 
@@ -174,7 +174,7 @@ function mountProbe(win: any): Probe {
   return {
     thread,
     composer,
-    render(state: PanelState) {
+    render(state: SidebarState) {
       renderThread(state);
       renderComposer(state);
     },
@@ -186,13 +186,13 @@ function mountProbe(win: any): Probe {
 
 function reasoningBar(thread: HTMLElement): HTMLElement {
   const bar = thread.querySelector(".zah-reasoning") as HTMLElement | null;
-  expect(bar, "未渲染思考条").to.exist;
+  expect(bar, "未渲染思考过程条").to.exist;
   return bar as HTMLElement;
 }
 
 function labelOf(bar: HTMLElement): HTMLElement {
   const label = bar.querySelector(".zah-reasoning-label") as HTMLElement | null;
-  expect(label, "思考条缺少折叠标签").to.exist;
+  expect(label, "思考过程条缺少折叠标签").to.exist;
   return label as HTMLElement;
 }
 
@@ -229,7 +229,7 @@ async function ensureStyles(doc: Document): Promise<void> {
 describe("思考过程与用量透明", function () {
   this.timeout(30000);
 
-  describe("思考条", function () {
+  describe("思考过程条", function () {
     this.timeout(30000);
 
     let win: any;
@@ -250,19 +250,19 @@ describe("思考过程与用量透明", function () {
       probe.remove();
     });
 
-    it("流式中默认展开，标签为「思考中…」", function () {
-      probe.render(stateOf(null, { pendingReasoning: "先看摘要再看结论。" }));
+    it("流式中默认展开，标签为「思考过程…」", function () {
+      probe.render(stateOf(null, { streamingReasoning: "先看摘要再看结论。" }));
 
       const bar = reasoningBar(probe.thread);
       expect(bar.classList.contains("zah-reasoning-live")).to.equal(true);
-      expect(labelOf(bar).textContent).to.contain("思考中…");
+      expect(labelOf(bar).textContent).to.contain("思考过程…");
       expect(labelOf(bar).getAttribute("aria-expanded")).to.equal("true");
       expect(bodyOf(bar).hidden).to.equal(false);
       expect(bodyOf(bar).textContent).to.equal("先看摘要再看结论。");
     });
 
     it("正常完成后自动收起", function () {
-      probe.render(stateOf(null, { pendingReasoning: "先看摘要。" }));
+      probe.render(stateOf(null, { streamingReasoning: "先看摘要。" }));
       probe.render(stateOf(answerTurn({ reasoning: "先看摘要再看结论。" })));
 
       const bar = reasoningBar(probe.thread);
@@ -272,7 +272,7 @@ describe("思考过程与用量透明", function () {
     });
 
     it("用户在流式中手动收起后，完成时保持用户选择", function () {
-      probe.render(stateOf(null, { pendingReasoning: "先看摘要。" }));
+      probe.render(stateOf(null, { streamingReasoning: "先看摘要。" }));
       labelOf(reasoningBar(probe.thread)).click();
       expect(
         labelOf(reasoningBar(probe.thread)).getAttribute("aria-expanded"),
@@ -285,7 +285,7 @@ describe("思考过程与用量透明", function () {
       ).to.equal("false");
     });
 
-    it("用户手动展开已完成的思考条后，重渲染仍保持展开", function () {
+    it("用户手动展开已完成的思考过程条后，重渲染仍保持展开", function () {
       probe.render(stateOf(answerTurn({ reasoning: "先看摘要再看结论。" })));
       labelOf(reasoningBar(probe.thread)).click();
       expect(
@@ -328,7 +328,7 @@ describe("思考过程与用量透明", function () {
       expect(probe.thread.querySelector(".zah-stopped")).to.exist;
     });
 
-    it("模型关闭显示思考时不渲染思考条", function () {
+    it("模型关闭显示思考过程时不渲染思考过程条", function () {
       probe.render(
         stateOf(answerTurn({ reasoning: "这段思考不应显示。" }), {
           showReasoning: false,
@@ -339,7 +339,7 @@ describe("思考过程与用量透明", function () {
       expect(probe.thread.textContent).not.to.contain("这段思考不应显示");
     });
 
-    it("没有 reasoning 的回答不渲染空思考条", function () {
+    it("没有 reasoning 的回答不渲染空思考过程条", function () {
       probe.render(stateOf(answerTurn()));
 
       expect(probe.thread.querySelector(".zah-reasoning")).to.equal(null);
@@ -366,7 +366,7 @@ describe("思考过程与用量透明", function () {
       probe.remove();
     });
 
-    it("显示缓存命中、上下文占用与绝对数", function () {
+    it("显示缓存命中、上下文窗口占用与绝对数", function () {
       probe.render(stateOf(answerTurn({ usage: USAGE })));
 
       expect(statusText(probe)).to.equal("缓存命中 85% · 上下文 1% · 1K/128K");
@@ -409,7 +409,7 @@ describe("思考过程与用量透明", function () {
     });
   });
 
-  describe("思考随回答持久化", function () {
+  describe("思考过程随回答持久化", function () {
     this.timeout(30000);
 
     const createdKeys: string[] = [];
@@ -430,7 +430,7 @@ describe("思考过程与用量透明", function () {
       }
     });
 
-    it("重新读取附件文件后思考与用量仍在，并渲染出可展开的思考条", async function () {
+    it("重新读取 PDF 附件文件后思考过程与用量仍在，并渲染出可展开的思考过程条", async function () {
       const key = testKey();
       const answer = answerTurn({
         reasoning: "先看摘要，再给出一句话结论。",
@@ -451,7 +451,7 @@ describe("思考过程与用量透明", function () {
       const win = Zotero.getMainWindow();
       const probe = mountProbe(win);
       try {
-        const state = derivePanelState({
+        const state = deriveSidebarState({
           conversation: restored,
           profiles: profilesOf(),
           draft: emptyDraft(),

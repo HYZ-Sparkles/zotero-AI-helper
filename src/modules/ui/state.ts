@@ -18,7 +18,7 @@ export interface Notice {
 
 export interface SelectionChip {
   text: string;
-  pageLabels: number[];
+  pageNumbers: number[];
 }
 
 export interface ImageChip {
@@ -57,7 +57,7 @@ export interface ModelChoice {
   modelId: string;
   modelName: string;
   showReasoning: boolean;
-  /** 决定草稿与历史图片能否发送；非多模态模型下图片标为未发送。 */
+  /** 决定输入草稿与先前的图片能否发送；非多模态模型下图片标为未发送。 */
   multimodal: boolean;
 }
 
@@ -75,7 +75,7 @@ export interface ComposerState {
   unknownCommand: string | null;
 }
 
-export interface PanelState {
+export interface SidebarState {
   conversation: { id: string; title: string; carryFullText: boolean };
   turns: TurnView[];
   composer: ComposerState;
@@ -92,10 +92,10 @@ export interface ViewInput {
   streaming: boolean;
   notice: Notice | null;
   unknownCommand?: string | null;
-  /** 流式期间尚未落回对话的正文与思考。 */
-  pending?: { content: string; reasoning: string };
-  /** 流式期间已发出、尚未落回对话的提问；排在 pending 回答之前。 */
-  pendingQuestion?: QuestionTurn | null;
+  /** 流式期间尚未落回对话的正文与思考过程。 */
+  streamingAnswer?: { content: string; reasoning: string };
+  /** 流式期间已发出、尚未落回对话的提问；排在 streamingAnswer 之前。 */
+  streamingQuestion?: QuestionTurn | null;
   /** 对话文档里的图片条目，用于显示字节数。 */
   images?: Record<string, ImageEntry>;
 }
@@ -112,7 +112,7 @@ function questionView(
     selection: turn.context.selection
       ? {
           text: turn.context.selection.text,
-          pageLabels: [...turn.context.selection.pageLabels],
+          pageNumbers: [...turn.context.selection.pageNumbers],
         }
       : null,
     images: turn.context.imageHashes.map((hash) => ({
@@ -214,8 +214,8 @@ function modelChoice(
   };
 }
 
-/** 视图状态的唯一入口：面板骨架只按本函数的输出渲染。 */
-export function derivePanelState(input: ViewInput): PanelState {
+/** 视图状态的唯一入口：侧边栏骨架只按本函数的输出渲染。 */
+export function deriveSidebarState(input: ViewInput): SidebarState {
   const { conversation, profiles } = input;
   const multimodal =
     resolveModel(
@@ -226,18 +226,18 @@ export function derivePanelState(input: ViewInput): PanelState {
   const turns = conversation.turns.map((turn) =>
     turnView(turn, multimodal, input.images),
   );
-  if (input.streaming && input.pending) {
-    if (input.pendingQuestion) {
-      turns.push(turnView(input.pendingQuestion, multimodal, input.images));
+  if (input.streaming && input.streamingAnswer) {
+    if (input.streamingQuestion) {
+      turns.push(turnView(input.streamingQuestion, multimodal, input.images));
     }
     turns.push({
       kind: "answer",
-      id: "pending-answer",
-      content: input.pending.content,
+      id: "streaming-answer",
+      content: input.streamingAnswer.content,
       status: "ok",
       errorText: null,
-      reasoning: input.pending.reasoning
-        ? { text: input.pending.reasoning, state: "streaming" }
+      reasoning: input.streamingAnswer.reasoning
+        ? { text: input.streamingAnswer.reasoning, state: "streaming" }
         : null,
     });
   }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
-import { derivePanelState } from "../../src/modules/ui/state";
-import type { PanelState } from "../../src/modules/ui/state";
+import { deriveSidebarState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
 import type { Conversation } from "../../src/modules/conversation/schema";
 import { emptyDraft } from "../../src/modules/draft/draft";
 import {
@@ -34,8 +34,8 @@ function profilesOf(contextWindow: number | undefined): ProfilesDocument {
 function statusOf(
   conversation: Conversation,
   contextWindow: number | undefined,
-): PanelState["usage"] {
-  return derivePanelState({
+): SidebarState["usage"] {
+  return deriveSidebarState({
     conversation,
     profiles: profilesOf(contextWindow),
     draft: emptyDraft(),

@@ -1,5 +1,5 @@
-// Seam 2a：在真实主窗口里确认输入草稿不重建线程（每次按键的线程重建量 = 0）。
-// 长对话下的流式增量与截图级卡顿观感仍按 docs/agents/seam2-runbook.md 手工核对。
+// Seam 2a：在真实主窗口里确认输入草稿不重建对话区（每次按键的对话区重建量 = 0）。
+// 长对话下的流式增量与截图级卡顿观感仍靠 `npm start` 人工检验。
 import type {
   AnswerTurn,
   Conversation,
@@ -26,8 +26,8 @@ import {
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
-import type { PanelHandle } from "../../src/modules/ui/panel";
-import { mountPanel } from "../../src/modules/ui/panel";
+import type { SidebarHandle } from "../../src/modules/ui/sidebar";
+import { mountSidebar } from "../../src/modules/ui/sidebar";
 
 const MODEL_NAME = "seam2-echo";
 const ROUNDS = 3;
@@ -83,14 +83,14 @@ function documentOf(item: Conversation): ConversationDocument {
   };
 }
 
-describe("输入草稿不重建线程（Seam 2a）", function () {
+describe("输入草稿不重建对话区（Seam 2a）", function () {
   this.timeout(30000);
 
   let win: any;
   let conversationKey = "";
   let original: ProfilesDocument;
   let originalLastProfileId = "";
-  let handle: PanelHandle | null = null;
+  let handle: SidebarHandle | null = null;
   let body: HTMLElement | null = null;
   let hadAddonGlobal = false;
 
@@ -168,7 +168,7 @@ describe("输入草稿不重建线程（Seam 2a）", function () {
     }
   });
 
-  it("连续输入十次按键不产生线程 DOM 变更", async function () {
+  it("连续输入十次按键不产生对话区 DOM 变更", async function () {
     conversationKey = `ZAHDRAFT${Date.now().toString(36).toUpperCase()}`;
     await writeConversationDocument(
       conversationKey,
@@ -176,7 +176,7 @@ describe("输入草稿不重建线程（Seam 2a）", function () {
     );
 
     body = mountBody();
-    handle = await mountPanel({
+    handle = await mountSidebar({
       body,
       attachmentKey: conversationKey,
       libraryID: 1,
@@ -186,7 +186,7 @@ describe("输入草稿不重建线程（Seam 2a）", function () {
     });
 
     const threadRoot = body.querySelector<HTMLElement>(".zah-thread");
-    expect(threadRoot, "侧边栏缺少线程容器").to.exist;
+    expect(threadRoot, "侧边栏缺少对话区容器").to.exist;
     expect(
       threadRoot!.querySelectorAll(".zah-question"),
       "种子对话没有渲染出来",
@@ -196,7 +196,7 @@ describe("输入草稿不重建线程（Seam 2a）", function () {
     expect(textarea, "输入区缺少 textarea").to.exist;
     const sendButton = body.querySelector<HTMLButtonElement>(".zah-send");
     expect(sendButton, "输入区缺少发送按钮").to.exist;
-    expect(sendButton!.disabled, "空草稿时发送按钮可用").to.equal(true);
+    expect(sendButton!.disabled, "空输入草稿时发送按钮可用").to.equal(true);
 
     const before = Array.from(threadRoot!.children);
     const threadMutations: MutationRecord[] = [];
@@ -216,17 +216,17 @@ describe("输入草稿不重建线程（Seam 2a）", function () {
 
     expect(
       threadMutations.length,
-      "输入草稿时线程被重建（每次按键的 childList 记录数应恒为 0）",
+      "输入草稿时对话区被重建（每次按键的 childList 记录数应恒为 0）",
     ).to.equal(0);
     expect(
       Array.from(threadRoot!.children).every(
         (node, index) => node === before[index],
       ),
-      "输入草稿后线程子节点被替换",
+      "输入草稿后对话区子节点被替换",
     ).to.equal(true);
     expect(Array.from(threadRoot!.children)).to.have.length(before.length);
 
     expect(textarea!.value, "输入草稿没有留在输入框里").to.equal("这篇文献");
-    expect(sendButton!.disabled, "有草稿后发送按钮仍禁用").to.equal(false);
+    expect(sendButton!.disabled, "有输入草稿后发送按钮仍禁用").to.equal(false);
   });
 });

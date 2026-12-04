@@ -1,9 +1,9 @@
 // Seam 2a：在真实 Zotero 主窗口里量 320 / 372 / 620 三档布局、跟随与键盘行为。
-// 视觉、动效、reduced-motion 与 header 换行需手工核对，见 docs/agents/seam2-runbook.md。
+// 视觉、动效、reduced-motion 与 header 换行靠 `npm start` 人工检验。
 import { createComposer } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";
-import type { PanelState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
 
 const WIDTHS = [320, 372, 620];
 
@@ -55,11 +55,11 @@ interface Probe {
   thread: HTMLElement;
   composer: HTMLElement;
   sends: () => number;
-  render(state: PanelState): void;
+  render(state: SidebarState): void;
   remove(): void;
 }
 
-function panelState(draft: string, streaming = false): PanelState {
+function panelState(draft: string, streaming = false): SidebarState {
   const typed = withText(emptyDraft(), draft);
   return {
     conversation: {
@@ -148,7 +148,7 @@ function mountProbe(win: any, width: number): Probe {
     thread,
     composer,
     sends: () => sends,
-    render(state: PanelState) {
+    render(state: SidebarState) {
       renderThread(state);
       renderComposer(state);
     },
@@ -245,7 +245,7 @@ describe("侧边栏布局与键盘", function () {
             scrollWidth: node.scrollWidth,
             clientWidth: node.clientWidth,
           }));
-        const layoutMeasure = `线程横向溢出 ${JSON.stringify({
+        const layoutMeasure = `对话区横向溢出 ${JSON.stringify({
           width,
           threadScrollWidth: probe.thread.scrollWidth,
           threadClientWidth: probe.thread.clientWidth,
@@ -253,7 +253,7 @@ describe("侧边栏布局与键盘", function () {
           overflowing,
         })}`;
 
-        expect(probe.host.scrollWidth, "面板横向溢出").to.be.at.most(
+        expect(probe.host.scrollWidth, "侧边栏横向溢出").to.be.at.most(
           probe.host.clientWidth + 1,
         );
         expect(probe.thread.scrollWidth, layoutMeasure).to.be.at.most(
@@ -266,9 +266,10 @@ describe("侧边栏布局与键盘", function () {
         expect(scrollers.length, "示例回答未渲染出排版元素").to.be.at.least(4);
         for (const element of Array.from(scrollers)) {
           const rect = rectOf(element);
-          expect(rect.right, `${element.tagName} 超出线程右边界`).to.be.at.most(
-            threadRect.right + 1,
-          );
+          expect(
+            rect.right,
+            `${element.tagName} 超出对话区右边界`,
+          ).to.be.at.most(threadRect.right + 1);
         }
 
         const status = probe.composer.querySelector(".zah-status");

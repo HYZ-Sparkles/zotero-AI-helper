@@ -12,7 +12,7 @@ import type {
   QuestionTurn,
 } from "../../src/modules/conversation/schema";
 import { emptyConversationDocument } from "../../src/modules/conversation/store";
-import { parseComposerCommand } from "../../src/modules/ui/composer";
+import { parseSlashCommand } from "../../src/modules/ui/composer";
 import type { ChatMessage } from "../../src/modules/pipeline/requestBuilder";
 import { normalizeAiTitle } from "../../src/modules/pipeline/title";
 import {
@@ -100,12 +100,12 @@ function documentOf(conversation: Conversation): ConversationDocument {
   };
 }
 
-describe("/retry 命令", () => {
-  it("识别 /retry 与 /retry 后带的其他文字，命令本身不是提问", () => {
-    expect(parseComposerCommand("/retry")).toEqual({ kind: "retry" });
-    expect(parseComposerCommand("  /retry  ")).toEqual({ kind: "retry" });
-    expect(parseComposerCommand("/retry again")).toEqual({ kind: "retry" });
-    expect(parseComposerCommand("/retryx")).toEqual({
+describe("/retry 快捷命令", () => {
+  it("识别 /retry 与 /retry 后带的其他文字，快捷命令本身不是提问", () => {
+    expect(parseSlashCommand("/retry")).toEqual({ kind: "retry" });
+    expect(parseSlashCommand("  /retry  ")).toEqual({ kind: "retry" });
+    expect(parseSlashCommand("/retry again")).toEqual({ kind: "retry" });
+    expect(parseSlashCommand("/retryx")).toEqual({
       kind: "unknown",
       command: "/retryx",
     });
@@ -113,7 +113,7 @@ describe("/retry 命令", () => {
 });
 
 describe("撤回最后一轮", () => {
-  it("正常的一轮被原子撤回，提问文字、选段与图片回到输入区", () => {
+  it("正常的一轮被原子撤回，提问文字、选中文字与图片回到输入区", () => {
     const first = question("第一问");
     const second = question("第二问", {
       selection: { text: "选段二", pageLabels: [3, 4] },

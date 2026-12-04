@@ -1,5 +1,5 @@
-// Seam 2a：真实 Zotero 里的线程材料条与出错行文案。
-// 真实划选、真实失败请求与 /retry 的现场操作见 docs/agents/seam2-runbook.md 的「需手工」清单。
+// Seam 2a：真实 Zotero 里的对话区材料条与出错行文案。
+// 真实划选、真实失败请求与 /retry 的现场操作用 `npm start` 人工检验。
 import type {
   AnswerTurn,
   Conversation,
@@ -11,9 +11,9 @@ import type {
   ProfilesDocument,
 } from "../../src/modules/profiles/schema";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
-import type { PanelState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
 import { emptyDraft } from "../../src/modules/draft/draft";
-import { derivePanelState } from "../../src/modules/ui/state";
+import { deriveSidebarState } from "../../src/modules/ui/state";
 import { createThread } from "../../src/modules/ui/thread";
 
 const profile: Profile = {
@@ -72,8 +72,8 @@ function conversationOf(
   };
 }
 
-function stateOf(conversation: Conversation): PanelState {
-  return derivePanelState({
+function stateOf(conversation: Conversation): SidebarState {
+  return deriveSidebarState({
     conversation,
     profiles: profilesOf(),
     draft: emptyDraft(),
@@ -84,7 +84,7 @@ function stateOf(conversation: Conversation): PanelState {
 
 interface Probe {
   thread: HTMLElement;
-  render(state: PanelState): void;
+  render(state: SidebarState): void;
   remove(): void;
 }
 
@@ -100,7 +100,7 @@ function mountProbe(win: any): Probe {
   const renderThread = createThread(thread);
   return {
     thread,
-    render(state: PanelState) {
+    render(state: SidebarState) {
       renderThread(state);
     },
     remove() {
@@ -109,7 +109,7 @@ function mountProbe(win: any): Probe {
   };
 }
 
-describe("线程材料条与出错行（Seam 2a）", function () {
+describe("对话区材料条与出错行（Seam 2a）", function () {
   let probe: Probe;
 
   beforeEach(function () {
@@ -134,19 +134,22 @@ describe("线程材料条与出错行（Seam 2a）", function () {
     expect(probe.thread.querySelector(".zah-materials-note")).to.equal(null);
   });
 
-  it("流式中的提问块排在思考条与回答之前", function () {
+  it("流式中的提问块排在思考过程条与回答之前", function () {
     const question = questionTurn(false);
-    const pending = derivePanelState({
+    const streamingState = deriveSidebarState({
       conversation: { ...conversationOf(question, null), turns: [] },
       profiles: profilesOf(),
       draft: emptyDraft(),
       streaming: true,
       notice: null,
-      pending: { content: "正在生成的回答", reasoning: "正在生成的思考" },
-      pendingQuestion: question,
+      streamingAnswer: {
+        content: "正在生成的回答",
+        reasoning: "正在生成的思考",
+      },
+      streamingQuestion: question,
     });
 
-    probe.render(pending);
+    probe.render(streamingState);
 
     expect(
       Array.from(probe.thread.children).map((child) => child.className),
@@ -159,9 +162,9 @@ describe("线程材料条与出错行（Seam 2a）", function () {
       probe.thread
         .querySelector(".zah-answer")
         ?.firstElementChild?.classList.contains("zah-reasoning"),
-      "思考条在回答正文之上",
+      "思考过程条在回答正文之上",
     ).to.equal(true);
-    expect(probe.thread.textContent).to.contain("思考中…");
+    expect(probe.thread.textContent).to.contain("思考过程…");
   });
 
   it("出错行给出可读摘要，并提示 /retry 可以撤回这一轮", function () {
