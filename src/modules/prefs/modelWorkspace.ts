@@ -32,12 +32,12 @@ import {
   type ModelListEntry,
 } from "./modelTest";
 import {
-  generationDraftFromParams,
-  generationDraftIsDirty,
-  generationDraftSummary,
+  generationEditFromParams,
+  generationEditIsDirty,
+  generationEditSummary,
   generationParamPlaceholder,
-  generationParamsFromDraft,
-  type GenerationParamsDraft,
+  generationParamsFromEdit,
+  type UnsavedGenerationParamsEdit,
 } from "./generationParams";
 import {
   addedModelRows,
@@ -125,14 +125,14 @@ function modelName(model: Model): string {
 }
 
 /** 模型详情的唯一未保存修改：与供应商配置编辑器互斥，同一时刻只有一份未保存内容。 */
-interface ModelDraft {
+interface UnsavedModelEdit {
   modelId: string;
   displayName: string;
   contextWindow: string;
   multimodal: boolean;
   showReasoning: boolean;
   reasoningParamsText: string;
-  generation: GenerationParamsDraft;
+  generation: UnsavedGenerationParamsEdit;
 }
 
 /** 移除后的撤销记录：位置与默认都要能原样恢复。 */
@@ -157,12 +157,12 @@ export interface ModelWorkspaceHost {
   /**
    * 供应商配置编辑器是否持有未保存修改：有未保存修改时先处理它才能进模型详情。
    */
-  profileDraftDirty?(): boolean;
+  profileEditDirty?(): boolean;
   /**
    * 进详情前处理供应商配置的未保存修改的三选一（保存并继续 / 放弃修改 / 取消）。
    * 返回 true 表示未保存修改已处理完、可以进详情。
    */
-  resolveProfileDraft?(): Promise<boolean>;
+  resolveProfileEdit?(): Promise<boolean>;
   onDocumentChanged?(document: ProfilesDocument, profileId: string): void;
   /** 模型详情与配置编辑器互斥：进详情时锁定配置表单，返回时解除。 */
   onDetailChanged?(open: boolean): void;
@@ -415,7 +415,7 @@ export function mountModelWorkspace(
   /** 设默认、移除、撤销与保存模型都在写盘：写盘期间不再接受第二个操作。 */
   let mutating = false;
   let removal: ModelRemoval | null = null;
-  let detail: ModelDraft | null = null;
+  let detail: UnsavedModelEdit | null = null;
   let detailProfileId = "";
   let requestSeq = 0;
   /** 某个配置最近一次拉取的请求序号：只有它还拥有按钮的进行中状态。 */
@@ -1035,7 +1035,7 @@ export function mountModelWorkspace(
       detail.multimodal !== model.multimodal ||
       detail.showReasoning !== model.showReasoning ||
       detail.reasoningParamsText !== jsonString(model.reasoningParams) ||
-      generationDraftIsDirty(detail.generation, model.generationParams)
+      generationEditIsDirty(detail.generation, model.generationParams)
     );
   };
 
@@ -1052,7 +1052,7 @@ export function mountModelWorkspace(
 
   const refreshGenerationSummary = () => {
     detailGenSummary.textContent = detail
-      ? generationDraftSummary(detail.generation)
+      ? generationEditSummary(detail.generation)
       : "";
   };
 
@@ -1089,12 +1089,12 @@ export function mountModelWorkspace(
     if (mutating || detail) {
       return;
     }
-    if (!host.profileDraftDirty?.()) {
+    if (!host.profileEditDirty?.()) {
       enterDetail(modelId);
       return;
     }
     // 同一时刻只允许一份未保存修改：配置编辑器的未保存内容先由它自己走三选一。
-    void (host.resolveProfileDraft?.() ?? Promise.resolve(false)).then(
+    void (host.resolveProfileEdit?.() ?? Promise.resolve(false)).then(
       (proceed) => {
         if (proceed) {
           enterDetail(modelId);
@@ -1124,7 +1124,7 @@ export function mountModelWorkspace(
       multimodal: model.multimodal,
       showReasoning: model.showReasoning,
       reasoningParamsText: jsonString(model.reasoningParams),
-      generation: generationDraftFromParams(model.generationParams),
+      generation: generationEditFromParams(model.generationParams),
     };
     view = "added";
     render();
@@ -1161,7 +1161,7 @@ export function mountModelWorkspace(
       report("请先修正标出的字段", "danger");
       return false;
     }
-    const generation = generationParamsFromDraft(detail.generation);
+    const generation = generationParamsFromEdit(detail.generation);
     if (Object.keys(generation.errors).length) {
       for (const control of generationControls) {
         const message = generation.errors[control.key];

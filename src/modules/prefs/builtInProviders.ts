@@ -1,5 +1,5 @@
-/** OpenAI 兼容接口的预设根地址；自定义地址由面板内联输入。 */
-export interface EndpointPreset {
+/** OpenAI 兼容接口的内置服务商根地址；自定义地址由偏好面板内联输入。 */
+export interface BuiltInProvider {
   name: string;
   baseURL: string;
   suggestedName: string;
@@ -8,7 +8,7 @@ export interface EndpointPreset {
 
 export const CUSTOM_ENDPOINT = "__custom__";
 
-export const ENDPOINT_PRESETS: readonly EndpointPreset[] = [
+export const BUILT_IN_PROVIDERS: readonly BuiltInProvider[] = [
   {
     name: "DeepSeek 官方 — api.deepseek.com",
     baseURL: "https://api.deepseek.com/v1",
@@ -48,11 +48,13 @@ export const ENDPOINT_PRESETS: readonly EndpointPreset[] = [
   },
 ];
 
-export function presetForBaseURL(baseURL: string): EndpointPreset | undefined {
+export function builtInProviderForBaseURL(
+  baseURL: string,
+): BuiltInProvider | undefined {
   const trimmed = baseURL.trim().replace(/\/+$/, "");
-  return ENDPOINT_PRESETS.find((preset) => preset.baseURL === trimmed);
+  return BUILT_IN_PROVIDERS.find((provider) => provider.baseURL === trimmed);
 }
 
-export function endpointLabel(preset: EndpointPreset): string {
-  return preset.needsProxy ? `${preset.name} · 需代理` : preset.name;
+export function builtInProviderLabel(provider: BuiltInProvider): string {
+  return provider.needsProxy ? `${provider.name} · 需代理` : provider.name;
 }

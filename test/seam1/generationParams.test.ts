@@ -8,10 +8,10 @@ import {
 } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import {
-  generationDraftFromParams,
-  generationDraftIsDirty,
+  generationEditFromParams,
+  generationEditIsDirty,
   generationParamSummary,
-  generationParamsFromDraft,
+  generationParamsFromEdit,
 } from "../../src/modules/prefs/generationParams";
 import {
   answerChunk,
@@ -223,16 +223,16 @@ describe("一次性迁移：配置级生成参数复制给当时已有的模型"
   });
 });
 
-function draftOf(
+function editOf(
   items: Partial<
     Record<"temperature" | "top_p" | "max_tokens", [boolean, string]>
   >,
 ) {
-  const draft = generationDraftFromParams({});
+  const edit = generationEditFromParams({});
   for (const [key, item] of Object.entries(items)) {
-    draft[key as "temperature"] = { enabled: item[0], value: item[1] };
+    edit[key as "temperature"] = { enabled: item[0], value: item[1] };
   }
-  return draft;
+  return edit;
 }
 
 describe("模型生成参数的数值校验与摘要", () => {
@@ -245,13 +245,13 @@ describe("模型生成参数的数值校验与摘要", () => {
   });
 
   it("未启用的项不发送，启用但为空或非数字时留在对应项报错", () => {
-    expect(generationParamsFromDraft(draftOf({}))).toEqual({
+    expect(generationParamsFromEdit(editOf({}))).toEqual({
       params: {},
       errors: {},
     });
     expect(
-      generationParamsFromDraft(
-        draftOf({
+      generationParamsFromEdit(
+        editOf({
           temperature: [true, "  "],
           top_p: [true, "abc"],
           max_tokens: [false, "4096"],
@@ -268,8 +268,8 @@ describe("模型生成参数的数值校验与摘要", () => {
 
   it("范围与整数边界：temperature 0–2、top_p 0–1、max_tokens 正整数", () => {
     expect(
-      generationParamsFromDraft(
-        draftOf({
+      generationParamsFromEdit(
+        editOf({
           temperature: [true, "0"],
           top_p: [true, "1"],
           max_tokens: [true, "1"],
@@ -280,8 +280,8 @@ describe("模型生成参数的数值校验与摘要", () => {
       errors: {},
     });
 
-    const rejected = generationParamsFromDraft(
-      draftOf({
+    const rejected = generationParamsFromEdit(
+      editOf({
         temperature: [true, "2.5"],
         top_p: [true, "-0.1"],
         max_tokens: [true, "4096.5"],
@@ -295,32 +295,32 @@ describe("模型生成参数的数值校验与摘要", () => {
     });
 
     expect(
-      generationParamsFromDraft(draftOf({ max_tokens: [true, "0"] })).errors,
+      generationParamsFromEdit(editOf({ max_tokens: [true, "0"] })).errors,
     ).toEqual({ max_tokens: "max_tokens 需要大于 0 的整数" });
   });
 
-  it("草稿与已保存参数一致时不脏；改值或改开关才算改动", () => {
+  it("未保存修改与已保存参数一致时不脏；改值或改开关才算改动", () => {
     const saved = { temperature: 0.2, max_tokens: 4096 };
-    const draft = generationDraftFromParams(saved);
-    expect(draft.temperature).toEqual({ enabled: true, value: "0.2" });
-    expect(draft.top_p).toEqual({ enabled: false, value: "" });
-    expect(generationDraftIsDirty(draft, saved)).toBe(false);
+    const edit = generationEditFromParams(saved);
+    expect(edit.temperature).toEqual({ enabled: true, value: "0.2" });
+    expect(edit.top_p).toEqual({ enabled: false, value: "" });
+    expect(generationEditIsDirty(edit, saved)).toBe(false);
     expect(
-      generationDraftIsDirty(
-        { ...draft, top_p: { enabled: false, value: "1" } },
+      generationEditIsDirty(
+        { ...edit, top_p: { enabled: false, value: "1" } },
         saved,
       ),
       "未启用项里写值不该算改动",
     ).toBe(false);
     expect(
-      generationDraftIsDirty(
-        { ...draft, temperature: { enabled: true, value: "0.3" } },
+      generationEditIsDirty(
+        { ...edit, temperature: { enabled: true, value: "0.3" } },
         saved,
       ),
     ).toBe(true);
     expect(
-      generationDraftIsDirty(
-        { ...draft, max_tokens: { enabled: false, value: "4096" } },
+      generationEditIsDirty(
+        { ...edit, max_tokens: { enabled: false, value: "4096" } },
         saved,
       ),
     ).toBe(true);
