@@ -1,14 +1,7 @@
 import type { QuestionContext, SelectionContext } from "../conversation/schema";
+import type { PageTexts, Selection } from "../draft/draft";
 
-/** 涉及页的提取文本，键为从 1 开始的页码。 */
-export type PageTexts = Record<number, string>;
-
-/** 一条草稿选段：选段原文、涉及页与这些页的提取文本。 */
-export interface SelectionMaterial {
-  text: string;
-  pageLabels: number[];
-  pageTexts: PageTexts;
-}
+export type { PageTexts } from "../draft/draft";
 
 /** 官方划选弹窗 annotation 的最小形状：文本、页标签与矩形都在这里。 */
 export interface SelectionAnnotation {
@@ -54,7 +47,7 @@ export function createSelectionMaterial(
   text: string,
   pageLabels: readonly number[],
   pageTexts: PageTexts = {},
-): SelectionMaterial | null {
+): Selection | null {
   const trimmed = text.trim();
   if (!trimmed) {
     return null;
@@ -91,78 +84,18 @@ export function pageTextBlock(
   return blocks.join("\n\n");
 }
 
-export function selectionContext(
-  material: SelectionMaterial,
-): SelectionContext {
+export function selectionContext(material: Selection): SelectionContext {
   return { text: material.text, pageLabels: [...material.pageLabels] };
 }
 
 /** 提问上下文只固定选段与页码；页文本是请求期的派生材料，不随提问存档。 */
 export function selectionQuestionContext(
-  material: SelectionMaterial,
+  material: Selection,
   carryFullText: boolean,
 ): QuestionContext {
   return {
     selection: selectionContext(material),
     imageHashes: [],
     carryFullText,
-  };
-}
-
-const drafts = new WeakMap<Element, SelectionMaterial>();
-const listeners = new WeakMap<Element, Set<() => void>>();
-
-function notify(body: Element): void {
-  const entries = listeners.get(body);
-  if (!entries) {
-    return;
-  }
-  for (const listener of [...entries]) {
-    listener();
-  }
-}
-
-/** 一条草稿最多一段选段，新选段替换旧选段。 */
-export function setDraftSelection(
-  body: Element,
-  material: SelectionMaterial | null,
-): void {
-  if (material) {
-    drafts.set(body, material);
-  } else {
-    drafts.delete(body);
-  }
-  notify(body);
-}
-
-export function draftSelection(body: Element): SelectionMaterial | null {
-  return drafts.get(body) ?? null;
-}
-
-/** 发送时取走草稿选段：材料随提问固定，草稿随之清空。 */
-export function takeDraftSelection(body: Element): SelectionMaterial | null {
-  const material = draftSelection(body);
-  if (material) {
-    setDraftSelection(body, null);
-  }
-  return material;
-}
-
-export function clearDraftSelection(body: Element): void {
-  setDraftSelection(body, null);
-}
-
-export function subscribeDraftSelection(
-  body: Element,
-  listener: () => void,
-): () => void {
-  let entries = listeners.get(body);
-  if (!entries) {
-    entries = new Set();
-    listeners.set(body, entries);
-  }
-  entries.add(listener);
-  return () => {
-    entries?.delete(listener);
   };
 }

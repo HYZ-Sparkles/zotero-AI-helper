@@ -12,6 +12,7 @@ import type {
 } from "../../src/modules/profiles/schema";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { PanelState } from "../../src/modules/ui/state";
+import { emptyDraft } from "../../src/modules/draft/draft";
 import { derivePanelState } from "../../src/modules/ui/state";
 import { createThread } from "../../src/modules/ui/thread";
 
@@ -75,7 +76,7 @@ function stateOf(conversation: Conversation): PanelState {
   return derivePanelState({
     conversation,
     profiles: profilesOf(),
-    draft: "",
+    draft: emptyDraft(),
     streaming: false,
     notice: null,
   });
@@ -138,7 +139,7 @@ describe("线程材料条与出错行（Seam 2a）", function () {
     const pending = derivePanelState({
       conversation: { ...conversationOf(question, null), turns: [] },
       profiles: profilesOf(),
-      draft: "",
+      draft: emptyDraft(),
       streaming: true,
       notice: null,
       pending: { content: "正在生成的回答", reasoning: "正在生成的思考" },

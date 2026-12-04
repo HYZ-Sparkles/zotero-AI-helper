@@ -1,7 +1,8 @@
+import type { Draft } from "../draft/draft";
 import { createIcon } from "./icons";
 import { createSelectionChipRow } from "./selectionChip";
 import { createImageChips } from "./imageChips";
-import type { PanelState, UsageStatus } from "./state";
+import type { ImageChip, PanelState, UsageStatus } from "./state";
 
 export interface ComposerHandlers {
   onDraft(text: string): void;
@@ -15,11 +16,24 @@ export interface ComposerHandlers {
   /** 粘贴或文件选择得到的图片，交给输入层的格式 / 数量 / 压缩流程。 */
   addImageFiles?(files: File[]): void;
   removeImage?(hash: string): void;
+  onRemoveSelection?(): void;
   imageThumbnail?(hash: string): Promise<string | null>;
 }
 
 const MIN_HEIGHT_PX = 44;
 const MAX_HEIGHT_PX = 160;
+
+/** 草稿图片的 chip：能否发送由当前模型的多模态能力决定。 */
+export function draftImageChips(
+  draft: Draft,
+  multimodal: boolean,
+): ImageChip[] {
+  return draft.images.map((entry) => ({
+    hash: entry.hash,
+    byteLength: entry.byteLength,
+    sent: multimodal,
+  }));
+}
 
 export type ComposerCommand =
   | { kind: "text" }
@@ -75,9 +89,7 @@ function modelText(state: PanelState): string {
  * 输入区渲染 = f(state)：DOM 骨架只建一次，之后每次只同步文本、图标与
  * 可用态，避免每次流式增量重建 textarea 造成光标丢失。
  */
-export type ComposerRenderer = ((state: PanelState) => void) & {
-  dispose: () => void;
-};
+export type ComposerRenderer = (state: PanelState) => void;
 
 export function createComposer(
   root: HTMLElement,
@@ -131,7 +143,9 @@ export function createComposer(
   footer.append(status, modelButton);
 
   root.append(notice, chipsRoot, unknown, toolbar, textarea, footer);
-  const selectionChipRow = createSelectionChipRow(root);
+  const selectionChipRow = createSelectionChipRow(root, {
+    onRemoveSelection: () => handlers.onRemoveSelection?.(),
+  });
   root.insertBefore(selectionChipRow, toolbar);
 
   let composing = false;
@@ -239,6 +253,7 @@ export function createComposer(
 
   const render = (state: PanelState) => {
     const composer = state.composer;
+    const multimodal = state.models.current?.multimodal === true;
 
     notice.hidden = !state.notice;
     if (state.notice) {
@@ -251,7 +266,8 @@ export function createComposer(
       unknown.textContent = `未知命令 ${composer.unknownCommand}`;
     }
 
-    renderChips(composer.images);
+    renderChips(draftImageChips(composer.draft, multimodal));
+    selectionChipRow.render(composer.draft.selection);
 
     sendSlot.dataset.streaming = String(composer.streaming);
     sendButton.disabled = !composer.sendEnabled;
@@ -260,8 +276,8 @@ export function createComposer(
     stopButton.tabIndex = composer.streaming ? 0 : -1;
     stopButton.setAttribute("aria-hidden", String(!composer.streaming));
 
-    if (textarea.value !== composer.draft) {
-      textarea.value = composer.draft;
+    if (textarea.value !== composer.draft.text) {
+      textarea.value = composer.draft.text;
       resize();
     }
     textarea.disabled = false;
@@ -282,9 +298,5 @@ export function createComposer(
     fullTextToggle.disabled = !handlers.setCarryFullText || composer.streaming;
   };
 
-  const dispose = () => {
-    selectionChipRow.dispose();
-  };
-
-  return Object.assign(render, { dispose });
+  return render;
 }

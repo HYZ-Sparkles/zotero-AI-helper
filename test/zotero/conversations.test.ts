@@ -22,6 +22,7 @@ import {
   createComposer,
   parseComposerCommand,
 } from "../../src/modules/ui/composer";
+import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import type { PanelState } from "../../src/modules/ui/state";
 import {
   CONVERSATION_LIST_EMPTY_LABEL,
@@ -158,6 +159,7 @@ function composerState(
   draft: string,
   unknownCommand: string | null,
 ): PanelState {
+  const typed = withText(emptyDraft(), draft);
   return {
     conversation: {
       id: "conversation-probe",
@@ -166,11 +168,9 @@ function composerState(
     },
     turns: [],
     composer: {
-      draft,
-      selection: null,
-      images: [],
+      draft: typed,
       streaming: false,
-      sendEnabled: draft.trim().length > 0,
+      sendEnabled: typed.text.trim().length > 0,
       unknownCommand,
     },
     models: { current: null, configured: false },

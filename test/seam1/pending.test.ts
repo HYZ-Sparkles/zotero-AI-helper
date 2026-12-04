@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuestionTurn } from "../../src/modules/conversation/schema";
+import { emptyDraft } from "../../src/modules/draft/draft";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import { derivePanelState } from "../../src/modules/ui/state";
@@ -36,7 +37,7 @@ describe("流式中的提问排在回答之前", () => {
     const state = derivePanelState({
       conversation: emptyConversation(),
       profiles,
-      draft: "",
+      draft: emptyDraft(),
       streaming: true,
       notice: null,
       pending: { content: "正在生成的回答", reasoning: "正在生成的思考" },

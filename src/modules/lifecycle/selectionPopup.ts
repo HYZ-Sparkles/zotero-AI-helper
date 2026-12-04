@@ -2,11 +2,11 @@ import {
   annotationPageLabels,
   createSelectionMaterial,
   pageLabelText,
-  setDraftSelection,
   type SelectionAnnotation,
-  type SelectionMaterial,
 } from "../context/materials";
 import { getPageText, type PdfDocumentLike } from "../context/pageText";
+import type { Selection } from "../draft/draft";
+import { panelFor } from "../ui/panel";
 import { sectionHost, sectionPaneKey } from "./readerSection";
 
 const TRIGGER_LABEL = "问 AI";
@@ -42,11 +42,15 @@ function readerTabWindow(reader: ReaderInstance): MainWindow | null {
     : null;
 }
 
-function sectionBody(win: MainWindow): Element | null {
+function sectionBody(win: MainWindow): HTMLElement | null {
   const itemDetails = win.document.getElementById(
     `${win.Zotero_Tabs.selectedID}-context`,
   );
-  return sectionHost(itemDetails)?.querySelector('[data-type="body"]') ?? null;
+  return (
+    sectionHost(itemDetails)?.querySelector<HTMLElement>(
+      '[data-type="body"]',
+    ) ?? null
+  );
 }
 
 function expandContextPane(win: MainWindow): void {
@@ -95,10 +99,31 @@ function focusComposer(win: MainWindow, attempts = FOCUS_RETRY_LIMIT): void {
 async function selectionMaterial(
   reader: ReaderInstance,
   annotation: SelectionAnnotation,
-): Promise<SelectionMaterial | null> {
+): Promise<Selection | null> {
   const pageLabels = annotationPageLabels(annotation);
   const pageTexts = await getPageText(readerPdfDocument(reader), pageLabels);
   return createSelectionMaterial(annotation.text ?? "", pageLabels, pageTexts);
+}
+
+/** 面板要挂载完才有草稿可写，因此与聚焦输入框一样按固定间隔重试，超时放弃。 */
+function applyDraftSelection(
+  win: MainWindow,
+  selection: Selection,
+  attempts = FOCUS_RETRY_LIMIT,
+): void {
+  const body = sectionBody(win);
+  const panel = body ? panelFor(body) : null;
+  if (panel) {
+    panel.setDraftSelection(selection);
+    return;
+  }
+  if (attempts <= 0) {
+    return;
+  }
+  win.setTimeout(
+    () => applyDraftSelection(win, selection, attempts - 1),
+    FOCUS_RETRY_MS,
+  );
 }
 
 async function openFromSelection(
@@ -106,17 +131,13 @@ async function openFromSelection(
   reader: ReaderInstance,
   annotation: SelectionAnnotation,
 ): Promise<void> {
-  const body = sectionBody(win);
-  if (!body) {
+  const selection = await selectionMaterial(reader, annotation);
+  if (!selection) {
     return;
   }
-  const material = await selectionMaterial(reader, annotation);
-  if (!material) {
-    return;
-  }
-  setDraftSelection(body, material);
   expandContextPane(win);
   activateSection(win);
+  applyDraftSelection(win, selection);
   focusComposer(win);
 }
 

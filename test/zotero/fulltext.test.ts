@@ -21,6 +21,7 @@ import {
   writeConversationDocument,
 } from "../../src/modules/conversation/store";
 import { createComposer } from "../../src/modules/ui/composer";
+import { emptyDraft } from "../../src/modules/draft/draft";
 import type { PanelState } from "../../src/modules/ui/state";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
@@ -91,9 +92,7 @@ function composerState(carryFullText: boolean): PanelState {
     },
     turns: [],
     composer: {
-      draft: "",
-      selection: null,
-      images: [],
+      draft: emptyDraft(),
       streaming: false,
       sendEnabled: false,
       unknownCommand: null,
@@ -104,6 +103,8 @@ function composerState(carryFullText: boolean): PanelState {
         profileName: "本地假服务",
         modelId: "model-1",
         modelName: "seam2-echo",
+        showReasoning: true,
+        multimodal: false,
       },
       configured: true,
     },

@@ -21,6 +21,7 @@ import type {
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { PanelState } from "../../src/modules/ui/state";
 import { ask } from "../../src/modules/conversation/service";
+import { emptyDraft } from "../../src/modules/draft/draft";
 import { derivePanelState } from "../../src/modules/ui/state";
 import { createComposer } from "../../src/modules/ui/composer";
 import { createThread } from "../../src/modules/ui/thread";
@@ -130,7 +131,7 @@ function stateOf(
       profiles: [profile],
       models: { [profile.id]: [nextModel] },
     },
-    draft: "",
+    draft: emptyDraft(),
     streaming: Boolean(options.pendingReasoning),
     notice: null,
     pending: options.pendingReasoning
@@ -453,7 +454,7 @@ describe("思考过程与用量透明", function () {
         const state = derivePanelState({
           conversation: restored,
           profiles: profilesOf(),
-          draft: "",
+          draft: emptyDraft(),
           streaming: false,
           notice: null,
         });
