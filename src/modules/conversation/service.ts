@@ -5,7 +5,7 @@ import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
 import { findProfile } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { streamChat } from "../pipeline/chat";
-import { retryDraft, type RetryDraft } from "../pipeline/history";
+import { retryDraft, type RetryDraft } from "../pipeline/priorTurns";
 import type { ImageRef } from "../pipeline/requestBuilder";
 import {
   buildRequestBody,
@@ -19,7 +19,7 @@ import type {
   Conversation,
   ConversationDocument,
   ImageEntry,
-  QuestionContext,
+  QuestionMaterial,
   QuestionTurn,
 } from "./schema";
 import { createConversationRecord } from "./store";
@@ -36,15 +36,15 @@ export interface AskInput {
   model: Model;
   apiKey: string;
   question: string;
-  context?: QuestionContext;
-  /** 涉及页的全文，只在本次请求携带，不随提问存档。 */
+  context?: QuestionMaterial;
+  /** 所在页的页文本，只在本次请求携带，不随提问存档。 */
   pageTexts?: PageTexts;
   attachment: DocumentContext;
   images?: ImageRef[];
   transport?: Transport;
   signal?: AbortSignal;
   onUpdate?: (progress: AskProgress) => void;
-  /** 提问构造完成后、请求发出前回调一次，供面板先把提问渲染进线程。 */
+  /** 提问构造完成后、请求发出前回调一次，供侧边栏先把提问渲染进对话区。 */
   onQuestion?: (question: QuestionTurn) => void;
   now?: () => number;
   newId?: () => string;
@@ -68,9 +68,9 @@ function defaultId(): string {
 
 function buildContext(
   conversation: Conversation,
-  context?: QuestionContext,
-): QuestionContext {
-  const built: QuestionContext = {
+  context?: QuestionMaterial,
+): QuestionMaterial {
+  const built: QuestionMaterial = {
     imageHashes: context?.imageHashes ?? [],
     carryFullText: context?.carryFullText ?? conversation.carryFullText,
   };
@@ -122,7 +122,7 @@ export interface RetractLastTurnResult {
 }
 
 /**
- * `/retry`：原子撤回最后一轮的提问与回答，把线程里可见的材料交回输入区，
+ * `/retry`：原子撤回最后一轮的提问与回答，把对话区里可见的材料交回输入区，
  * 只回填不重发。首轮被撤回且标题不是手动来源时恢复临时标题，
  * 新的首轮正常完成后可以再次生成。
  */
@@ -411,7 +411,7 @@ export interface SetCarryFullTextInput {
   document: ConversationDocument;
   conversation: Conversation;
   carryFullText: boolean;
-  /** 首次打开时提取到的整篇文本；关闭时不需要。 */
+  /** 首次打开时提取到的全文；关闭时不需要。 */
   fullText?: FullTextMaterial;
   now?: () => number;
 }
@@ -422,7 +422,7 @@ export interface SetCarryFullTextResult {
 }
 
 /**
- * 携带全文按对话保存：开关打开时把整篇文本按内容 hash 缓存进文档，后续提问与
+ * 携带全文按对话保存：开关打开时把全文按内容 hash 缓存进文档，后续提问与
  * 重启后直接复用。写盘由调用方在开关切换时执行，流式 delta 不写盘。
  */
 export function setCarryFullText(
@@ -448,7 +448,7 @@ export function setCarryFullText(
 }
 
 /**
- * 提问用例：装配 system 与历史 → 发送流式请求 → 以提问/回答两条 turn 落回对话。
+ * 提问用例：装配 system 与历史 → 发送流式请求 → 以一轮（提问 + 回答）落回对话。
  * 终态写盘由调用方负责，流式 delta 不写盘。
  */
 export async function ask(input: AskInput): Promise<AskResult> {

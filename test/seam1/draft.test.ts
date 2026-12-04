@@ -31,7 +31,7 @@ function imageEntry(hash: string, byteLength = 1024): ImageEntry {
 function selection(overrides: Partial<Selection> = {}): Selection {
   return {
     text: "注意力机制是一种加权求和方法。",
-    pageLabels: [3],
+    pageNumbers: [3],
     pageTexts: { 3: PAGE_3_TEXT },
     ...overrides,
   };
@@ -60,7 +60,7 @@ describe("输入草稿的值转移", () => {
     const first = withSelection(emptyDraft(), selection());
     const second = selection({
       text: "随后扩展到视觉任务。",
-      pageLabels: [4],
+      pageNumbers: [4],
       pageTexts: { 4: "第四页正文：随后扩展到视觉任务。" },
     });
 
@@ -117,7 +117,7 @@ describe("输入草稿的值转移", () => {
       text: "第二问",
       selection: {
         text: " 注意力机制是一种加权求和方法。 ",
-        pageLabels: [3, 3],
+        pageNumbers: [3, 3],
       },
       imageHashes: ["hash-a"],
     };
@@ -130,7 +130,7 @@ describe("输入草稿的值转移", () => {
     expect(drafted.text).toBe("第二问");
     expect(drafted.selection).toEqual({
       text: "注意力机制是一种加权求和方法。",
-      pageLabels: [3],
+      pageNumbers: [3],
       pageTexts: { 3: PAGE_3_TEXT },
     });
     expect(drafted.images.map((entry) => entry.hash)).toEqual(["hash-a"]);
@@ -177,7 +177,7 @@ describe("视图状态里的输入草稿", () => {
     const composer = composerOf(draft);
 
     expect(composer.draft).toBe(draft);
-    expect(composer.draft.selection?.pageLabels).toEqual([3]);
+    expect(composer.draft.selection?.pageNumbers).toEqual([3]);
     expect(composer.sendEnabled).toBe(true);
   });
 

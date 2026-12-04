@@ -84,7 +84,7 @@ export function mergeParams(
   };
 }
 
-/** 追加本轮提问的选中文字、页码与涉及页全文；页文本只在本次请求携带。 */
+/** 追加本轮提问的选中文字、页码与页文本；页文本只在本次请求携带。 */
 export function attachSelection(
   content: string,
   selection: QuestionTurn["context"]["selection"],
@@ -94,10 +94,10 @@ export function attachSelection(
   if (!text || !selection) {
     return content;
   }
-  const pages = selection.pageLabels.join("、");
+  const pages = selection.pageNumbers.join("、");
   const label = pages ? `第 ${pages} 页选中文字：` : "选中文字：";
   const blocks = [`${label}\n${text}`];
-  const pageBlock = pageTextBlock(selection.pageLabels, pageTexts);
+  const pageBlock = pageTextBlock(selection.pageNumbers, pageTexts);
   if (pageBlock) {
     blocks.push(pageBlock);
   }
@@ -159,7 +159,7 @@ export interface BuildMessagesInput {
 }
 
 /**
- * 线程即请求历史：提问与回答按原样回放，思考过程不回放。
+ * 先前的轮次：提问与回答按原样回放，思考过程不回放。
  */
 export function buildMessages(input: BuildMessagesInput): ChatMessage[] {
   const images = input.images ?? [];

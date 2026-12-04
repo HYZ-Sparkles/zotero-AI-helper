@@ -116,7 +116,7 @@ describe("撤回最后一轮", () => {
   it("正常的一轮被原子撤回，提问文字、选中文字与图片回到输入区", () => {
     const first = question("第一问");
     const second = question("第二问", {
-      selection: { text: "选段二", pageLabels: [3, 4] },
+      selection: { text: "选段二", pageNumbers: [3, 4] },
       imageHashes: ["hash-a", "hash-b"],
     });
     const conversation = emptyConversation({
@@ -130,7 +130,7 @@ describe("撤回最后一轮", () => {
     expect(result.conversation.updatedAt).toBe(NOW);
     expect(result.draft).toEqual({
       text: "第二问",
-      selection: { text: "选段二", pageLabels: [3, 4] },
+      selection: { text: "选段二", pageNumbers: [3, 4] },
       imageHashes: ["hash-a", "hash-b"],
     });
     expect(conversation.turns).toHaveLength(4);

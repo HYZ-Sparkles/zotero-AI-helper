@@ -10,26 +10,26 @@ import {
   type ImageRef,
 } from "./requestBuilder";
 
-/** 线程里可见的一条提问回填到输入区的材料。 */
+/** 对话区里可见的一条提问回填到输入区的材料。 */
 export interface RetryDraft {
   text: string;
   selection: SelectionContext | null;
   imageHashes: string[];
 }
 
-/** `/retry` 回填：线程里显示什么，输入区就拿回什么。 */
+/** `/retry` 回填：对话区里显示什么，输入区就拿回什么。 */
 export function retryDraft(turn: QuestionTurn): RetryDraft {
   const selection = turn.context.selection;
   return {
     text: turn.text,
     selection: selection
-      ? { text: selection.text, pageLabels: [...selection.pageLabels] }
+      ? { text: selection.text, pageNumbers: [...selection.pageNumbers] }
       : null,
     imageHashes: [...turn.context.imageHashes],
   };
 }
 
-export interface VisibleHistoryInput {
+export interface PriorTurnsInput {
   system: string;
   conversation: Conversation;
   question: QuestionTurn;
@@ -39,10 +39,10 @@ export interface VisibleHistoryInput {
 }
 
 /**
- * 线程即请求历史：可见提问、正常回答、停止后的半截回答与单行出错摘要按原样
+ * 先前的轮次：可见提问、正常回答、停止后的半截回答与单行出错摘要按原样
  * 回放，思考过程不在其中。规则实现留在请求组装侧，两侧共用同一入口以免漂移。
  */
-export function replayVisibleThread(input: VisibleHistoryInput): ChatMessage[] {
+export function priorTurnMessages(input: PriorTurnsInput): ChatMessage[] {
   return buildMessages({
     system: input.system,
     history: input.conversation.turns,

@@ -144,7 +144,7 @@ describe("携带全文进入前部 system", () => {
     expect(system.content).not.toContain("文献全文");
   });
 
-  it("开启携带全文时选段只附选段与页码，不重复所在页全文", async () => {
+  it("开启携带全文时选中文字只附选中文字与页码，不重复所在页的页文本", async () => {
     const recorded = recordTransport(answered());
     await runAsk({
       transport: recorded.transport,
@@ -152,7 +152,7 @@ describe("携带全文进入前部 system", () => {
       attachment: attachment(),
       question: "这一页在整篇里起什么作用？",
       context: {
-        selection: { text: SELECTED_TEXT, pageLabels: [2] },
+        selection: { text: SELECTED_TEXT, pageNumbers: [2] },
         imageHashes: [],
         carryFullText: true,
       },
@@ -167,14 +167,14 @@ describe("携带全文进入前部 system", () => {
     expect(user.content).not.toContain(PAGE_2_SENTENCE);
   });
 
-  it("历史提问按各自记录的材料回放：早先的选段页全文仍在 user 消息里", async () => {
+  it("先前的提问按各自记录的材料回放：早先的选中文字页文本仍在 user 消息里", async () => {
     const earlier = {
       kind: "question" as const,
       id: "turn-question-fulltext-1",
       text: "这段说的什么？",
       createdAt: 1,
       context: {
-        selection: { text: SELECTED_TEXT, pageLabels: [2] },
+        selection: { text: SELECTED_TEXT, pageNumbers: [2] },
         imageHashes: [],
         carryFullText: false,
       },
@@ -268,7 +268,7 @@ describe("对话级开关", () => {
     expect(secondSystem.content).toContain("文献摘要");
   });
 
-  it("开关按对话保存，不影响同一附件里的其他对话", () => {
+  it("开关按对话保存，不影响同一 PDF 附件里的其他对话", () => {
     const current = emptyConversation({ id: "conversation-a" });
     const other = emptyConversation({ id: "conversation-b" });
     const document: ConversationDocument = {
@@ -292,8 +292,8 @@ describe("对话级开关", () => {
   });
 });
 
-describe("整篇提取与缓存", () => {
-  it("按页提取整篇文本，页码从 1 起并保留页边界", async () => {
+describe("全文提取与缓存", () => {
+  it("按页提取全文，页码从 1 起并保留页边界", async () => {
     const material = await extractFullText(
       pdfDocument({
         1: ["第一页正文：引言。"],

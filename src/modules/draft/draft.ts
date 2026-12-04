@@ -1,14 +1,14 @@
 import { createSelectionMaterial } from "../context/materials";
 import type { ImageEntry } from "../conversation/schema";
-import type { RetryDraft } from "../pipeline/history";
+import type { RetryDraft } from "../pipeline/priorTurns";
 
-/** 涉及页的提取文本，键为从 1 开始的页码。 */
+/** 所在页的提取文本，键为从 1 开始的页码。 */
 export type PageTexts = Record<number, string>;
 
-/** 草稿里的一段选中文字：选段原文、涉及页与这些页的提取文本。 */
+/** 输入草稿里的一段选中文字：原文、所在页与这些页的提取文本。 */
 export interface Selection {
   text: string;
-  pageLabels: number[];
+  pageNumbers: number[];
   pageTexts: PageTexts;
 }
 
@@ -27,7 +27,7 @@ export function withText(draft: Draft, text: string): Draft {
   return { ...draft, text };
 }
 
-/** 一条草稿最多一段选中文字，新选段替换旧选段。 */
+/** 一条输入草稿最多一段选中文字，新的替换旧的。 */
 export function withSelection(
   draft: Draft,
   selection: Selection | null,
@@ -58,7 +58,7 @@ export function removeImage(draft: Draft, hash: string): Draft {
   };
 }
 
-/** `/retry` 回填：撤回的提问文本、选段与图片还原成草稿，选段带上所在页全文。 */
+/** `/retry` 回填：撤回的提问文本、选中文字与图片还原成输入草稿，选中文字带上所在页的页文本。 */
 export function fromRetracted(
   retracted: RetryDraft,
   images: readonly ImageEntry[],
@@ -67,7 +67,7 @@ export function fromRetracted(
   const selection = retracted.selection
     ? createSelectionMaterial(
         retracted.selection.text,
-        retracted.selection.pageLabels,
+        retracted.selection.pageNumbers,
         pageTexts,
       )
     : null;

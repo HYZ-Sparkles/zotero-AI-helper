@@ -1,12 +1,12 @@
 import {
-  annotationPageLabels,
+  annotationPageNumbers,
   createSelectionMaterial,
   pageLabelText,
   type SelectionAnnotation,
 } from "../context/materials";
 import { getPageText, type PdfDocumentLike } from "../context/pageText";
 import type { Selection } from "../draft/draft";
-import { panelFor } from "../ui/panel";
+import { sidebarFor } from "../ui/sidebar";
 import { sectionHost, sectionPaneKey } from "./readerSection";
 
 const TRIGGER_LABEL = "问 AI";
@@ -16,7 +16,7 @@ const FOCUS_RETRY_LIMIT = 40;
 type ReaderInstance = _ZoteroTypes.ReaderInstance;
 type MainWindow = _ZoteroTypes.MainWindow;
 
-/** 宿主 sidenav 按钮只需读到 data-pane 并能派发点击。 */
+/** Zotero 的 sidenav 按钮只需读到 data-pane 并能派发点击。 */
 interface SidenavButton {
   getAttribute(name: string): string | null;
   dispatchEvent(event: Event): boolean;
@@ -31,7 +31,7 @@ function readerPdfDocument(reader: ReaderInstance): PdfDocumentLike | null {
   return view?.PDFViewerApplication?.pdfDocument ?? null;
 }
 
-/** 只主窗口 Reader tab 有可展开的宿主面板，独立 Reader 窗口不提供入口。 */
+/** 只主窗口的阅读器有可展开的上下文面板，独立阅读器窗口不提供入口。 */
 function readerTabWindow(reader: ReaderInstance): MainWindow | null {
   const win = Zotero.getMainWindow();
   if (!win || win.Zotero_Tabs.selectedType !== "reader") {
@@ -60,7 +60,7 @@ function expandContextPane(win: MainWindow): void {
   }
 }
 
-/** 走宿主 sidenav 自己的点击处理，激活 AI Helper section。 */
+/** 走 Zotero 的 sidenav 自己的点击处理，激活 AI Helper section。 */
 function activateSection(win: MainWindow): void {
   const key = sectionPaneKey();
   if (!key) {
@@ -100,21 +100,21 @@ async function selectionMaterial(
   reader: ReaderInstance,
   annotation: SelectionAnnotation,
 ): Promise<Selection | null> {
-  const pageLabels = annotationPageLabels(annotation);
-  const pageTexts = await getPageText(readerPdfDocument(reader), pageLabels);
-  return createSelectionMaterial(annotation.text ?? "", pageLabels, pageTexts);
+  const pageNumbers = annotationPageNumbers(annotation);
+  const pageTexts = await getPageText(readerPdfDocument(reader), pageNumbers);
+  return createSelectionMaterial(annotation.text ?? "", pageNumbers, pageTexts);
 }
 
-/** 面板要挂载完才有草稿可写，因此与聚焦输入框一样按固定间隔重试，超时放弃。 */
+/** 侧边栏要挂载完才有输入草稿可写，因此与聚焦输入框一样按固定间隔重试，超时放弃。 */
 function applyDraftSelection(
   win: MainWindow,
   selection: Selection,
   attempts = FOCUS_RETRY_LIMIT,
 ): void {
   const body = sectionBody(win);
-  const panel = body ? panelFor(body) : null;
-  if (panel) {
-    panel.setDraftSelection(selection);
+  const sidebar = body ? sidebarFor(body) : null;
+  if (sidebar) {
+    sidebar.setDraftSelection(selection);
     return;
   }
   if (attempts <= 0) {
@@ -168,7 +168,7 @@ function handleSelectionPopup(event: {
   if (!annotation || !win || event.reader.type !== "pdf") {
     return;
   }
-  const pages = pageLabelText(annotationPageLabels(annotation));
+  const pages = pageLabelText(annotationPageNumbers(annotation));
   event.append(
     createTrigger(
       event.doc,

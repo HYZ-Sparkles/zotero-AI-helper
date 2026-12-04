@@ -121,7 +121,7 @@ describe("首轮正常完成后的一次性标题请求", () => {
       transport: recorded.transport,
       question: "什么是注意力机制？",
       context: {
-        selection: { text: "划选标记 S1", pageLabels: [2] },
+        selection: { text: "划选标记 S1", pageNumbers: [2] },
         imageHashes: ["hash-1"],
         carryFullText: true,
       },

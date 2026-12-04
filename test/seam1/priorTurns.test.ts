@@ -4,7 +4,7 @@ import type {
   QuestionTurn,
   SelectionContext,
 } from "../../src/modules/conversation/schema";
-import { replayVisibleThread } from "../../src/modules/pipeline/history";
+import { priorTurnMessages } from "../../src/modules/pipeline/priorTurns";
 import type {
   ChatMessage,
   ImageRef,
@@ -93,8 +93,8 @@ function imagesOf(...hashes: string[]): ImageRef[] {
   }));
 }
 
-describe("线程即请求历史", () => {
-  it("正常、停止与出错三种终态都按原样回放，思考不回放", () => {
+describe("先前的轮次按原样回放", () => {
+  it("正常、停止与出错三种终态都按原样回放，思考过程不回放", () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问"),
@@ -106,7 +106,7 @@ describe("线程即请求历史", () => {
       ],
     });
 
-    const messages = replayVisibleThread({
+    const messages = priorTurnMessages({
       system: SYSTEM,
       conversation,
       question: question("本轮提问"),
@@ -136,26 +136,26 @@ describe("线程即请求历史", () => {
     expect(JSON.stringify(messages)).not.toContain("思考");
   });
 
-  it("每条历史提问只带自己的选段与页码，携带全文的历史提问不再重复页全文", () => {
+  it("每条先前的提问只带自己的选中文字与页码，携带全文的提问不再重复页文本", () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问", {
-          selection: { text: "选段一", pageLabels: [2] },
+          selection: { text: "选段一", pageNumbers: [2] },
         }),
         answer("第一答"),
         question("第二问", {
-          selection: { text: "选段二", pageLabels: [5] },
+          selection: { text: "选段二", pageNumbers: [5] },
           carryFullText: true,
         }),
         answer("第二答"),
       ],
     });
 
-    const messages = replayVisibleThread({
+    const messages = priorTurnMessages({
       system: SYSTEM,
       conversation,
       question: question("本轮提问", {
-        selection: { text: "选段三", pageLabels: [7] },
+        selection: { text: "选段三", pageNumbers: [7] },
       }),
       multimodal: false,
       pageTexts: { 2: "第二页正文", 5: "第五页正文", 7: "第七页正文" },
@@ -182,7 +182,7 @@ describe("线程即请求历史", () => {
       turns: [
         question("第一问", {
           imageHashes: ["hash-a"],
-          selection: { text: "选段一", pageLabels: [2] },
+          selection: { text: "选段一", pageNumbers: [2] },
         }),
         answer("第一答"),
       ],
@@ -190,7 +190,7 @@ describe("线程即请求历史", () => {
     const current = question("本轮提问", { imageHashes: ["hash-b"] });
     const images = imagesOf("hash-a", "hash-b");
 
-    const multimodal = replayVisibleThread({
+    const multimodal = priorTurnMessages({
       system: SYSTEM,
       conversation,
       question: current,
@@ -205,7 +205,7 @@ describe("线程即请求历史", () => {
       "data:image/png;base64,hash-b",
     ]);
 
-    const textOnly = replayVisibleThread({
+    const textOnly = priorTurnMessages({
       system: SYSTEM,
       conversation,
       question: current,
@@ -217,7 +217,7 @@ describe("线程即请求历史", () => {
     expect(textOf(textOnly[3]!)).toBe("本轮提问");
   });
 
-  it("真实请求体与可见线程一致：半截回答与出错行原样回放，思考不进请求", async () => {
+  it("真实请求体与可见对话区一致：半截回答与出错行原样回放，思考过程不进请求", async () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问"),

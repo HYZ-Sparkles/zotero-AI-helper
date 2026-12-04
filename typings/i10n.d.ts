@@ -9,6 +9,4 @@ export type FluentMessageId =
   | 'pref-help'
   | 'prefs-title'
   | 'startup-begin'
-  | 'startup-finish'
-  | 'tabpanel-lib-tab-label'
-  | 'tabpanel-reader-tab-label';
+  | 'startup-finish';

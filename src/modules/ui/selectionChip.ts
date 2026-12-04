@@ -25,18 +25,18 @@ function chipIcon(doc: Document, paths: readonly string[]): Element {
 
 function tooltipText(selection: Selection): string {
   const text = selection.text.replace(/\s+/g, " ").trim();
-  const pages = pageLabelText(selection.pageLabels);
+  const pages = pageLabelText(selection.pageNumbers);
   const excerpt =
     text.length > TOOLTIP_CHARS ? `${text.slice(0, TOOLTIP_CHARS)}…` : text;
   return pages ? `${pages} · ${excerpt}` : excerpt;
 }
 
 export interface SelectionChipHandlers {
-  /** 移除草稿里的选中文字，草稿变回通用提问。 */
+  /** 移除输入草稿里的选中文字，输入草稿变回通用提问。 */
   onRemoveSelection(): void;
 }
 
-/** 草稿选中文字 chip 行 = f(selection)：最多一段选段，没有选段时整行隐藏。 */
+/** 输入草稿选中文字 chip 行 = f(selection)：最多一段选中文字，没有时整行隐藏。 */
 export type SelectionChipRow = HTMLElement & {
   render(selection: Selection | null): void;
 };
@@ -69,7 +69,7 @@ export function createSelectionChipRow(
       if (!selection) {
         return;
       }
-      const pages = pageLabelText(selection.pageLabels);
+      const pages = pageLabelText(selection.pageNumbers);
       label.textContent = pages ? `选中文字 · ${pages}` : "选中文字";
       chip.title = tooltipText(selection);
     },

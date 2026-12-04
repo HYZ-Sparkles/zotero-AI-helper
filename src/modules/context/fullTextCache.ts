@@ -6,14 +6,14 @@ import type {
 import { getPageText, type PdfDocumentLike } from "./pageText";
 import type { PageTexts } from "./materials";
 
-/** 一篇 PDF 的整篇文本与其内容 hash。 */
+/** 一篇 PDF 的全文与其内容 hash。 */
 export interface FullTextMaterial {
   hash: string;
   text: string;
 }
 
 /**
- * 整篇文本按页拼接，页边界写成 `第 N 页`；没有可用文本时为 `""`，
+ * 全文按页拼接，页边界写成 `第 N 页`；没有可用文本时为 `""`，
  * 由调用方拒绝打开携带全文。
  */
 export function composeFullText(pageTexts: PageTexts): string {
@@ -41,7 +41,7 @@ async function contentHash(text: string): Promise<string> {
   return toHex(new Uint8Array(digest)).slice(0, 32);
 }
 
-/** 按页提取整篇文本；扫描版或没有文本层时返回 null。 */
+/** 按页提取全文；扫描版或没有文本层时返回 null。 */
 export async function extractFullText(
   pdfDocument: PdfDocumentLike | null | undefined,
 ): Promise<FullTextMaterial | null> {
@@ -49,8 +49,8 @@ export async function extractFullText(
   if (!pdfDocument || !Number.isInteger(numPages) || numPages < 1) {
     return null;
   }
-  const pageLabels = Array.from({ length: numPages }, (_, index) => index + 1);
-  const text = composeFullText(await getPageText(pdfDocument, pageLabels));
+  const pageNumbers = Array.from({ length: numPages }, (_, index) => index + 1);
+  const text = composeFullText(await getPageText(pdfDocument, pageNumbers));
   if (!text) {
     return null;
   }
@@ -66,7 +66,7 @@ interface PdfViewerWindow {
 }
 
 /**
- * 主窗口当前 Reader tab 的内层 `pdfDocument`；不在 Reader tab 或 Reader 尚未就绪时为 null。
+ * 主窗口当前阅读器的内层 `pdfDocument`；不在阅读器或阅读器尚未就绪时为 null。
  */
 export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
   const tabs = (win as unknown as ReaderTabHost | null)?.Zotero_Tabs;
@@ -81,8 +81,8 @@ export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
 }
 
 /**
- * 从主窗口当前 Reader tab 取内层 `pdfDocument` 后整篇提取；不在 Reader tab 或
- * Reader 尚未就绪时返回 null。
+ * 从主窗口当前阅读器取内层 `pdfDocument` 后全文提取；不在阅读器或
+ * 阅读器尚未就绪时返回 null。
  */
 export async function extractReaderFullText(
   win: Window | null,
@@ -146,7 +146,7 @@ function materialOf(entry: FullTextEntry | undefined): FullTextMaterial | null {
   return entry ? { hash: entry.hash, text: entry.text } : null;
 }
 
-/** 取用顺序与「一份附件只有一版全文」见 docs/adr/0001-mvp-implementation-decisions.md。 */
+/** 取用顺序与「一份 PDF 附件只有一版全文」见 docs/adr/0001-mvp-implementation-decisions.md。 */
 export function conversationFullText(
   document: ConversationDocument,
   conversation: Conversation,
