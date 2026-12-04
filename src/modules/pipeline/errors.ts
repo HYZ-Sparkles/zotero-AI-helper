@@ -110,10 +110,10 @@ const GENERATION_PARAM_HINTS = [
 ];
 
 /**
- * 4xx 且消息点到生成参数名（temperature / top_p / max_tokens / max_completion_tokens）：
+ * 4xx 且错误信息点到生成参数名（temperature / top_p / max_tokens / max_completion_tokens）：
  * 只在模型测试反馈里指出「编辑这个模型」，不删参、不自动重试。
  * 只认参数名，避免 `invalid parameter: messages` 这类请求体错误也被当成生成参数问题；
- * 密钥、地址与上下文超限同样不属于这一类。
+ * 密钥、地址与上下文窗口超限同样不属于这一类。
  */
 export function isParameterRejection(
   status: number,
@@ -138,7 +138,7 @@ export function describeError(error: unknown): ErrorDescription {
     return { summary: error.summary, detail: error.detail };
   }
   if (isAbortError(error)) {
-    return { summary: "请求已取消", detail: "aborted" };
+    return { summary: "已停止", detail: "aborted" };
   }
   if (error instanceof TypeError) {
     return { summary: "网络请求失败", detail: error.message };

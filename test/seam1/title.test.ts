@@ -361,7 +361,7 @@ describe("标题请求失败、超时与空正文", () => {
   });
 
   it("标题请求超时与空正文都归为失败，不向对话写入任何内容", async () => {
-    const pending = recordTransport((_url, init) => {
+    const inFlight = recordTransport((_url, init) => {
       const signal = init.signal as AbortSignal;
       return new Promise<Response>((_resolve, reject) => {
         signal.addEventListener(
@@ -378,10 +378,10 @@ describe("标题请求失败、超时与空正文", () => {
         apiKey: TEST_KEY,
         question: "什么是注意力机制？",
         answer: "注意力机制是加权求和。",
-        transport: pending.transport,
+        transport: inFlight.transport,
         timeoutMs: 10,
       }),
-    ).toEqual({ status: "error", errorText: "请求已取消" });
+    ).toEqual({ status: "error", errorText: "已停止" });
 
     const empty = recordTransport(() =>
       nonStreamingResponse({ content: "  " }),

@@ -10,12 +10,12 @@ export async function* readSSEEvents(
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
   let dataLines: string[] = [];
-  const pending: string[] = [];
+  const buffered: string[] = [];
 
   const pushLine = (line: string) => {
     if (line === "") {
       if (dataLines.length) {
-        pending.push(dataLines.join("\n"));
+        buffered.push(dataLines.join("\n"));
         dataLines = [];
       }
       return;
@@ -43,8 +43,8 @@ export async function* readSSEEvents(
         buffer = buffer.slice(index + 1);
         index = buffer.indexOf("\n");
       }
-      while (pending.length) {
-        const event = pending.shift() as string;
+      while (buffered.length) {
+        const event = buffered.shift() as string;
         yield event;
         if (event.trim() === "[DONE]") {
           return;
@@ -57,11 +57,11 @@ export async function* readSSEEvents(
       buffer = "";
     }
     if (dataLines.length) {
-      pending.push(dataLines.join("\n"));
+      buffered.push(dataLines.join("\n"));
       dataLines = [];
     }
-    while (pending.length) {
-      const event = pending.shift() as string;
+    while (buffered.length) {
+      const event = buffered.shift() as string;
       yield event;
       if (event.trim() === "[DONE]") {
         return;

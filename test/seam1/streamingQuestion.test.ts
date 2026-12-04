@@ -22,9 +22,9 @@ const profiles: ProfilesDocument = {
   models: { [defaultProfile.id]: [defaultModel] },
 };
 
-const pendingQuestion: QuestionTurn = {
+const streamingQuestion: QuestionTurn = {
   kind: "question",
-  id: "question-pending",
+  id: "question-streaming",
   text: "这一轮的提问",
   createdAt: 1,
   context: { imageHashes: [], carryFullText: false },
@@ -33,7 +33,7 @@ const pendingQuestion: QuestionTurn = {
 };
 
 describe("流式中的提问排在回答之前", () => {
-  it("pendingQuestion 先于 pending 回答进入线程", () => {
+  it("streamingQuestion 先于 streamingAnswer 进入对话区", () => {
     const state = deriveSidebarState({
       conversation: emptyConversation(),
       profiles,
@@ -44,7 +44,7 @@ describe("流式中的提问排在回答之前", () => {
         content: "正在生成的回答",
         reasoning: "正在生成的思考",
       },
-      streamingQuestion: pendingQuestion,
+      streamingQuestion,
     });
 
     expect(state.turns.map((turn) => turn.kind)).toEqual([
@@ -52,7 +52,7 @@ describe("流式中的提问排在回答之前", () => {
       "answer",
     ]);
     expect(state.turns[0]).toMatchObject({
-      id: "question-pending",
+      id: "question-streaming",
       text: "这一轮的提问",
     });
     expect(state.turns[1]).toMatchObject({

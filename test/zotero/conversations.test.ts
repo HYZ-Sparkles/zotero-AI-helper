@@ -1,5 +1,5 @@
-// Seam 2a：对话列表 popover、命令识别与按附件 key 落盘的模型记忆。
-// 真实点击 header 标题/加号、流式中新建的停止落盘与重启见 docs/agents/seam2-runbook.md 的「需手工」清单。
+// Seam 2a：对话列表 popover、快捷命令识别与按 PDF 附件 key 落盘的模型记忆。
+// 真实点击 header 标题/加号、流式中新建的停止落盘与重启用 `npm start` 人工检验。
 import {
   newConversation,
   rename,
@@ -20,10 +20,10 @@ import {
 } from "../../src/modules/conversation/store";
 import {
   createComposer,
-  parseComposerCommand,
+  parseSlashCommand,
 } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
-import type { PanelState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
 import {
   CONVERSATION_LIST_EMPTY_LABEL,
   createConversationList,
@@ -158,7 +158,7 @@ async function removeIfPresent(path: string): Promise<void> {
 function composerState(
   draft: string,
   unknownCommand: string | null,
-): PanelState {
+): SidebarState {
   const typed = withText(emptyDraft(), draft);
   return {
     conversation: {
@@ -350,7 +350,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
     });
   });
 
-  describe("新建对话与命令", function () {
+  describe("新建对话与快捷命令", function () {
     it("未知命令显示内联提示，没有模型时模型按钮直接给配置入口", function () {
       const win = Zotero.getMainWindow();
       const doc: Document = win.document;
@@ -393,14 +393,14 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       }
     });
 
-    it("/new 与未知斜杠命令被识别，普通文本原样发送", function () {
-      expect(parseComposerCommand("/new")).to.deep.equal({ kind: "new" });
-      expect(parseComposerCommand("  /new  ")).to.deep.equal({ kind: "new" });
-      expect(parseComposerCommand("/foo")).to.deep.equal({
+    it("/new 与未知快捷命令被识别，普通文本原样发送", function () {
+      expect(parseSlashCommand("/new")).to.deep.equal({ kind: "new" });
+      expect(parseSlashCommand("  /new  ")).to.deep.equal({ kind: "new" });
+      expect(parseSlashCommand("/foo")).to.deep.equal({
         kind: "unknown",
         command: "/foo",
       });
-      expect(parseComposerCommand("什么是注意力机制？")).to.deep.equal({
+      expect(parseSlashCommand("什么是注意力机制？")).to.deep.equal({
         kind: "text",
       });
     });
@@ -447,7 +447,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
     });
   });
 
-  describe("模型记忆随附件文件恢复（重启前状态）", function () {
+  describe("模型记忆随 PDF 附件文件恢复（重启前状态）", function () {
     afterEach(async function () {
       for (const key of createdKeys.splice(0)) {
         await removeIfPresent(conversationFilePath(key));
