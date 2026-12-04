@@ -1,5 +1,5 @@
 // Seam 2a：真实 Zotero 里的 AI 标题请求与落地（成功、失败、手动改名竞态、落盘读回）。
-// 重启后标题仍在与真实 header/列表刷新需手工核对，见 docs/agents/seam2-runbook.md。
+// 重启后标题仍在与真实 header/列表刷新靠 `npm start` 人工检验。
 import {
   ask,
   applyAiTitle,

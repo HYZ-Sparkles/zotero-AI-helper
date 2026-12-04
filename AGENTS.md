@@ -40,11 +40,11 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 ## 仓库 guardrails
 
 - 提交检查：`.githooks/pre-commit` 拒绝冲突标记、空白错误和未列入白名单的二进制文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
-- PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。需人工制造条件的验收项仍以 `docs/agents/seam2-runbook.md` 与 `docs/agents/seam2/*.md` 的证据为准。
+- PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。
 - 提交检查（格式）：`.githooks/pre-commit` 对暂存文件跑 `prettier --check`；失败时用 `npx prettier --write <file>` 修好再 `git add`。
-- 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉；配方与实测耗时见 `docs/agents/seam2-runbook.md` 的「执行状态与判据」。
-- 手工验收表：顶层 `docs/agents/seam2-runbook.md` 只留入场信息、四个核心场景摘要与盲区清单，各 ticket 的完整验收表在 `docs/agents/seam2/*.md`（场景全文见 `docs/agents/seam2/core.md`），按改动触发的指针见顶层「各 ticket 验收表」一节。
-- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、宿主 API 或布局的改动另需真机证据：按 `docs/agents/seam2-runbook.md` 的盲区清单验证（测试作用域 ≠ 插件沙箱）。
+- 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉。
+- 人工检验：`npm start` 热重载侧载到隔离 profile 并启动带界面的真实 Zotero，最终人工检验在这个窗口里做；`npm run test:e2e` 是自动化部分。系统级故障（OSKeyStore 不可用、磁盘满、目录只读、权限失败）自动化造不出，涉及这类改动时记录验收结果，不伪称已覆盖。
+- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。
 - **内测期数据策略**：当前为内测版，不做数据向下兼容——遗留格式（旧 schema 版本、废弃字段、迁移代码）用最简方式直接改掉，不写兼容分支。公测前统一补向下兼容与「读取失败」提示（待办：对话文档版本不等的两处策略——`conversation/store.ts` 隔离 vs `conversation/trash.ts` 跳过）。
 
 ## 子代理委派
@@ -54,13 +54,13 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - brief 写要跑的命令与路径，不写「已通过」结论；实测值只放报告（environment 是 source of truth，文档只是 cache）。
 - 验收靠测量：brief 要求读图 ≤ 3 张、其余用 DOM 量，交付必须附测量值；父会话复跑 `prototype/verify.mjs` 后再给用户看。
 - **变异验证必须真红**：用测试锁死行为后，临时回退实现/数据验证至少一条用例失败、且失败信息指向症状，再恢复；「改了代码测试仍绿」是假绿——测试数据没触发路径或断言太松，停下查原因再继续，不要接受假绿。
-- **测试环境对齐要有断言**：布局/几何探针必须对「环境与生产一致」有可失败的断言（如 `compatMode === "CSS1Compat"`、宿主基础样式表已载入、视口语义真实），不能只靠注释承诺；像素阈值只锚在已验证的对齐基线上。
+- **测试环境对齐要有断言**：布局/几何探针必须对「环境与生产一致」有可失败的断言（如 `compatMode === "CSS1Compat"`、Zotero 的基础样式表已载入、视口语义真实），不能只靠注释承诺；像素阈值只锚在已验证的对齐基线上。
 
 ## 实现导航
 
-- 查证宿主行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
+- 查证 Zotero 行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
 - 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/agents/zotero-host-constraints.md` 的「Zotero 10 item pane 传父条目」。
-- **本地 Zotero 是 release 10.0.8，CI 用 beta 11.x；本地绿 ≠ CI 绿**。涉及 Web 全局 / 宿主 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。已踩过的宿主差异：`windowUtils.sendMouseEvent`（beta 缺失，用例用 `this.skip()` 能力检测）、XHTML iframe 的 `srcdoc`（beta 忽略，探针改用 `about:blank` + `doc.write`）、`@media(-moz-platform: windows)` 宿主边距（srcdoc 探针吃不到，doc.write 与真实窗口一致）。若本地无法复现 CI 宿主，验证走 push + CI，不要在本机安装 beta 或改系统环境。
+- **本地 Zotero 是 release 10.0.8，CI 用 beta 11.x；本地绿 ≠ CI 绿**。涉及 Web 全局 / Zotero 的 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。已踩过的 Zotero 差异：`windowUtils.sendMouseEvent`（beta 缺失，用例用 `this.skip()` 能力检测）、XHTML iframe 的 `srcdoc`（beta 忽略，探针改用 `about:blank` + `doc.write`）、`@media(-moz-platform: windows)` Zotero 的边距（srcdoc 探针吃不到，doc.write 与真实窗口一致）。若本地无法复现 CI 的 Zotero，验证走 push + CI，不要在本机安装 beta 或改系统环境。
 
 ## code-review 约定
 

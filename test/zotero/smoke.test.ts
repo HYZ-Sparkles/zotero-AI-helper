@@ -1,5 +1,4 @@
 // Seam 2a：在真实 Zotero（隔离 profile / data）里由 `npm test` 触发的 mocha 用例。
-// 手工场景清单见 docs/agents/seam2-runbook.md。
 const addonInstance = "ZoteroAIHelper";
 
 function pluginInstance(): any {

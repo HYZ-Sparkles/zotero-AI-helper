@@ -1,5 +1,5 @@
 // Seam 2a：真实 Zotero 里的对话回收站、数据清理与损坏恢复。
-// 磁盘满 / 权限失败 / OSKeyStore 不可用无法稳定制造，手工步骤见 docs/agents/seam2-runbook.md。
+// 磁盘满 / 权限失败 / OSKeyStore 不可用无法稳定制造，用 `npm start` 人工检验。
 import { cleanupDeletedAttachmentConversations } from "../../src/modules/conversation/attachmentKey";
 import type {
   AnswerTurn,

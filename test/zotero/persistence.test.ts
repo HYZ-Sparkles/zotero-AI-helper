@@ -1,5 +1,5 @@
 // Seam 2a：真实 Zotero 里的对话持久化（重启前后的读回、损坏隔离、永久删除清理）。
-// 重启本身与真实附件切换/重建见 docs/agents/seam2-runbook.md 的「需手工」清单。
+// 重启本身与真实 PDF 附件切换/重建用 `npm start` 人工检验。
 import { cleanupDeletedAttachmentConversations } from "../../src/modules/conversation/attachmentKey";
 import type {
   AnswerTurn,

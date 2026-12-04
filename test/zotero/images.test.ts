@@ -1,5 +1,5 @@
 // Seam 2a：真实 Zotero 里的图片压缩、图片区落盘与输入区粘贴 / 选图。
-// 真实系统粘贴板、文件选择对话框、重启后的界面恢复见 docs/agents/seam2-runbook.md 的「需手工」清单。
+// 真实系统粘贴板、文件选择对话框、重启后的界面恢复用 `npm start` 人工检验。
 import { addImageRefs } from "../../src/modules/conversation/service";
 import type { ConversationDocument } from "../../src/modules/conversation/schema";
 import {

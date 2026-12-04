@@ -153,19 +153,4 @@ describe("供应商配置、回退与密钥（Seam 2a）", function () {
     const stored = reloaded.profiles.find((item) => item.id === profile.id);
     expect(stored?.keyCipher).to.equal(written.keyCipher);
   });
-
-  // 跨进程重启、系统密钥库故障与坏密文无法在一个 suite 内制造，步骤与证据位置见 docs/agents/seam2-runbook.md。
-  describe("需手工验收（Seam 2b）", function () {
-    it("重启 Zotero 后配置、默认模型与密钥状态不变", function () {
-      this.skip();
-    });
-
-    it("系统密钥库不可用时偏好面板提示明文降级", function () {
-      this.skip();
-    });
-
-    it("解密失败时提示重新输入并标红密钥字段", function () {
-      this.skip();
-    });
-  });
 });

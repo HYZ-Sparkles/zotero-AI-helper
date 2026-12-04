@@ -1,6 +1,6 @@
 // Seam 2a：真实 Zotero 里的携带全文开关、全文落盘与扫描版拒绝的开关注册点。
 // 真实 Reader 其他页的测试句子被发送、重启后不重复提取、扫描版真实 PDF 的拒绝提示
-// 见 docs/agents/seam2-runbook.md 的「携带全文（#19）」小节（需手工）。
+// 用 `npm start` 人工检验。
 import type {
   Conversation,
   ConversationDocument,
