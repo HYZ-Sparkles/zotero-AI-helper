@@ -3,7 +3,7 @@
 import {
   createSelectionMaterial,
   selectionQuestionMaterial,
-} from "../../src/modules/context/materials";
+} from "../../src/modules/materials/materials";
 import {
   emptyDraft,
   withSelection,
@@ -235,17 +235,17 @@ describe("划选「问 AI」的输入草稿材料", function () {
   });
 
   it("提问材料只固定选中文字与页码，页文本不随提问存档", function () {
-    const context = selectionQuestionMaterial(material(), false);
+    const questionMaterial = selectionQuestionMaterial(material(), false);
 
-    expect(context.selection).to.deep.equal({
+    expect(questionMaterial.selection).to.deep.equal({
       text: SELECTED_TEXT,
       pageNumbers: [3],
     });
-    expect(Object.keys(context.selection ?? {})).to.deep.equal([
+    expect(Object.keys(questionMaterial.selection ?? {})).to.deep.equal([
       "text",
       "pageNumbers",
     ]);
-    expect(context.carryFullText).to.equal(false);
+    expect(questionMaterial.carryFullText).to.equal(false);
   });
 
   it("对话区里的材料条展开后才显示选中原文", function () {

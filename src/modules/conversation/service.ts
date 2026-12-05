@@ -1,5 +1,8 @@
-import { cacheFullText, type FullTextMaterial } from "../context/fullTextCache";
-import type { PageTexts } from "../context/materials";
+import {
+  cacheFullText,
+  type FullTextMaterial,
+} from "../materials/fullTextCache";
+import type { PageTexts } from "../materials/materials";
 import { registerImageReferences } from "../images/store";
 import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
 import { findProfile } from "../profiles/schema";
@@ -36,7 +39,7 @@ export interface AskInput {
   model: Model;
   apiKey: string;
   question: string;
-  context?: QuestionMaterial;
+  material?: QuestionMaterial;
   /** 所在页的页文本，只在本次请求携带，不随提问存档。 */
   pageTexts?: PageTexts;
   attachment: DocumentContext;
@@ -66,19 +69,19 @@ function defaultId(): string {
   return Math.random().toString(36).slice(2);
 }
 
-function buildContext(
+function buildMaterial(
   conversation: Conversation,
-  context?: QuestionMaterial,
+  material?: QuestionMaterial,
 ): QuestionMaterial {
   const built: QuestionMaterial = {
-    imageHashes: context?.imageHashes ?? [],
-    carryFullText: context?.carryFullText ?? conversation.carryFullText,
+    imageHashes: material?.imageHashes ?? [],
+    carryFullText: material?.carryFullText ?? conversation.carryFullText,
   };
-  if (context?.selection) {
-    built.selection = context.selection;
+  if (material?.selection) {
+    built.selection = material.selection;
   }
-  if (context?.fullTextHash) {
-    built.fullTextHash = context.fullTextHash;
+  if (material?.fullTextHash) {
+    built.fullTextHash = material.fullTextHash;
   }
   return built;
 }
@@ -455,14 +458,14 @@ export async function ask(input: AskInput): Promise<AskResult> {
   const now = input.now ?? (() => Date.now());
   const newId = input.newId ?? defaultId;
   const conversation = input.conversation;
-  const context = buildContext(conversation, input.context);
+  const material = buildMaterial(conversation, input.material);
 
   const question: QuestionTurn = {
     kind: "question",
     id: newId(),
     text: input.question,
     createdAt: now(),
-    context,
+    material,
     profileId: input.profile.id,
     modelId: input.model.id,
   };
@@ -472,7 +475,7 @@ export async function ask(input: AskInput): Promise<AskResult> {
   input.onQuestion?.(question);
 
   const system = buildSystem(input.attachment, {
-    carryFullText: context.carryFullText,
+    carryFullText: material.carryFullText,
   });
   const body = buildRequestBody({
     profile: input.profile,

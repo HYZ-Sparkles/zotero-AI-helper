@@ -54,7 +54,7 @@ function collectImageHashes(
   for (const conversation of document.conversations) {
     for (const turn of conversation.turns) {
       if (turn.kind === "question") {
-        for (const hash of turn.context.imageHashes) {
+        for (const hash of turn.material.imageHashes) {
           into.add(hash);
         }
       }

@@ -41,7 +41,7 @@ function question(index: number): QuestionTurn {
     id: `question-${index}`,
     text: `第 ${index} 个问题：这篇文献的结论是什么？`,
     createdAt: 1_700_000_000_000 + index,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId,
     modelId,
   };

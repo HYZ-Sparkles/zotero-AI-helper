@@ -1,4 +1,4 @@
-import { pageLabelText } from "../context/materials";
+import { pageLabelText } from "../materials/materials";
 import type { Selection } from "../draft/draft";
 
 const ICON_SELECT_TEXT = ["M9 4h6", "M12 4v16", "M9 20h6"];

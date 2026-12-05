@@ -1,6 +1,6 @@
 import type {
   QuestionMaterial,
-  SelectionContext,
+  SelectionMaterial,
 } from "../conversation/schema";
 import type { PageTexts, Selection } from "../draft/draft";
 
@@ -87,7 +87,7 @@ export function pageTextBlock(
   return blocks.join("\n\n");
 }
 
-export function selectionContext(material: Selection): SelectionContext {
+export function selectionMaterial(material: Selection): SelectionMaterial {
   return { text: material.text, pageNumbers: [...material.pageNumbers] };
 }
 
@@ -97,7 +97,7 @@ export function selectionQuestionMaterial(
   carryFullText: boolean,
 ): QuestionMaterial {
   return {
-    selection: selectionContext(material),
+    selection: selectionMaterial(material),
     imageHashes: [],
     carryFullText,
   };

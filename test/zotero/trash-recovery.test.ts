@@ -58,19 +58,19 @@ function questionFixture(
   id: string,
   options: { imageHashes?: string[]; fullTextHash?: string } = {},
 ): QuestionTurn {
-  const context: QuestionTurn["context"] = {
+  const material: QuestionTurn["material"] = {
     imageHashes: options.imageHashes ?? [],
     carryFullText: !!options.fullTextHash,
   };
   if (options.fullTextHash) {
-    context.fullTextHash = options.fullTextHash;
+    material.fullTextHash = options.fullTextHash;
   }
   return {
     kind: "question",
     id,
     text: "什么是注意力机制？",
     createdAt: 1_700_000_000_000,
-    context,
+    material,
     profileId: "profile-1",
     modelId: "model-1",
   };

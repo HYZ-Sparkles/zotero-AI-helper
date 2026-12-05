@@ -1,4 +1,4 @@
-import { createSelectionMaterial } from "../context/materials";
+import { createSelectionMaterial } from "../materials/materials";
 import type { ImageEntry } from "../conversation/schema";
 import type { RetryDraft } from "../pipeline/priorTurns";
 

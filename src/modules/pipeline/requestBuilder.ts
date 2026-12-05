@@ -2,7 +2,7 @@ import type { AnswerTurn, QuestionTurn, Turn } from "../conversation/schema";
 import type { Model, Profile } from "../profiles/schema";
 import type { GenerationParams } from "../profiles/schema";
 import { GENERATION_PARAM_KEYS } from "../profiles/schema";
-import { pageTextBlock, type PageTexts } from "../context/materials";
+import { pageTextBlock, type PageTexts } from "../materials/materials";
 
 export interface TextContentPart {
   type: "text";
@@ -87,7 +87,7 @@ export function mergeParams(
 /** 追加本轮提问的选中文字、页码与页文本；页文本只在本次请求携带。 */
 export function attachSelection(
   content: string,
-  selection: QuestionTurn["context"]["selection"],
+  selection: QuestionTurn["material"]["selection"],
   pageTexts: PageTexts = {},
 ): string {
   const text = selection?.text.trim();
@@ -184,11 +184,11 @@ function turnMessage(
       role: "user",
       content: attachSelection(
         turn.text,
-        turn.context.selection,
-        turn.context.carryFullText ? {} : pageTexts,
+        turn.material.selection,
+        turn.material.carryFullText ? {} : pageTexts,
       ),
     },
-    imageRefsOf(turn.context.imageHashes, images),
+    imageRefsOf(turn.material.imageHashes, images),
   );
 }
 

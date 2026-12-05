@@ -50,7 +50,7 @@ function question(): QuestionTurn {
     id: "question-clear",
     text: "清空前提出的问题",
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: "profile-clear",
     modelId: "model-clear",
   };

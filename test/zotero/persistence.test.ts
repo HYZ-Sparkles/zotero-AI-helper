@@ -102,7 +102,7 @@ describe("对话按 PDF 附件 key 持久化", function () {
       id: "question-1",
       text: "什么是注意力机制？",
       createdAt: 1_700_000_000_000,
-      context: { imageHashes: ["hash-1"], carryFullText: true },
+      material: { imageHashes: ["hash-1"], carryFullText: true },
       profileId: "profile-1",
       modelId: "model-1",
     };
@@ -235,7 +235,7 @@ describe("对话按 PDF 附件 key 持久化", function () {
       id: "question-kept",
       text: "仍在的 PDF 附件",
       createdAt: 1,
-      context: { imageHashes: [keptHash], carryFullText: false },
+      material: { imageHashes: [keptHash], carryFullText: false },
       profileId: "profile-1",
       modelId: "model-1",
     };
@@ -256,7 +256,7 @@ describe("对话按 PDF 附件 key 持久化", function () {
             {
               ...keptQuestion,
               id: "question-gone",
-              context: { imageHashes: [goneHash], carryFullText: false },
+              material: { imageHashes: [goneHash], carryFullText: false },
             },
           ],
         }),

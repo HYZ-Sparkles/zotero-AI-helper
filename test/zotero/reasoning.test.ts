@@ -68,7 +68,7 @@ function questionTurn(): QuestionTurn {
     id: "question-1",
     text: "什么是注意力机制？",
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: profile.id,
     modelId: model.id,
   };

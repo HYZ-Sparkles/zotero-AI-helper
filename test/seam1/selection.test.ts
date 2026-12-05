@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { annotationPageNumbers } from "../../src/modules/context/materials";
-import { getPageText } from "../../src/modules/context/pageText";
+import { annotationPageNumbers } from "../../src/modules/materials/materials";
+import { getPageText } from "../../src/modules/materials/pageText";
 import {
   answerChunk,
   DONE,
@@ -33,7 +33,7 @@ describe("选中文字的请求材料", () => {
     await runAsk({
       transport: recorded.transport,
       question: "这段说的什么？",
-      context: withSelection(SELECTED_TEXT, [3]),
+      material: withSelection(SELECTED_TEXT, [3]),
       pageTexts: { 3: PAGE_3_TEXT },
     });
 
@@ -55,7 +55,7 @@ describe("选中文字的请求材料", () => {
     await runAsk({
       transport: recorded.transport,
       question: "跨页这段在讲什么？",
-      context: withSelection(SELECTED_TEXT, [3, 4]),
+      material: withSelection(SELECTED_TEXT, [3, 4]),
       pageTexts: { 3: PAGE_3_TEXT, 4: PAGE_4_TEXT },
     });
 
@@ -73,7 +73,7 @@ describe("选中文字的请求材料", () => {
     await runAsk({
       transport: recorded.transport,
       question: "全文里怎么说？",
-      context: withSelection(SELECTED_TEXT, [3], true),
+      material: withSelection(SELECTED_TEXT, [3], true),
       pageTexts: { 3: PAGE_3_TEXT },
     });
 
@@ -91,7 +91,7 @@ describe("选中文字的请求材料", () => {
       id: "turn-question-1",
       text: "这段说的什么？",
       createdAt: 1,
-      context: withSelection(SELECTED_TEXT, [3]),
+      material: withSelection(SELECTED_TEXT, [3]),
       profileId: "profile-1",
       modelId: "model-1",
     };
@@ -107,7 +107,7 @@ describe("选中文字的请求材料", () => {
       transport: recorded.transport,
       conversation: emptyConversation({ turns: [earlier, answer] }),
       question: "那它有什么局限？",
-      context: withSelection("随后扩展到视觉任务。", [4]),
+      material: withSelection("随后扩展到视觉任务。", [4]),
       pageTexts: { 4: PAGE_4_TEXT },
     });
 
@@ -129,15 +129,15 @@ describe("选中文字的请求材料", () => {
     const recorded = recordTransport(answered());
     const { question } = await runAsk({
       transport: recorded.transport,
-      context: withSelection(SELECTED_TEXT, [3]),
+      material: withSelection(SELECTED_TEXT, [3]),
       pageTexts: { 3: PAGE_3_TEXT },
     });
 
-    expect(question.context.selection).toEqual({
+    expect(question.material.selection).toEqual({
       text: SELECTED_TEXT,
       pageNumbers: [3],
     });
-    expect(JSON.stringify(question.context)).not.toContain(PAGE_3_TEXT);
+    expect(JSON.stringify(question.material)).not.toContain(PAGE_3_TEXT);
   });
 
   it("没有选中文字时提问内容保持原样", async () => {

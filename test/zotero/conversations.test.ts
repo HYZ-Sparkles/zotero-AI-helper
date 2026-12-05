@@ -52,7 +52,7 @@ function question(text: string): QuestionTurn {
     id: `question-${text}`,
     text,
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: "profile-1",
     modelId: "model-1",
   };

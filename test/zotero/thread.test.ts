@@ -49,7 +49,7 @@ function questionTurn(carryFullText: boolean): QuestionTurn {
     id: "question-1",
     text: "这篇文献的结论是什么？",
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText },
+    material: { imageHashes: [], carryFullText },
     profileId: profile.id,
     modelId: model.id,
   };
@@ -65,7 +65,7 @@ function conversationOf(
     titleSource: "temp",
     createdAt: 1_700_000_000_000,
     updatedAt: 1_700_000_000_500,
-    carryFullText: question.context.carryFullText,
+    carryFullText: question.material.carryFullText,
     currentProfileId: profile.id,
     modelByProfile: { [profile.id]: model.id },
     turns: answer ? [question, answer] : [question],

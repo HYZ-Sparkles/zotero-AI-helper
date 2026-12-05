@@ -268,7 +268,7 @@ describe("多模态请求", () => {
     await runAsk({
       model: multimodalModel,
       images: imageRefs("hash-a", "hash-b"),
-      context: { imageHashes: ["hash-a", "hash-b"], carryFullText: false },
+      material: { imageHashes: ["hash-a", "hash-b"], carryFullText: false },
       transport,
     });
 
@@ -293,7 +293,7 @@ describe("多模态请求", () => {
           id: "q1",
           text: "第一问",
           createdAt: 1,
-          context: { imageHashes: ["hash-a"], carryFullText: false },
+          material: { imageHashes: ["hash-a"], carryFullText: false },
           profileId: defaultProfile.id,
           modelId: defaultModel.id,
         } satisfies QuestionTurn,
@@ -312,7 +312,7 @@ describe("多模态请求", () => {
       conversation,
       model: multimodalModel,
       images: imageRefs("hash-a", "hash-b"),
-      context: { imageHashes: ["hash-b"], carryFullText: false },
+      material: { imageHashes: ["hash-b"], carryFullText: false },
       transport,
     });
 
@@ -334,7 +334,7 @@ describe("多模态请求", () => {
           id: "q1",
           text: "第一问",
           createdAt: 1,
-          context: { imageHashes: ["hash-a"], carryFullText: false },
+          material: { imageHashes: ["hash-a"], carryFullText: false },
           profileId: defaultProfile.id,
           modelId: defaultModel.id,
         } satisfies QuestionTurn,
@@ -348,7 +348,7 @@ describe("多模态请求", () => {
       conversation,
       model: defaultModel,
       images: imageRefs("hash-a", "hash-b"),
-      context: { imageHashes: ["hash-b"], carryFullText: false },
+      material: { imageHashes: ["hash-b"], carryFullText: false },
       transport,
     });
 
@@ -372,7 +372,7 @@ describe("多模态请求", () => {
         extraParams: { stream: false, top_k: 5 },
       },
       images: imageRefs("hash-a"),
-      context: { imageHashes: ["hash-a"], carryFullText: false },
+      material: { imageHashes: ["hash-a"], carryFullText: false },
       transport,
     });
 
@@ -433,7 +433,7 @@ const imageQuestion: QuestionTurn = {
   id: "q1",
   text: "这张图说明了什么？",
   createdAt: 1,
-  context: { imageHashes: ["hash-a"], carryFullText: false },
+  material: { imageHashes: ["hash-a"], carryFullText: false },
   profileId: defaultProfile.id,
   modelId: "model-vision",
 };

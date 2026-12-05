@@ -31,7 +31,7 @@ const priorConversation = emptyConversation({
       id: "question-prior",
       text: "上一轮的提问。",
       createdAt: 1_700_000_000_000,
-      context: { imageHashes: [], carryFullText: false },
+      material: { imageHashes: [], carryFullText: false },
       profileId: "profile-1",
       modelId: "model-1",
     },

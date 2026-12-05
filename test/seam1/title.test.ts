@@ -120,7 +120,7 @@ describe("首轮正常完成后的一次性标题请求", () => {
     const result = await runAsk({
       transport: recorded.transport,
       question: "什么是注意力机制？",
-      context: {
+      material: {
         selection: { text: "划选标记 S1", pageNumbers: [2] },
         imageHashes: ["hash-1"],
         carryFullText: true,
@@ -208,7 +208,7 @@ describe("首轮正常完成后的一次性标题请求", () => {
         id: "question-1",
         text: "什么是注意力机制？",
         createdAt: 1,
-        context: { imageHashes: [], carryFullText: false },
+        material: { imageHashes: [], carryFullText: false },
         profileId: defaultProfile.id,
         modelId: defaultModel.id,
       },

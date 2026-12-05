@@ -15,7 +15,7 @@ function question(text: string): QuestionTurn {
     id: "question-1",
     text,
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: defaultProfile.id,
     modelId: defaultModel.id,
   };

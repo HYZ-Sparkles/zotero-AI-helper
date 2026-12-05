@@ -1,4 +1,4 @@
-import { releaseFullTextReferences } from "../context/fullTextCache";
+import { releaseFullTextReferences } from "../materials/fullTextCache";
 import {
   imageFilePath,
   imagesDir,
@@ -98,11 +98,11 @@ function releaseConversationAssets(
     if (turn.kind !== "question") {
       continue;
     }
-    const images = releaseImageReferences(next, turn.context.imageHashes);
+    const images = releaseImageReferences(next, turn.material.imageHashes);
     next = images.document;
     orphanedImages.push(...images.orphaned);
-    if (turn.context.fullTextHash) {
-      next = releaseFullTextReferences(next, [turn.context.fullTextHash]);
+    if (turn.material.fullTextHash) {
+      next = releaseFullTextReferences(next, [turn.material.fullTextHash]);
     }
   }
   return { document: next, orphanedImages };

@@ -13,7 +13,7 @@ import {
   extractFullText,
   registerFullTextReference,
   releaseFullTextReferences,
-} from "../../src/modules/context/fullTextCache";
+} from "../../src/modules/materials/fullTextCache";
 import {
   emptyConversationDocument,
   loadConversationDocument,

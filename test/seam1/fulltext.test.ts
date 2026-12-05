@@ -11,7 +11,7 @@ import {
   extractFullText,
   registerFullTextReference,
   releaseFullTextReferences,
-} from "../../src/modules/context/fullTextCache";
+} from "../../src/modules/materials/fullTextCache";
 import {
   answerChunk,
   defaultAttachment,
@@ -151,7 +151,7 @@ describe("携带全文进入前部 system", () => {
       conversation: emptyConversation({ carryFullText: true }),
       attachment: attachment(),
       question: "这一页在整篇里起什么作用？",
-      context: {
+      material: {
         selection: { text: SELECTED_TEXT, pageNumbers: [2] },
         imageHashes: [],
         carryFullText: true,
@@ -173,7 +173,7 @@ describe("携带全文进入前部 system", () => {
       id: "turn-question-fulltext-1",
       text: "这段说的什么？",
       createdAt: 1,
-      context: {
+      material: {
         selection: { text: SELECTED_TEXT, pageNumbers: [2] },
         imageHashes: [],
         carryFullText: false,
@@ -234,7 +234,7 @@ describe("对话级开关", () => {
         ...attachment(),
         fullText: opened.document.fullTexts!["hash-fulltext-1"].text,
       },
-      context: {
+      material: {
         imageHashes: [],
         carryFullText: opened.conversation.carryFullText,
         fullTextHash: "hash-fulltext-1",
@@ -244,8 +244,8 @@ describe("对话级开关", () => {
     const [system] = recorded.requests[0].body.messages;
     expect(system.content).toContain(PAGE_2_SENTENCE);
     expect(system.content).not.toContain("文献摘要");
-    expect(question.context.carryFullText).toBe(true);
-    expect(question.context.fullTextHash).toBe("hash-fulltext-1");
+    expect(question.material.carryFullText).toBe(true);
+    expect(question.material.fullTextHash).toBe("hash-fulltext-1");
 
     const closed = setCarryFullText({
       document: opened.document,
@@ -261,7 +261,7 @@ describe("对话级开关", () => {
       transport: second.transport,
       conversation: closed.conversation,
       attachment: { ...attachment(), fullText: undefined },
-      context: { imageHashes: [], carryFullText: false },
+      material: { imageHashes: [], carryFullText: false },
     });
     const [secondSystem] = second.requests[0].body.messages;
     expect(secondSystem.content).not.toContain("文献全文");
@@ -363,7 +363,7 @@ describe("全文提取与缓存", () => {
       id: "turn-question-reuse",
       text: "第 2 页讲了什么？",
       createdAt: 1,
-      context: {
+      material: {
         imageHashes: [],
         carryFullText: true,
         fullTextHash: "hash-reuse",

@@ -154,9 +154,9 @@ export function conversationFullText(
   const fullTexts = document.fullTexts ?? {};
   const recorded = [...conversation.turns]
     .reverse()
-    .find((turn) => turn.kind === "question" && turn.context.fullTextHash);
-  if (recorded?.kind === "question" && recorded.context.fullTextHash) {
-    return materialOf(fullTexts[recorded.context.fullTextHash]);
+    .find((turn) => turn.kind === "question" && turn.material.fullTextHash);
+  if (recorded?.kind === "question" && recorded.material.fullTextHash) {
+    return materialOf(fullTexts[recorded.material.fullTextHash]);
   }
   const entries = Object.values(fullTexts);
   return entries.length === 1 ? materialOf(entries[0]) : null;

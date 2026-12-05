@@ -3,8 +3,8 @@ import {
   createSelectionMaterial,
   pageLabelText,
   type SelectionAnnotation,
-} from "../context/materials";
-import { getPageText, type PdfDocumentLike } from "../context/pageText";
+} from "../materials/materials";
+import { getPageText, type PdfDocumentLike } from "../materials/pageText";
 import type { Selection } from "../draft/draft";
 import { sidebarFor } from "../ui/sidebar";
 import { sectionHost, sectionPaneKey } from "./readerSection";

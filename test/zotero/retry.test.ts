@@ -35,7 +35,7 @@ import {
   writeProfiles,
 } from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
-import { selectionQuestionMaterial } from "../../src/modules/context/materials";
+import { selectionQuestionMaterial } from "../../src/modules/materials/materials";
 import type { Selection } from "../../src/modules/draft/draft";
 import { parseSlashCommand } from "../../src/modules/ui/composer";
 import type { SidebarHandle } from "../../src/modules/ui/sidebar";
@@ -108,7 +108,7 @@ function question(text: string): QuestionTurn {
     id: `question-${text}`,
     text,
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: profile.id,
     modelId: model.id,
   };
@@ -226,7 +226,7 @@ function send(input: {
     ...(input.selection
       ? {
           pageTexts: input.selection.pageTexts,
-          context: selectionQuestionMaterial(input.selection, false),
+          material: selectionQuestionMaterial(input.selection, false),
         }
       : {}),
     ...(input.signal ? { signal: input.signal } : {}),
@@ -527,7 +527,7 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       turns: [
         {
           ...question("第二问"),
-          context: {
+          material: {
             imageHashes: [],
             carryFullText: false,
             selection: { text: SELECTED_TEXT, pageNumbers: [3] },

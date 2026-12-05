@@ -27,7 +27,7 @@ const streamingQuestion: QuestionTurn = {
   id: "question-streaming",
   text: "这一轮的提问",
   createdAt: 1,
-  context: { imageHashes: [], carryFullText: false },
+  material: { imageHashes: [], carryFullText: false },
   profileId: defaultProfile.id,
   modelId: defaultModel.id,
 };

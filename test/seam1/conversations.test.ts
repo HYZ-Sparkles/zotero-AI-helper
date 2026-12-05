@@ -40,7 +40,7 @@ function question(text: string): QuestionTurn {
     id: `question-${text}`,
     text,
     createdAt: NOW,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: defaultProfile.id,
     modelId: defaultModel.id,
   };

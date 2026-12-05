@@ -1,5 +1,5 @@
 import { createIcon } from "./icons";
-import { pageLabelText } from "../context/materials";
+import { pageLabelText } from "../materials/materials";
 import { createImageChips } from "./imageChips";
 import { createHtmlSanitizer, renderAnswerHtml } from "./markdown";
 import type {

@@ -33,14 +33,14 @@ const NOW = 1_700_000_900_000;
 
 function question(
   text: string,
-  overrides: Partial<QuestionTurn["context"]> = {},
+  overrides: Partial<QuestionTurn["material"]> = {},
 ): QuestionTurn {
   return {
     kind: "question",
     id: `question-${text}`,
     text,
     createdAt: 1,
-    context: { imageHashes: [], carryFullText: false, ...overrides },
+    material: { imageHashes: [], carryFullText: false, ...overrides },
     profileId: defaultProfile.id,
     modelId: defaultModel.id,
   };

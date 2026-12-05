@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   AnswerTurn,
   QuestionTurn,
-  SelectionContext,
+  SelectionMaterial,
 } from "../../src/modules/conversation/schema";
 import { priorTurnMessages } from "../../src/modules/pipeline/priorTurns";
 import type {
@@ -24,7 +24,7 @@ import {
 const SYSTEM = "系统指令";
 
 interface QuestionOverrides {
-  selection?: SelectionContext;
+  selection?: SelectionMaterial;
   imageHashes?: string[];
   carryFullText?: boolean;
 }
@@ -38,7 +38,7 @@ function question(
     id: `question-${text}`,
     text,
     createdAt: 1,
-    context: {
+    material: {
       imageHashes: overrides.imageHashes ?? [],
       carryFullText: overrides.carryFullText ?? false,
       ...(overrides.selection ? { selection: overrides.selection } : {}),

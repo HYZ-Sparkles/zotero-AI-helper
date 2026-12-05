@@ -30,7 +30,7 @@ import {
   logError,
   logKeyDecryptFailure,
 } from "../pipeline/errors";
-import { selectionQuestionMaterial } from "../context/materials";
+import { selectionQuestionMaterial } from "../materials/materials";
 import {
   addImages,
   emptyDraft,
@@ -48,8 +48,8 @@ import {
   readerPdfDocument,
   registerFullTextReference,
   type FullTextMaterial,
-} from "../context/fullTextCache";
-import { getPageText } from "../context/pageText";
+} from "../materials/fullTextCache";
+import { getPageText } from "../materials/pageText";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { decryptKey } from "../profiles/secrets";
@@ -791,7 +791,7 @@ async function mountSidebarNow(
     const imageHashes = session.draft.images.map((entry) => entry.hash);
     const imageEntries = session.draft.images;
     const historyHashes = session.conversation.turns.flatMap((turn) =>
-      turn.kind === "question" ? turn.context.imageHashes : [],
+      turn.kind === "question" ? turn.material.imageHashes : [],
     );
     const images = await loadImageRefs(imageIndex(), [
       ...historyHashes,
@@ -832,7 +832,7 @@ async function mountSidebarNow(
           abstract: context.abstract,
           ...(fullText ? { fullText: fullText.text } : {}),
         },
-        context: {
+        material: {
           ...(selection
             ? selectionQuestionMaterial(
                 selection,
@@ -863,7 +863,7 @@ async function mountSidebarNow(
           settleAiTitle(result.conversation.id, content),
         );
       }
-      const fullTextHash = result.question.context.fullTextHash;
+      const fullTextHash = result.question.material.fullTextHash;
       if (fullTextHash) {
         session.document = registerFullTextReference(
           session.document,

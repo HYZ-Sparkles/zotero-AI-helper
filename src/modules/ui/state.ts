@@ -109,18 +109,18 @@ function questionView(
     kind: "question",
     id: turn.id,
     text: turn.text,
-    selection: turn.context.selection
+    selection: turn.material.selection
       ? {
-          text: turn.context.selection.text,
-          pageNumbers: [...turn.context.selection.pageNumbers],
+          text: turn.material.selection.text,
+          pageNumbers: [...turn.material.selection.pageNumbers],
         }
       : null,
-    images: turn.context.imageHashes.map((hash) => ({
+    images: turn.material.imageHashes.map((hash) => ({
       hash,
       byteLength: images?.[hash]?.byteLength ?? 0,
       sent: multimodal,
     })),
-    carryFullText: turn.context.carryFullText,
+    carryFullText: turn.material.carryFullText,
   };
 }
 
