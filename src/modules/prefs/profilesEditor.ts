@@ -45,7 +45,7 @@ import {
   builtInProviderLabel,
 } from "./builtInProviders";
 
-const CONNECTION_SLOT_ID = "zah-profile-slot";
+const PROFILE_SLOT_ID = "zah-profile-slot";
 const NEW_PROFILE_OPTION = "__new__";
 const SAVED_FLASH_MS = 2000;
 
@@ -194,7 +194,7 @@ export function addressEdited(
 }
 
 /** 只有地址或密钥变化才自动拉取模型；名称与接口公共参数保存不触发。 */
-export function editConnectionChanged(
+export function editProfileChanged(
   edit: UnsavedProfileEdit,
   saved: Profile | undefined,
 ): boolean {
@@ -225,11 +225,11 @@ export function mountProfilesEditor(
   options: ProfilesEditorOptions = {},
 ): void {
   const doc = win.document;
-  const connectionRoot = doc.getElementById(CONNECTION_SLOT_ID);
-  if (!connectionRoot) {
+  const profileSlotRoot = doc.getElementById(PROFILE_SLOT_ID);
+  if (!profileSlotRoot) {
     return;
   }
-  connectionRoot.replaceChildren();
+  profileSlotRoot.replaceChildren();
 
   const notice = htmlElement(doc, "div", "zah-pref-notice");
   notice.setAttribute("role", "status");
@@ -336,7 +336,7 @@ export function mountProfilesEditor(
     keyField,
   ];
 
-  connectionRoot.append(
+  profileSlotRoot.append(
     notice,
     profileField,
     nameField,
@@ -652,7 +652,7 @@ export function mountProfilesEditor(
       : createProfile({ name, baseURL, keyCipher });
     const next = upsertProfile(current, nextProfile);
 
-    const shouldFetch = editConnectionChanged(edit, saved);
+    const shouldFetch = editProfileChanged(edit, saved);
     if (!(await persist(next, nextProfile.id))) {
       return false;
     }
@@ -685,7 +685,7 @@ export function mountProfilesEditor(
       return true;
     }
     const editingDetail = workspace?.detailDirty() === true;
-    const choice = await openPrefsDialog(doc, connectionRoot, {
+    const choice = await openPrefsDialog(doc, profileSlotRoot, {
       title: "还有未保存的更改",
       body: [
         editingDetail
@@ -878,7 +878,7 @@ export function mountProfilesEditor(
         : "已有对话会保留，但新建有效配置前不能继续提问。",
     );
     lines.push("删除后无法撤销。");
-    const choice = await openPrefsDialog(doc, connectionRoot, {
+    const choice = await openPrefsDialog(doc, profileSlotRoot, {
       title: `删除供应商配置「${profileNameOrDefault(profile.name)}」？`,
       body: lines,
       choices: [

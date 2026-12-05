@@ -4,7 +4,7 @@ import { BUILT_IN_PROVIDERS } from "../../src/modules/prefs/builtInProviders";
 import {
   addressEdited,
   applyBuiltInProvider,
-  editConnectionChanged,
+  editProfileChanged,
   newProfileEdit,
   profileEditFromSaved,
   profileEditIsDirty,
@@ -136,21 +136,19 @@ describe("保存后是否自动拉取", () => {
 
   it("新建保存总是拉取", () => {
     expect(
-      editConnectionChanged(newEdit({ baseURL: DEEPSEEK_URL }), undefined),
+      editProfileChanged(newEdit({ baseURL: DEEPSEEK_URL }), undefined),
     ).toBe(true);
   });
 
   it("地址或密钥变化才拉取；只改名称不拉取", () => {
     const edit = profileEditFromSaved(profile);
-    expect(editConnectionChanged(edit, profile)).toBe(false);
-    expect(editConnectionChanged({ ...edit, name: "改名" }, profile)).toBe(
-      false,
-    );
+    expect(editProfileChanged(edit, profile)).toBe(false);
+    expect(editProfileChanged({ ...edit, name: "改名" }, profile)).toBe(false);
     expect(
-      editConnectionChanged({ ...edit, baseURL: KIMI.baseURL }, profile),
+      editProfileChanged({ ...edit, baseURL: KIMI.baseURL }, profile),
     ).toBe(true);
     expect(
-      editConnectionChanged(
+      editProfileChanged(
         { ...edit, keyEditing: true, apiKey: "sk-new" },
         profile,
       ),

@@ -115,8 +115,8 @@ function mountPrefsProbe(win: any): PrefsProbe {
 
   const groupbox = doc.createElementNS(XHTML_NS, "groupbox") as HTMLElement;
   groupbox.style.display = "block";
-  const connection = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-  connection.id = "zah-profile-slot";
+  const profileSlot = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+  profileSlot.id = "zah-profile-slot";
   const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
   models.id = "zah-models-slot";
 
@@ -132,10 +132,10 @@ function mountPrefsProbe(win: any): PrefsProbe {
     select.className = "zah-pref-select";
     label.append(span, select);
     field.append(label);
-    connection.append(field);
+    profileSlot.append(field);
   }
 
-  groupbox.append(connection, models);
+  groupbox.append(profileSlot, models);
   host.append(groupbox);
   doc.documentElement.append(host);
   return {
@@ -322,7 +322,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     win: any;
     doc: Document;
     root: HTMLElement;
-    connection: HTMLElement;
+    profileSlot: HTMLElement;
     models: HTMLElement;
     close(): void;
   }
@@ -393,17 +393,17 @@ describe("偏好面板布局（Seam 2a）", function () {
     await loadPrefsCss(doc);
 
     const root = htmlDiv(doc, "zah-prefs-width-probe");
-    const connection = htmlDiv(doc, "zah-profile-slot");
+    const profileSlot = htmlDiv(doc, "zah-profile-slot");
     const models = htmlDiv(doc, "zah-models-slot");
     const status = htmlDiv(doc, MODEL_TEST_STATUS_ID, "zah-pref-status");
-    root.append(connection, models, status);
+    root.append(profileSlot, models, status);
     doc.body.append(root);
     return {
       frame,
       win,
       doc,
       root,
-      connection,
+      profileSlot,
       models,
       close() {
         frame.remove();
@@ -665,7 +665,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       mountProfilesEditor(pane.win, { transport });
       await until(
         () =>
-          (pane.connection.querySelector(".zah-pref-select")
+          (pane.profileSlot.querySelector(".zah-pref-select")
             ?.childElementCount ?? 0) > 0,
         `${width}px 探针挂载配置下拉`,
       );
@@ -963,7 +963,9 @@ describe("偏好面板布局（Seam 2a）", function () {
         const pane = await openMounted(width);
         const root = pane.root;
         const select =
-          pane.connection.querySelector<HTMLSelectElement>(".zah-pref-select")!;
+          pane.profileSlot.querySelector<HTMLSelectElement>(
+            ".zah-pref-select",
+          )!;
         expect(
           select.options[select.selectedIndex]?.textContent,
           `${width} 档配置下拉里的配置名不完整`,
@@ -1004,13 +1006,13 @@ describe("偏好面板布局（Seam 2a）", function () {
     it("错误态：字段就地标红报错且不破坏布局", async function () {
       const pane = await openMounted(760);
       const root = pane.root;
-      const endpoint = pane.connection.querySelector<HTMLInputElement>(
+      const endpoint = pane.profileSlot.querySelector<HTMLInputElement>(
         'input[placeholder^="https://"]',
       )!;
       endpoint.value = "ftp://bad";
       endpoint.dispatchEvent(new pane.win.Event("input", { bubbles: true }));
-      buttonOf(pane.connection, "更换密钥").click();
-      buttonOf(pane.connection, "保存").click();
+      buttonOf(pane.profileSlot, "更换密钥").click();
+      buttonOf(pane.profileSlot, "保存").click();
       await until(() => endpoint.dataset.invalid === "true", "地址字段标红");
 
       const errorOf = (label: string) => {
@@ -1038,7 +1040,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         "错误不是就近出现而是多了一处",
       ).to.have.lengthOf(2);
       expect(
-        pane.connection.querySelector<HTMLElement>(".zah-pref-status")
+        pane.profileSlot.querySelector<HTMLElement>(".zah-pref-status")
           ?.textContent,
         "错误没有统一出口",
       ).to.equal("请先修正标出的字段");
@@ -1069,8 +1071,8 @@ describe("偏好面板布局（Seam 2a）", function () {
 
       const maskLabelTop = Math.round(rectOf(labelText()).top);
 
-      buttonOf(pane.connection, "更换密钥").click();
-      const keyInput = pane.connection.querySelector<HTMLInputElement>(
+      buttonOf(pane.profileSlot, "更换密钥").click();
+      const keyInput = pane.profileSlot.querySelector<HTMLInputElement>(
         "input[type=password]",
       )!;
       expect(keyInput.hidden, "更换密钥后输入框仍隐藏").to.equal(false);
@@ -1084,7 +1086,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       // 掩码行与编辑行必须是同一个控件格的成员：作为 label 的两个兄弟节点时，
       // 网格把第二行落到控件格下方，字段高出一行且标签不再与控件同轴。
       const keySlot =
-        pane.connection.querySelector<HTMLElement>(".zah-key-slot");
+        pane.profileSlot.querySelector<HTMLElement>(".zah-key-slot");
       expect(keySlot, "密钥掩码行与编辑行没有共用控件格").to.exist;
       expect(
         keySlot!.contains(keyInput),
@@ -1100,7 +1102,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         Math.round(rectOf(field()).height),
         `更换密钥后字段多出留白：掩码态=${maskHeight}px 编辑态=${Math.round(rectOf(field()).height)}px 输入框外边距=${keyInputMargin}px`,
       ).to.equal(maskHeight);
-      const toggle = buttonOf(pane.connection, "显示");
+      const toggle = buttonOf(pane.profileSlot, "显示");
       expect(
         Math.round(rectOf(toggle).top - rectOf(keyInput).top),
         "「显示」按钮没有与密钥输入框同行",
@@ -1141,7 +1143,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       );
       expect(
         isVisible(
-          pane.connection.querySelector<HTMLInputElement>(
+          pane.profileSlot.querySelector<HTMLInputElement>(
             'input[placeholder^="例如"]',
           )!,
         ),
@@ -1204,7 +1206,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         mountProfilesEditor(pane.win, { transport });
         await until(
           () =>
-            (pane.connection.querySelector<HTMLSelectElement>(
+            (pane.profileSlot.querySelector<HTMLSelectElement>(
               ".zah-pref-select",
             )?.options.length ?? 0) > 0,
           `${width} 档空态下拉填充`,
