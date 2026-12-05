@@ -1008,14 +1008,19 @@ describe("偏好面板布局（Seam 2a）", function () {
     it("错误态：字段就地标红报错且不破坏布局", async function () {
       const pane = await openMounted(760);
       const root = pane.root;
-      const endpoint = pane.profileSlot.querySelector<HTMLInputElement>(
+      const baseURLInput = pane.profileSlot.querySelector<HTMLInputElement>(
         'input[placeholder^="https://"]',
       )!;
-      endpoint.value = "ftp://bad";
-      endpoint.dispatchEvent(new pane.win.Event("input", { bubbles: true }));
+      baseURLInput.value = "ftp://bad";
+      baseURLInput.dispatchEvent(
+        new pane.win.Event("input", { bubbles: true }),
+      );
       buttonOf(pane.profileSlot, "更换密钥").click();
       buttonOf(pane.profileSlot, "保存").click();
-      await until(() => endpoint.dataset.invalid === "true", "地址字段标红");
+      await until(
+        () => baseURLInput.dataset.invalid === "true",
+        "地址字段标红",
+      );
 
       const errorOf = (label: string) => {
         const slot = fieldOf(root, label)?.querySelector<HTMLElement>(
@@ -1029,11 +1034,11 @@ describe("偏好面板布局（Seam 2a）", function () {
       const addressError = errorOf("接口地址");
       errorOf("密钥");
       expect(
-        Math.round(rectOf(addressError).left - controlColumnLeft(endpoint)),
+        Math.round(rectOf(addressError).left - controlColumnLeft(baseURLInput)),
         "错误没有落在控件列",
       ).to.equal(0);
       expect(rectOf(addressError).top, "错误没有出现在字段下方").to.be.at.least(
-        rectOf(endpoint).bottom - 1,
+        rectOf(baseURLInput).bottom - 1,
       );
       expect(
         Array.from(

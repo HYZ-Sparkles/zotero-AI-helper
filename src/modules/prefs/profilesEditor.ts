@@ -39,7 +39,7 @@ import type { ModelWorkspaceHandle } from "./modelWorkspace";
 import { SavedRevisions } from "./savedConfig";
 import {
   BUILT_IN_PROVIDERS,
-  CUSTOM_ENDPOINT,
+  CUSTOM_PROVIDER,
   type BuiltInProvider,
   builtInProviderForBaseURL,
   builtInProviderLabel,
@@ -252,21 +252,21 @@ export function mountProfilesEditor(
   const nameInput = textInput(doc, { placeholder: "例如 Magpie" });
   const nameField = field(doc, "名称", nameInput);
 
-  const endpointSelect = htmlElement(doc, "select", "zah-pref-select");
-  endpointSelect.append(
+  const providerSelect = htmlElement(doc, "select", "zah-pref-select");
+  providerSelect.append(
     ...BUILT_IN_PROVIDERS.map((provider) =>
       option(doc, provider.baseURL, builtInProviderLabel(provider)),
     ),
-    option(doc, CUSTOM_ENDPOINT, "自定义"),
+    option(doc, CUSTOM_PROVIDER, "自定义"),
   );
-  const endpointInput = textInput(doc, {
+  const baseURLInput = textInput(doc, {
     placeholder: "https://api.example.com/v1",
   });
-  const endpointError = fieldError(doc);
-  const endpointHint = htmlElement(doc, "div", "zah-pref-hint");
-  const providerField = selectField(doc, "服务商", endpointSelect);
-  const addressField = field(doc, "接口地址", endpointInput);
-  addressField.append(endpointError, endpointHint);
+  const baseURLError = fieldError(doc);
+  const baseURLHint = htmlElement(doc, "div", "zah-pref-hint");
+  const providerField = selectField(doc, "服务商", providerSelect);
+  const addressField = field(doc, "接口地址", baseURLInput);
+  addressField.append(baseURLError, baseURLHint);
 
   const keyMask = htmlElement(doc, "span", "zah-key-mask");
   keyMask.textContent = "••••••••";
@@ -374,10 +374,10 @@ export function mountProfilesEditor(
   };
 
   const clearErrors = () => {
-    for (const slot of [endpointError, keyError]) {
+    for (const slot of [baseURLError, keyError]) {
       showError(slot, undefined);
     }
-    for (const control of [nameInput, endpointInput, keyInput]) {
+    for (const control of [nameInput, baseURLInput, keyInput]) {
       delete control.dataset.invalid;
     }
     if (status.dataset.kind === "danger") {
@@ -474,13 +474,13 @@ export function mountProfilesEditor(
     workspace?.refresh();
   };
 
-  const updateEndpointHint = () => {
+  const updateBaseURLHint = () => {
     const base = (edit?.baseURL ?? "").trim().replace(/\/+$/, "");
-    endpointHint.textContent = base ? `GET ${base}/models` : "";
+    baseURLHint.textContent = base ? `GET ${base}/models` : "";
   };
 
-  const updateEndpointSelect = () => {
-    endpointSelect.value = edit?.builtInProviderBaseURL || CUSTOM_ENDPOINT;
+  const updateProviderSelect = () => {
+    providerSelect.value = edit?.builtInProviderBaseURL || CUSTOM_PROVIDER;
   };
 
   /** 已保存密钥只显示掩码；更换时输入框为空，不回显旧密钥。 */
@@ -503,8 +503,8 @@ export function mountProfilesEditor(
     refreshProfileOptions();
     refreshActions();
     refreshSaveBar();
-    updateEndpointHint();
-    updateEndpointSelect();
+    updateBaseURLHint();
+    updateProviderSelect();
     refreshKeyField();
     void keyStatusFor(selectedProfile());
     workspace?.refresh();
@@ -518,7 +518,7 @@ export function mountProfilesEditor(
     edit = {
       ...edit,
       name: nameInput.value,
-      baseURL: endpointInput.value,
+      baseURL: baseURLInput.value,
       apiKey: keyInput.value,
     };
   };
@@ -533,7 +533,7 @@ export function mountProfilesEditor(
       return;
     }
     nameInput.value = edit.name;
-    endpointInput.value = edit.baseURL;
+    baseURLInput.value = edit.baseURL;
     keyInput.value = edit.apiKey;
   };
 
@@ -554,8 +554,8 @@ export function mountProfilesEditor(
     }
     refreshActions();
     refreshSaveBar();
-    updateEndpointHint();
-    updateEndpointSelect();
+    updateBaseURLHint();
+    updateProviderSelect();
     refreshKeyField();
     void keyStatusFor(selectedProfile());
     workspace?.refresh();
@@ -623,10 +623,10 @@ export function mountProfilesEditor(
     const saved = creating ? undefined : selectedProfile();
     const errors = validateProfileEdit(edit);
     if (Object.keys(errors).length) {
-      showError(endpointError, errors.baseURL);
+      showError(baseURLError, errors.baseURL);
       showError(keyError, errors.apiKey);
       if (errors.baseURL) {
-        invalid(endpointInput);
+        invalid(baseURLInput);
       }
       if (errors.apiKey) {
         invalid(keyInput);
@@ -772,35 +772,35 @@ export function mountProfilesEditor(
     switchToProfile(value);
   });
 
-  endpointSelect.addEventListener("change", () => {
+  providerSelect.addEventListener("change", () => {
     if (!edit) {
       return;
     }
-    const value = endpointSelect.value;
-    if (value !== CUSTOM_ENDPOINT) {
+    const value = providerSelect.value;
+    if (value !== CUSTOM_PROVIDER) {
       const provider = builtInProviderForBaseURL(value);
       if (provider) {
         edit = applyBuiltInProvider(edit, provider);
         nameInput.value = edit.name;
-        endpointInput.value = edit.baseURL;
+        baseURLInput.value = edit.baseURL;
       }
     } else {
       edit = { ...edit, builtInProviderBaseURL: "" };
     }
-    showError(endpointError, undefined);
-    updateEndpointHint();
+    showError(baseURLError, undefined);
+    updateBaseURLHint();
     afterInput();
     workspace?.clearFetchError();
   });
 
-  endpointInput.addEventListener("input", () => {
+  baseURLInput.addEventListener("input", () => {
     if (!edit) {
       return;
     }
-    edit = addressEdited(edit, endpointInput.value);
-    showError(endpointError, undefined);
-    updateEndpointHint();
-    updateEndpointSelect();
+    edit = addressEdited(edit, baseURLInput.value);
+    showError(baseURLError, undefined);
+    updateBaseURLHint();
+    updateProviderSelect();
     afterInput();
     workspace?.clearFetchError();
   });

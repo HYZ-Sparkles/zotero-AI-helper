@@ -6,7 +6,7 @@ export interface BuiltInProvider {
   needsProxy?: boolean;
 }
 
-export const CUSTOM_ENDPOINT = "__custom__";
+export const CUSTOM_PROVIDER = "__custom__";
 
 export const BUILT_IN_PROVIDERS: readonly BuiltInProvider[] = [
   {

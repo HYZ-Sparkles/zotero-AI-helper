@@ -214,7 +214,7 @@ function sameElements(left: Element[], right: Element[]): boolean {
   );
 }
 
-function endpointInput(root: ParentNode): HTMLInputElement {
+function baseURLInput(root: ParentNode): HTMLInputElement {
   const found = Array.from(
     root.querySelectorAll<HTMLInputElement>("input[type=text]"),
   ).find((input) => (input.placeholder ?? "").includes("https://"));
@@ -236,7 +236,7 @@ function extraParamsInputs(root: ParentNode): HTMLTextAreaElement[] {
   ).filter((area) => (area.placeholder ?? "").includes("公共参数"));
 }
 
-function endpointSelect(root: ParentNode): HTMLSelectElement {
+function providerSelect(root: ParentNode): HTMLSelectElement {
   const found = selectors(root).find((select) =>
     Array.from(select.options).some((option) => option.value === "__custom__"),
   );
@@ -451,10 +451,10 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "新建态保存按钮文案不对",
     ).to.contain("创建供应商配置");
     expect(nameInput(profileSlot()).value).to.equal("");
-    expect(endpointInput(profileSlot()).hidden, "接口地址应常驻可见").to.equal(
+    expect(baseURLInput(profileSlot()).hidden, "接口地址应常驻可见").to.equal(
       false,
     );
-    expect(endpointSelect(profileSlot()).hidden, "服务商应常驻可见").to.equal(
+    expect(providerSelect(profileSlot()).hidden, "服务商应常驻可见").to.equal(
       false,
     );
     expect(
@@ -470,7 +470,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "新建态顶部下拉应标出未保存",
     ).to.contain("新建供应商配置（未保存）");
 
-    setValue(endpointInput(profileSlot()), FAKE_BASE_URL);
+    setValue(baseURLInput(profileSlot()), FAKE_BASE_URL);
     setValue(nameInput(profileSlot()), PROFILE_NAME);
     const key = profileSlot().querySelector<HTMLInputElement>(
       "input[type=password]",
@@ -537,9 +537,9 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
   it("无效输入留在原页并在字段就近报错，取消后丢弃未保存修改", async function () {
     const profilesBefore = (await readProfiles()).profiles.length;
     const savedName = nameInput(profileSlot()).value;
-    const savedAddress = endpointInput(profileSlot()).value;
+    const savedAddress = baseURLInput(profileSlot()).value;
     await startCreate();
-    setValue(endpointInput(profileSlot()), "api.example.com/v1");
+    setValue(baseURLInput(profileSlot()), "api.example.com/v1");
     setValue(nameInput(profileSlot()), "坏地址配置");
     const save = doc.querySelector<HTMLButtonElement>(
       "#zah-profile-slot .zah-pref-save",
@@ -558,7 +558,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       profilesBefore,
     );
     expect(
-      endpointInput(profileSlot()).dataset.invalid,
+      baseURLInput(profileSlot()).dataset.invalid,
       "地址输入框应标为无效",
     ).to.equal("true");
     expect(
@@ -572,11 +572,11 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       () => saveBar(profileSlot()).hidden === true,
       "取消新建后保存栏隐藏",
     );
-    expect(endpointInput(profileSlot()).value).to.equal(savedAddress);
+    expect(baseURLInput(profileSlot()).value).to.equal(savedAddress);
     expect(nameInput(profileSlot()).value).to.equal(savedName);
     expect(fieldValue(profileSlot(), "接口地址")).to.equal("");
     expect(
-      endpointInput(profileSlot()).dataset.invalid,
+      baseURLInput(profileSlot()).dataset.invalid,
       "取消后无效标记应清除",
     ).to.equal(undefined);
   });
@@ -659,7 +659,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "进详情后名称仍可编辑",
     ).to.equal(true);
     expect(
-      endpointInput(profileSlot()).closest<HTMLElement>(".zah-pref-field")!
+      baseURLInput(profileSlot()).closest<HTMLElement>(".zah-pref-field")!
         .hidden,
       "进详情后接口地址仍可编辑",
     ).to.equal(true);
@@ -856,29 +856,27 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
   });
 
   it("手改地址自动切自定义且服务商与地址常驻可见；选服务商填地址但不覆盖手改名称", async function () {
-    const address = endpointInput(profileSlot());
-    const providerSelect = endpointSelect(profileSlot());
+    const address = baseURLInput(profileSlot());
+    const provider = providerSelect(profileSlot());
     expect(address.hidden, "地址应常驻可见").to.equal(false);
-    expect(providerSelect.hidden, "服务商应常驻可见").to.equal(false);
+    expect(provider.hidden, "服务商应常驻可见").to.equal(false);
     expect(address.value).to.equal(FAKE_BASE_URL);
-    expect(providerSelect.value, "非内置服务商地址应显示自定义").to.equal(
+    expect(provider.value, "非内置服务商地址应显示自定义").to.equal(
       "__custom__",
     );
 
     const name = nameInput(profileSlot());
     setValue(name, "手写名称");
-    const kimi = Array.from(providerSelect.options).find((option) =>
+    const kimi = Array.from(provider.options).find((option) =>
       (option.textContent ?? "").includes("Kimi"),
     )!;
-    setValue(providerSelect, kimi.value);
+    setValue(provider, kimi.value);
     expect(address.value, "选服务商应填入地址").to.equal(kimi.value);
     expect(name.value, "已手改的名称不应被内置服务商覆盖").to.equal("手写名称");
-    expect(providerSelect.value).to.equal(kimi.value);
+    expect(provider.value).to.equal(kimi.value);
 
     setValue(address, `${kimi.value}/proxy`);
-    expect(providerSelect.value, "手改地址应自动切为自定义").to.equal(
-      "__custom__",
-    );
+    expect(provider.value, "手改地址应自动切为自定义").to.equal("__custom__");
     expect(
       fieldValue(profileSlot(), "接口地址"),
       "手改地址后不应残留报错",
@@ -891,8 +889,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "取消后保存栏隐藏",
     );
     expect(nameInput(profileSlot()).value).to.equal(PROFILE_NAME);
-    expect(endpointInput(profileSlot()).value).to.equal(FAKE_BASE_URL);
-    expect(endpointSelect(profileSlot()).value).to.equal("__custom__");
+    expect(baseURLInput(profileSlot()).value).to.equal(FAKE_BASE_URL);
+    expect(providerSelect(profileSlot()).value).to.equal("__custom__");
   });
 
   it("仅改名称保存不拉取；改地址保存自动拉取一次", async function () {
@@ -915,7 +913,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "仅改名称不应触发拉取",
     ).to.have.lengthOf(0);
 
-    setValue(endpointInput(profileSlot()), `${FAKE_BASE_URL}/v2`);
+    setValue(baseURLInput(profileSlot()), `${FAKE_BASE_URL}/v2`);
     server.requests.length = 0;
     await until(
       () => saveBar(profileSlot()).hidden === false,
@@ -937,10 +935,10 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
         .length,
       "改地址保存后没有自动拉取",
     ).to.be.greaterThan(0);
-    expect(endpointInput(profileSlot()).value).to.equal(`${FAKE_BASE_URL}/v2`);
+    expect(baseURLInput(profileSlot()).value).to.equal(`${FAKE_BASE_URL}/v2`);
 
     // 还原现场：后续用例按原地址与名称断言。
-    setValue(endpointInput(profileSlot()), FAKE_BASE_URL);
+    setValue(baseURLInput(profileSlot()), FAKE_BASE_URL);
     setValue(nameInput(profileSlot()), PROFILE_NAME);
     server.requests.length = 0;
     await until(
@@ -986,7 +984,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       PROFILE_NAME,
     );
     expect(
-      endpointInput(profileSlot()).value,
+      baseURLInput(profileSlot()).value,
       "重开后接口地址没填回表单",
     ).to.equal(FAKE_BASE_URL);
     expect(
@@ -1132,16 +1130,16 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
   });
 
   it("浏览服务商选项时下拉不被摘出文档，地址输入框常驻", function () {
-    const endpoint = endpointSelect(profileSlot());
-    const address = endpointInput(profileSlot());
-    expect(endpoint.isConnected, "服务商下拉初始就不在文档里").to.equal(true);
+    const provider = providerSelect(profileSlot());
+    const address = baseURLInput(profileSlot());
+    expect(provider.isConnected, "服务商下拉初始就不在文档里").to.equal(true);
     expect(address.isConnected, "地址输入框初始就不在文档里").to.equal(true);
     const nodes = elementSnapshot(profileSlot());
-    for (const option of Array.from(endpoint.options)) {
-      endpoint.value = option.value;
-      endpoint.dispatchEvent(new win.Event("change", { bubbles: true }));
+    for (const option of Array.from(provider.options)) {
+      provider.value = option.value;
+      provider.dispatchEvent(new win.Event("change", { bubbles: true }));
       expect(
-        endpoint.isConnected,
+        provider.isConnected,
         `浏览服务商「${option.textContent}」时服务商下拉被摘出文档`,
       ).to.equal(true);
       expect(
@@ -1161,10 +1159,10 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
   });
 
   it("悬停接口地址下拉不处于过渡中，原生下拉不会逐帧重建选项", async function () {
-    const endpoint = endpointSelect(profileSlot());
+    const provider = providerSelect(profileSlot());
     // 只观察悬停本身：先等挂载期的样式过渡结束
     await until(
-      () => endpoint.getAnimations().length === 0,
+      () => provider.getAnimations().length === 0,
       "接口地址下拉挂载期过渡结束",
     );
     const utils = (win as any).windowUtils;
@@ -1174,7 +1172,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     if (typeof utils.sendMouseEvent !== "function") {
       this.skip();
     }
-    const rect = endpoint.getBoundingClientRect();
+    const rect = provider.getBoundingClientRect();
     utils.sendMouseEvent(
       "mousemove",
       Math.round(rect.left + 10),
@@ -1186,10 +1184,10 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       0,
       0,
     );
-    await until(() => endpoint.matches(":hover"), "合成指针落到接口地址下拉上");
+    await until(() => provider.matches(":hover"), "合成指针落到接口地址下拉上");
     const running: string[] = [];
     for (let i = 0; i < 12; i++) {
-      for (const animation of endpoint.getAnimations()) {
+      for (const animation of provider.getAnimations()) {
         running.push(
           String(
             (animation as unknown as { transitionProperty?: string })
@@ -1208,7 +1206,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
   it("切换当前配置时不重建配置下拉本身，模型下拉跟着切换；新建后仍能切回旧配置", async function () {
     await startCreate();
     setValue(nameInput(profileSlot()), "第二个配置");
-    setValue(endpointInput(profileSlot()), "https://second.example.com/v1");
+    setValue(baseURLInput(profileSlot()), "https://second.example.com/v1");
     const key = profileSlot().querySelector<HTMLInputElement>(
       "input[type=password]",
     )!;
@@ -1350,7 +1348,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await startCreate();
     expect(modelRows().length, "新建态不应继承旧配置的模型清单").to.equal(0);
     setValue(nameInput(profileSlot()), "会被放弃的未保存修改");
-    setValue(endpointInput(profileSlot()), "https://discard.example.com/v1");
+    setValue(baseURLInput(profileSlot()), "https://discard.example.com/v1");
 
     button(profileSlot(), "取消").click();
     await until(
@@ -1361,7 +1359,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       profileId,
     );
     expect(nameInput(profileSlot()).value).to.equal(PROFILE_NAME);
-    expect(endpointInput(profileSlot()).value).to.equal(FAKE_BASE_URL);
+    expect(baseURLInput(profileSlot()).value).to.equal(FAKE_BASE_URL);
     expect(fieldValue(profileSlot(), "名称"), "取消后不应残留报错").to.equal(
       "",
     );
@@ -1412,7 +1410,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "删除最后一个配置后没有回到普通空态表单",
     ).to.contain("新建供应商配置（未保存）");
     expect(nameInput(profileSlot()).value).to.equal("");
-    expect(endpointInput(profileSlot()).value).to.equal("");
+    expect(baseURLInput(profileSlot()).value).to.equal("");
     expect(
       doc.querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")
         ?.textContent,
@@ -1434,7 +1432,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
 
     // 1. 新建并保存：首个有效保存才落盘，地址与密钥保存后自动拉取一次。
     server.requests.length = 0;
-    setValue(endpointInput(profileSlot()), FAKE_BASE_URL);
+    setValue(baseURLInput(profileSlot()), FAKE_BASE_URL);
     setValue(nameInput(profileSlot()), PROFILE_NAME);
     setValue(
       profileSlot().querySelector<HTMLInputElement>("input[type=password]")!,
