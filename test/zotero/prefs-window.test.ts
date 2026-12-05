@@ -15,6 +15,7 @@ import {
 } from "../../src/modules/profiles/store";
 import type { SidebarHandle } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
 const FAKE_PORT = 18787;
@@ -1027,10 +1028,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     const mainWin: any = Zotero.getMainWindow();
     const mainDoc: Document = mainWin.document;
     conversationKey = `ZAHWIN${Date.now().toString(36).toUpperCase()}`;
-    const host = mainDoc.createElement("div");
-    host.className = "zah-sidebar";
-    host.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const host = createSidebarHost(mainDoc);
     const wrap = mainDoc.createElement("div");
     wrap.className = "zah-thread-wrap";
     const thread = mainDoc.createElement("div");

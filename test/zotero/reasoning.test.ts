@@ -25,6 +25,7 @@ import { emptyDraft } from "../../src/modules/draft/draft";
 import { deriveSidebarState } from "../../src/modules/ui/state";
 import { createComposer } from "../../src/modules/ui/composer";
 import { createThread } from "../../src/modules/ui/thread";
+import { createSidebarHost } from "./sidebarHost";
 
 const STYLE_SHEETS = [
   "tokens.css",
@@ -149,8 +150,7 @@ interface Probe {
 
 function mountProbe(win: any): Probe {
   const doc: Document = win.document;
-  const host = doc.createElement("div");
-  host.className = "zah-sidebar";
+  const host = createSidebarHost(doc, { unstyled: true });
   host.style.cssText =
     "position:fixed;top:0;left:-2000px;width:372px;height:600px;display:flex;flex-direction:column;";
   const wrap = doc.createElement("div");

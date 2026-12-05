@@ -28,6 +28,7 @@ import {
 } from "../../src/modules/profiles/store";
 import type { SidebarHandle } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 const MODEL_NAME = "seam2-echo";
 const ROUNDS = 3;
@@ -96,10 +97,7 @@ describe("输入草稿不重建对话区（Seam 2a）", function () {
 
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
-    const host = doc.createElement("div");
-    host.className = "zah-sidebar";
-    host.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const host = createSidebarHost(doc);
     const wrap = doc.createElement("div");
     wrap.className = "zah-thread-wrap";
     const thread = doc.createElement("div");

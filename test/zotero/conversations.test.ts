@@ -34,6 +34,7 @@ import {
   TRASH_VIEW_BACK_LABEL,
 } from "../../src/modules/ui/conversationList";
 import type { ConversationListItem } from "../../src/modules/ui/conversationList";
+import { createSidebarHost } from "./sidebarHost";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 const createdKeys: string[] = [];
@@ -355,8 +356,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
     it("未知命令显示内联提示，没有模型时模型按钮直接给配置入口", function () {
       const win = Zotero.getMainWindow();
       const doc: Document = win.document;
-      const host = doc.createElement("div");
-      host.className = "zah-sidebar";
+      const host = createSidebarHost(doc, { unstyled: true });
       doc.documentElement.append(host);
       try {
         let opened = 0;

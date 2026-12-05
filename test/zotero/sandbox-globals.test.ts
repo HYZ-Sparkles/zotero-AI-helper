@@ -23,6 +23,7 @@ import {
 } from "../../src/modules/profiles/store";
 import type { SidebarHandle } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 /** 关闭端口：连接立刻被拒，发送路径不必依赖任何本地服务。 */
 const DEAD_BASE_URL = "http://127.0.0.1:9/v1";
@@ -82,10 +83,7 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
 
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
-    const host = doc.createElement("div");
-    host.className = "zah-sidebar";
-    host.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const host = createSidebarHost(doc);
     const wrap = doc.createElement("div");
     wrap.className = "zah-thread-wrap";
     const thread = doc.createElement("div");

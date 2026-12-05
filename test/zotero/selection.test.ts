@@ -18,6 +18,7 @@ import {
 } from "../../src/modules/ui/sidebar";
 import { createThread } from "../../src/modules/ui/thread";
 import type { SidebarState } from "../../src/modules/ui/state";
+import { createSidebarHost } from "./sidebarHost";
 
 const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
 const PAGE_3_TEXT = "第三页正文：注意力机制最早由机器翻译任务引入。";
@@ -103,8 +104,7 @@ function mountProbe(win: any): Probe {
   const body = doc.createElement("div");
   body.setAttribute("data-type", "body");
 
-  const host = doc.createElement("div");
-  host.className = "zah-sidebar";
+  const host = createSidebarHost(doc, { unstyled: true });
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
@@ -144,10 +144,7 @@ function mountProbe(win: any): Probe {
 /** 真实侧边栏要挂在一个 data-zah 容器里；放在离屏区域避免影响其它用例。 */
 function mountBody(win: any): HTMLElement {
   const doc: Document = win.document;
-  const host = doc.createElement("div");
-  host.className = "zah-sidebar";
-  host.style.cssText =
-    "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+  const host = createSidebarHost(doc);
   const wrap = doc.createElement("div");
   wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");

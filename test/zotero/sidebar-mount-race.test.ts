@@ -19,6 +19,7 @@ import type {
   SidebarHandle,
 } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 let profileId = "";
 let modelId = "";
@@ -34,10 +35,7 @@ describe("侧边栏并发挂载（Seam 2a）", function () {
 
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
-    const host = doc.createElement("div");
-    host.className = "zah-sidebar";
-    host.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const host = createSidebarHost(doc);
     const wrap = doc.createElement("div");
     wrap.className = "zah-thread-wrap";
     const thread = doc.createElement("div");

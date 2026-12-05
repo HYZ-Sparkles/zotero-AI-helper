@@ -4,6 +4,7 @@ import { createComposer } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";
 import type { SidebarState } from "../../src/modules/ui/state";
+import { createSidebarHost } from "./sidebarHost";
 
 const WIDTHS = [320, 372, 620];
 
@@ -115,8 +116,7 @@ function panelState(draft: string, streaming = false): SidebarState {
 
 function mountProbe(win: any, width: number): Probe {
   const doc: Document = win.document;
-  const host = doc.createElement("div");
-  host.className = "zah-sidebar";
+  const host = createSidebarHost(doc, { unstyled: true });
   host.style.cssText = `position:fixed;top:0;left:-${width + 200}px;width:${width}px;height:600px;display:flex;flex-direction:column;`;
 
   const wrap = doc.createElement("div");
