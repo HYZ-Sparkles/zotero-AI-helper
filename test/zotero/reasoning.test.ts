@@ -150,7 +150,7 @@ interface Probe {
 function mountProbe(win: any): Probe {
   const doc: Document = win.document;
   const host = doc.createElement("div");
-  host.className = "zah-panel";
+  host.className = "zah-sidebar";
   host.style.cssText =
     "position:fixed;top:0;left:-2000px;width:372px;height:600px;display:flex;flex-direction:column;";
   const wrap = doc.createElement("div");
@@ -215,7 +215,7 @@ async function ensureStyles(doc: Document): Promise<void> {
       }
       const link = doc.createElement("link");
       link.rel = "stylesheet";
-      link.href = `chrome://${addonRef}/content/panel/${sheet}`;
+      link.href = `chrome://${addonRef}/content/sidebar/${sheet}`;
       link.setAttribute("data-zah-reasoning", sheet);
       return new Promise<void>((resolve) => {
         link.addEventListener("load", () => resolve(), { once: true });

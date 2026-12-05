@@ -355,7 +355,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       const win = Zotero.getMainWindow();
       const doc: Document = win.document;
       const host = doc.createElement("div");
-      host.className = "zah-panel";
+      host.className = "zah-sidebar";
       doc.documentElement.append(host);
       try {
         let opened = 0;

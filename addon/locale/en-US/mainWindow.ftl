@@ -1,6 +1,6 @@
-aipanel-head-text =
+aisidebar-head-text =
     .label = { $title }
-aipanel-sidenav-tooltip =
+aisidebar-sidenav-tooltip =
     .tooltiptext = AI Helper: ask about this document
-aipanel-new-conversation =
+aisidebar-new-conversation =
     .tooltiptext = New conversation

@@ -33,14 +33,14 @@ async function waitFor<T>(
   }
 }
 
-/** 插件注册时 Zotero 返回的 paneID（已被命名空间化），不是注册时写的 `aipanel`。 */
+/** 插件注册时 Zotero 返回的 paneID（已被命名空间化），不是注册时写的 `aisidebar`。 */
 function registeredPaneKey(): string {
   const options =
     (Zotero.ItemPaneManager as any).customSectionData?.options ?? [];
   const addonID = (Zotero as any).ZoteroAIHelper?.data?.config?.addonID;
   const section = options.find((option: any) => option.pluginID === addonID);
   expect(section, "AI Helper section 未注册").to.exist;
-  expect(String(section.paneID)).to.contain("aipanel");
+  expect(String(section.paneID)).to.contain("aisidebar");
   return section.paneID;
 }
 
@@ -129,7 +129,7 @@ describe("section 头部的入口（Seam 2a）", function () {
       "AI Helper section",
     )) as HTMLElement;
     await waitFor(
-      () => section.querySelector(".zah-panel textarea"),
+      () => section.querySelector(".zah-sidebar textarea"),
       20000,
       "输入区",
     );

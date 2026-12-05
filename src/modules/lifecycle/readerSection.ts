@@ -1,7 +1,7 @@
 import { getLocaleID } from "../../utils/locale";
 import { mountSidebar, sidebarFor, type SidebarHandle } from "../ui/sidebar";
 
-const PANE_ID = "aipanel";
+const PANE_ID = "aisidebar";
 
 const handles = new WeakMap<HTMLElement, SidebarHandle>();
 
@@ -146,18 +146,18 @@ function applyNoCollapse(body: HTMLElement): void {
 
 async function register(): Promise<void> {
   const template = await Zotero.File.getResourceAsync(
-    `chrome://${addon.data.config.addonRef}/content/panel/panel.xhtml`,
+    `chrome://${addon.data.config.addonRef}/content/sidebar/sidebar.xhtml`,
   );
   paneKey = Zotero.ItemPaneManager.registerSection({
     paneID: PANE_ID,
     pluginID: addon.data.config.addonID,
     header: {
-      l10nID: getLocaleID("aipanel-head-text"),
+      l10nID: getLocaleID("aisidebar-head-text"),
       l10nArgs: JSON.stringify({ title: "新对话" }),
       icon: `chrome://${addon.data.config.addonRef}/content/icons/favicon@0.5x.png`,
     },
     sidenav: {
-      l10nID: getLocaleID("aipanel-sidenav-tooltip"),
+      l10nID: getLocaleID("aisidebar-sidenav-tooltip"),
       icon: `chrome://${addon.data.config.addonRef}/content/icons/favicon.png`,
     },
     bodyXHTML: String(template),
@@ -165,7 +165,7 @@ async function register(): Promise<void> {
       {
         type: "newConversation",
         icon: "chrome://zotero/skin/16/universal/plus.svg",
-        l10nID: getLocaleID("aipanel-new-conversation"),
+        l10nID: getLocaleID("aisidebar-new-conversation"),
         onClick: ({ body }) => {
           sidebarFor(body)?.startNewConversation();
         },

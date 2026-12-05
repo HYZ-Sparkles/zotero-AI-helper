@@ -104,7 +104,7 @@ function mountProbe(win: any): Probe {
   body.setAttribute("data-type", "body");
 
   const host = doc.createElement("div");
-  host.className = "zah-panel";
+  host.className = "zah-sidebar";
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
@@ -145,7 +145,7 @@ function mountProbe(win: any): Probe {
 function mountBody(win: any): HTMLElement {
   const doc: Document = win.document;
   const host = doc.createElement("div");
-  host.className = "zah-panel";
+  host.className = "zah-sidebar";
   host.style.cssText =
     "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
   const wrap = doc.createElement("div");

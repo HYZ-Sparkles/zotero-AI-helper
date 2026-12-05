@@ -116,7 +116,7 @@ function panelState(draft: string, streaming = false): SidebarState {
 function mountProbe(win: any, width: number): Probe {
   const doc: Document = win.document;
   const host = doc.createElement("div");
-  host.className = "zah-panel";
+  host.className = "zah-sidebar";
   host.style.cssText = `position:fixed;top:0;left:-${width + 200}px;width:${width}px;height:600px;display:flex;flex-direction:column;`;
 
   const wrap = doc.createElement("div");
@@ -166,7 +166,7 @@ function ensureStyles(doc: Document): Promise<void> {
     }
     const link = doc.createElement("link");
     link.rel = "stylesheet";
-    link.href = `chrome://${addonRef}/content/panel/${sheet}`;
+    link.href = `chrome://${addonRef}/content/sidebar/${sheet}`;
     link.setAttribute("data-zah-layout", sheet);
     const loaded = new Promise<void>((resolve) => {
       link.addEventListener("load", () => resolve(), { once: true });

@@ -1042,7 +1042,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     const mainDoc: Document = mainWin.document;
     conversationKey = `ZAHWIN${Date.now().toString(36).toUpperCase()}`;
     const host = mainDoc.createElement("div");
-    host.className = "zah-panel";
+    host.className = "zah-sidebar";
     host.style.cssText =
       "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
     const wrap = mainDoc.createElement("div");

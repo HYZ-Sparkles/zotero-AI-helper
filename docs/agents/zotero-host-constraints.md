@@ -18,7 +18,7 @@
 
 - **症状**：sidenav 入口可见、侧边栏一片空白，没有任何报错。
 - **证据**：Reader 的上下文面板把全部 section 纵向叠放在 `.zotero-view-item`（`display: flex; flex-direction: column; overflow-y: scroll`，高度确定），原生 section 的 `min-height` 为 `auto`，不会被压缩；自定义 section 一旦同时声明 `overflow: hidden` 与 `min-height: 0`，就成了唯一可压缩的 flex item，默认的 `flex-shrink: 1` 会把它压到 0px。结论来自真实阅读器的测量，Zotero 的 CSS 规则的位置未定位。
-- **规避**：`.zah-section` 显式 `flex-shrink: 0` 并保留 `height: 100%`（`addon/content/panel/base.css`）：section 始终等于一屏可视高度，对话区在内部滚动，不随上方 section 的多少变化。
+- **规避**：`.zah-section` 显式 `flex-shrink: 0` 并保留 `height: 100%`（`addon/content/sidebar/base.css`）：section 始终等于一屏可视高度，对话区在内部滚动，不随上方 section 的多少变化。
 - **守卫**：`test/zotero/readerPane.test.ts`（打开真实阅读器，量 section 与输入区高度）。
 - **版本**：本地 10.0.8 复现；CI beta 11.x 由 `test:e2e` 跑同一用例。
 
@@ -32,8 +32,8 @@
 
 ## section 的 paneID 被 Zotero 命名空间化
 
-- **症状**：`[data-pane="aipanel"]` 与 `.btn[data-pane="aipanel"]` 永远取不到，且取不到时是静默 no-op——点划选入口的「问 AI」什么都不发生（`selectionPopup.ts` 在 `sectionBody()` 为 null 时直接 return），sidenav 也不会被激活。
-- **证据**：10.0.8 `app/omni.ja` `chrome/content/zotero/xpcom/pluginAPI/pluginAPIBase.mjs#_namespacedMainKey` 把插件注册的 `paneID` 换成 `CSS.escape("<pluginID>-<paneID>")` 写回注册表；`elements/itemDetails.js#renderCustomSections` 用它设 `item-pane-custom-section` 的 `data-pane`，`elements/itemPaneSidenav.js#addPane` 用它设 sidenav 按钮的 `data-pane`。DOM 里的值因此是 `zotero-ai-helper\@local\.invalid-aipanel`，不是注册时写的 `aipanel`。
+- **症状**：`[data-pane="aisidebar"]` 与 `.btn[data-pane="aisidebar"]` 永远取不到，且取不到时是静默 no-op——点划选入口的「问 AI」什么都不发生（`selectionPopup.ts` 在 `sectionBody()` 为 null 时直接 return），sidenav 也不会被激活。
+- **证据**：10.0.8 `app/omni.ja` `chrome/content/zotero/xpcom/pluginAPI/pluginAPIBase.mjs#_namespacedMainKey` 把插件注册的 `paneID` 换成 `CSS.escape("<pluginID>-<paneID>")` 写回注册表；`elements/itemDetails.js#renderCustomSections` 用它设 `item-pane-custom-section` 的 `data-pane`，`elements/itemPaneSidenav.js#addPane` 用它设 sidenav 按钮的 `data-pane`。DOM 里的值因此是 `zotero-ai-helper\@local\.invalid-aisidebar`，不是注册时写的 `aisidebar`。
 - **规避**：section 元素用插件自己打的 `zah-section` class 找（`readerSection.ts#sectionHost`）；sidenav 按钮按 `registerSection` 的返回值比对（`sectionPaneKey`）。
 - **守卫**：`test/zotero/header-entry.test.ts`（真实阅读器里覆盖两处）。
 - **版本**：本地 10.0.8 复现；CI beta 11.x 由 `test:e2e` 跑同一用例。

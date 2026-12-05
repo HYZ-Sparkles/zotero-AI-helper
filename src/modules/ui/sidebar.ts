@@ -145,7 +145,7 @@ export function ensureSidebarStyles(doc: Document): void {
   for (const sheet of STYLE_SHEETS) {
     const link = doc.createElement("link");
     link.rel = "stylesheet";
-    link.href = `chrome://${ref}/content/panel/${sheet}`;
+    link.href = `chrome://${ref}/content/sidebar/${sheet}`;
     link.setAttribute("data-zah-style", sheet);
     rootElement.append(link);
   }

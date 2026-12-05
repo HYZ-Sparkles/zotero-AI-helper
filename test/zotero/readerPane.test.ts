@@ -116,13 +116,14 @@ describe("阅读器的上下文面板里的 AI Helper section", function () {
     const section = (await waitFor(
       () =>
         itemDetails.querySelector(
-          'item-pane-custom-section[data-pane$="aipanel"]',
+          'item-pane-custom-section[data-pane$="aisidebar"]',
         ) as HTMLElement | null,
       20000,
       "AI Helper section",
     )) as HTMLElement;
     const textarea = (await waitFor(
-      () => section.querySelector(".zah-panel textarea") as HTMLElement | null,
+      () =>
+        section.querySelector(".zah-sidebar textarea") as HTMLElement | null,
       10000,
       "输入区",
     )) as HTMLElement;

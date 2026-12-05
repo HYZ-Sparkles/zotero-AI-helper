@@ -31,7 +31,7 @@ function containment(win: any, node: HTMLElement): string {
 }
 
 async function loadBaseCss(doc: Document): Promise<HTMLLinkElement> {
-  const href = `chrome://${pluginAddonRef()}/content/panel/base.css`;
+  const href = `chrome://${pluginAddonRef()}/content/sidebar/base.css`;
   const link = doc.createElement("link") as HTMLLinkElement;
   link.rel = "stylesheet";
   link.href = href;
@@ -73,11 +73,11 @@ function mountProbe(win: any, enableFix: boolean): Probe {
     "item-pane-custom-section",
     enableFix ? "zah-section" : "zah-section-control",
   );
-  section.setAttribute("data-pane", "aipanel");
+  section.setAttribute("data-pane", "aisidebar");
   const collapsible = el(doc, "collapsible-section");
   const body = el(doc, "div");
   body.setAttribute("data-type", "body");
-  const panel = el(doc, "div", "zah-panel");
+  const panel = el(doc, "div", "zah-sidebar");
   const wrap = el(doc, "div", "zah-thread-wrap");
   const thread = el(doc, "div", "zah-thread");
   thread.setAttribute("data-zah", "thread");
@@ -178,7 +178,7 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
         "对话区没有可滚动内容，滚轮会外溢到 Zotero",
       ).to.be.above(fixed!.thread.clientHeight);
       const nodes = [
-        fixed!.section.querySelector(".zah-panel"),
+        fixed!.section.querySelector(".zah-sidebar"),
         fixed!.section.querySelector(".zah-thread-wrap"),
         fixed!.section.querySelector(".zah-thread"),
         fixed!.section.querySelector(".zah-composer"),

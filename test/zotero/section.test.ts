@@ -18,7 +18,7 @@ function registeredSection(addonID: string): any {
   );
   expect(registered, "AI Helper section 未注册").to.have.lengthOf(1);
   const section = registered[0];
-  expect(String(section.paneID)).to.contain("aipanel");
+  expect(String(section.paneID)).to.contain("aisidebar");
   expect(section.onItemChange, "section 缺少 onItemChange").to.be.a("function");
   return section;
 }
