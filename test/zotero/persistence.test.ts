@@ -1,6 +1,7 @@
 // Seam 2a：真实 Zotero 里的对话持久化（重启前后的读回、损坏隔离、永久删除清理）。
 // 重启本身与真实 PDF 附件切换/重建用 `npm start` 人工检验。
 import { cleanupDeletedAttachmentConversations } from "../../src/modules/conversation/attachmentKey";
+import { CONVERSATION_SCHEMA_VERSION } from "../../src/modules/conversation/schema";
 import type {
   AnswerTurn,
   Conversation,
@@ -138,8 +139,8 @@ describe("对话按 PDF 附件 key 持久化", function () {
     await writeConversationDocument(key, document);
 
     const raw = await rawRead(conversationFilePath(key));
-    expect(raw).to.contain('"schemaVersion": 1');
-    expect(JSON.parse(raw).schemaVersion).to.equal(1);
+    expect(raw).to.contain(`"schemaVersion": ${CONVERSATION_SCHEMA_VERSION}`);
+    expect(JSON.parse(raw).schemaVersion).to.equal(CONVERSATION_SCHEMA_VERSION);
 
     const reloaded = await loadConversationDocument(key);
     const active = reloaded.document.conversations.find(
