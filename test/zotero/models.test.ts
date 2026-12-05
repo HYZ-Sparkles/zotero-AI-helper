@@ -5,7 +5,7 @@ import {
   MODEL_TEST_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
   MODEL_VIEW_ADDED_ID,
-  MODEL_VIEW_ADD_ID,
+  MODEL_VIEW_LIST_ID,
   SHOW_ADDED_ID,
   mountModelWorkspace,
 } from "../../src/modules/prefs/modelWorkspace";
@@ -257,7 +257,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
         button!.click();
       },
       showView: (view: "added" | "add") => {
-        const id = view === "added" ? MODEL_VIEW_ADDED_ID : MODEL_VIEW_ADD_ID;
+        const id = view === "added" ? MODEL_VIEW_ADDED_ID : MODEL_VIEW_LIST_ID;
         expect(viewButton(id), `缺少视图切换按钮 ${id}`).to.exist;
         viewButton(id)!.click();
       },
@@ -455,7 +455,13 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(hints).to.contain("思考");
     expect(hints).to.contain("仅 ID · 能力未知");
     expect(hints).not.to.contain("不支持图片");
-    expect(hints).not.to.contain("无思考过程");
+    const badgeTexts = probe
+      .rows()
+      .flatMap((row) => Array.from(row.querySelectorAll(".zah-badge")))
+      .map((badge) => badge.textContent ?? "");
+    expect(badgeTexts.join(" "), "出现了否定能力徽标").not.to.match(
+      /不支持|无思考|不含图片|未声明/,
+    );
 
     const rows = probe.rows();
     const hovers = rows.map((row) => row.title);
@@ -831,7 +837,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
 
     // 生成参数三项各有独立开关与数值输入，默认全部不发送、也没有预填推荐值。
     const gen = detail!.querySelector<HTMLElement>(".zah-model-detail-gen");
-    expect(gen, "详情缺少高级生成参数分组").to.exist;
+    expect(gen, "详情缺少生成参数分组").to.exist;
     expect(
       gen!.querySelector(".zah-model-detail-summary")?.textContent,
       "生成参数摘要不是 ADR 0002 的措辞",

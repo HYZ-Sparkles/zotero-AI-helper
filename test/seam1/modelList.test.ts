@@ -297,7 +297,7 @@ describe("模型行", () => {
     const [row] = addedModelRows([bare]);
     expect(row.badges).toEqual([{ text: "仅 ID · 能力未知", muted: true }]);
     expect(row.badges.map((badge) => badge.text).join(" ")).not.toMatch(
-      /不支持|无思考过程|不含图片/,
+      /不支持|无思考|不含图片/,
     );
   });
 });
@@ -325,7 +325,7 @@ describe("徽标与悬停说明", () => {
       const text = listEntryBadges(model)
         .map((badge) => badge.text)
         .join(" ");
-      expect(text).not.toMatch(/不支持|无思考过程|不含图片|未声明/);
+      expect(text).not.toMatch(/不支持|无思考|不含图片|未声明/);
     }
   });
 

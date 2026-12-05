@@ -5,7 +5,7 @@ import {
   MODEL_TEST_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
   MODEL_VIEW_ADDED_ID,
-  MODEL_VIEW_ADD_ID,
+  MODEL_VIEW_LIST_ID,
 } from "../../src/modules/prefs/modelWorkspace";
 import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
 import { mountProfilesEditor } from "../../src/modules/prefs/profilesEditor";
@@ -296,7 +296,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       },
       showAddView: () => {
         const button = doc.getElementById(
-          MODEL_VIEW_ADD_ID,
+          MODEL_VIEW_LIST_ID,
         ) as HTMLButtonElement | null;
         expect(button, "模型区缺少添加模型视图").to.exist;
         button!.click();

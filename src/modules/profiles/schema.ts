@@ -1,4 +1,4 @@
-/** 归属于单个模型的高级生成参数：只有出现且为有限数值的键才进入请求体。 */
+/** 归属于单个模型的生成参数：只有出现且为有限数值的键才进入请求体。 */
 export interface GenerationParams {
   temperature?: number;
   max_tokens?: number;

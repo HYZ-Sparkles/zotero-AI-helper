@@ -73,7 +73,7 @@ export const CLEAR_SELECTION_ID = "zah-clear-selection";
 export const ADD_MODELS_ID = "zah-add-models";
 export const SHOW_ADDED_ID = "zah-show-added";
 export const MODEL_VIEW_ADDED_ID = "zah-model-view-added";
-export const MODEL_VIEW_ADD_ID = "zah-model-view-add";
+export const MODEL_VIEW_LIST_ID = "zah-model-view-list";
 
 const MODELS_SLOT_ID = "zah-models-slot";
 const ADD_HINT = "第一个添加的模型会成为默认模型。";
@@ -186,8 +186,8 @@ export interface ModelWorkspaceHandle {
 const savedListeners = new WeakMap<Window, EventListener>();
 
 /**
- * 模型区只在「已添加」与「添加模型」两个内部视图切换：已添加视图列出落盘模型，
- * 添加视图负责搜索、分页与批量勾选；拉取与测试都从这两个视图里发起。
+ * 模型区只在「已添加」与「模型清单」两个内部视图切换：已添加视图列出落盘模型，
+ * 模型清单视图负责搜索、分页与批量勾选；拉取与测试都从这两个视图里发起。
  */
 export function mountModelWorkspace(
   win: Window,
@@ -234,7 +234,7 @@ export function mountModelWorkspace(
   const addedViewButton = actionButton(doc, "已添加", "zah-model-view");
   addedViewButton.id = MODEL_VIEW_ADDED_ID;
   const addViewButton = actionButton(doc, "模型清单", "zah-model-view");
-  addViewButton.id = MODEL_VIEW_ADD_ID;
+  addViewButton.id = MODEL_VIEW_LIST_ID;
 
   const addedRoot = htmlElement(doc, "div", "zah-model-added");
   const addRoot = htmlElement(doc, "div", "zah-model-add");
@@ -330,7 +330,7 @@ export function mountModelWorkspace(
   );
   const detailGenLabel = htmlElement(doc, "span", "zah-pref-label");
   const detailGenLabelText = htmlElement(doc, "span");
-  detailGenLabelText.textContent = "高级生成参数";
+  detailGenLabelText.textContent = "生成参数";
   detailGenLabel.append(detailGenLabelText);
   const detailGenSummary = htmlElement(doc, "span", "zah-model-detail-summary");
   const detailGenRow = htmlElement(doc, "div", "zah-pref-row");

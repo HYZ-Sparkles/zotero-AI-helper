@@ -2,7 +2,7 @@
 import {
   MODEL_TEST_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
-  MODEL_VIEW_ADD_ID,
+  MODEL_VIEW_LIST_ID,
   mountModelWorkspace,
 } from "../../src/modules/prefs/modelWorkspace";
 import { MODEL_PAGE_SIZE } from "../../src/modules/prefs/modelList";
@@ -286,7 +286,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     const rows = () =>
       Array.from(root.querySelectorAll<HTMLElement>(".zah-model-row"));
     // 拉取按钮只在添加视图里；模型清单也只在添加视图里渲染。
-    (doc.getElementById(MODEL_VIEW_ADD_ID) as HTMLButtonElement).click();
+    (doc.getElementById(MODEL_VIEW_LIST_ID) as HTMLButtonElement).click();
     (doc.getElementById(FETCH_MODELS_BUTTON_ID) as HTMLButtonElement).click();
     await until(
       () => rows().length === MODEL_PAGE_SIZE,
@@ -940,7 +940,9 @@ describe("偏好面板布局（Seam 2a）", function () {
         "480 档短名称模型行不是紧凑单行",
       ).to.be.at.most(MODEL_ROW_H + 2);
 
-      (pane.doc.getElementById(MODEL_VIEW_ADD_ID) as HTMLButtonElement).click();
+      (
+        pane.doc.getElementById(MODEL_VIEW_LIST_ID) as HTMLButtonElement
+      ).click();
       (
         pane.doc.getElementById(FETCH_MODELS_BUTTON_ID) as HTMLButtonElement
       ).click();
@@ -1152,7 +1154,7 @@ describe("偏好面板布局（Seam 2a）", function () {
 
       expect(
         root.querySelectorAll(".zah-param-toggle"),
-        "详情态缺少三项高级生成参数",
+        "详情态缺少三项生成参数",
       ).to.have.lengthOf(3);
       const saveBars = Array.from(
         root.querySelectorAll<HTMLElement>(".zah-save-bar"),
