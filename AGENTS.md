@@ -45,7 +45,7 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉。
 - 提交检查（术语）：`.githooks/pre-commit` 与 `lint:check` 都跑 `npm run check-terms`，从 `GLOSSARY.md` 的 `_避免_` 派生禁词，只扫 `src` / `test` 的注释与标识符、`docs` 与本文件；**新增术语只改 `GLOSSARY.md`**。用户可见文案不归它管。
 - push 检查：`.githooks/pre-push` 跑 `npm run build`，不通过拒绝 push；绕过用 `git push --no-verify` 并在 PR 正文写明理由。
-- 类型检查：`lint:check` 含 `tsc -p tsconfig.test.json`，覆盖 `test/seam1` 与 `scripts/check-terms`。
+- 类型检查：`lint:check` 含 `tsc -p tsconfig.test.json`，覆盖 `test/seam1`。
 - 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、Zotero API 或布局的改动另需真机证据。
 - **内测期数据策略**：当前为内测版，不做数据向下兼容——遗留格式（旧 schema 版本、废弃字段、迁移代码）用最简方式直接改掉，不写兼容分支。公测前统一补向下兼容与「读取失败」提示（待办：对话文档版本不等的两处策略——`conversation/store.ts` 隔离 vs `conversation/trash.ts` 跳过）。
 
@@ -62,7 +62,7 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 
 - 查证 Zotero 行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
 - 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/agents/zotero-host-constraints.md` 的「Zotero 10 item pane 传父条目」。
-- **本地 Zotero 是 release 10.0.8，CI 用 beta 11.x；本地绿 ≠ CI 绿**。涉及 Web 全局 / Zotero 的 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。已踩过的 Zotero 差异：`windowUtils.sendMouseEvent`（beta 缺失，用例用 `this.skip()` 能力检测）、XHTML iframe 的 `srcdoc`（beta 忽略，探针改用 `about:blank` + `doc.write`）、`@media(-moz-platform: windows)` Zotero 的边距（srcdoc 探针吃不到，doc.write 与真实窗口一致）。若本地无法复现 CI 的 Zotero，验证走 push + CI，不要在本机安装 beta 或改系统环境。
+- **本地 Zotero 是 release 10.0.10，CI 用 beta 11.x；本地绿 ≠ CI 绿**。涉及 Web 全局 / Zotero 的 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。已踩过的 Zotero 差异：`windowUtils.sendMouseEvent`（beta 缺失，用例用 `this.skip()` 能力检测）、XHTML iframe 的 `srcdoc`（beta 忽略，探针改用 `about:blank` + `doc.write`）、`@media(-moz-platform: windows)` Zotero 的边距（srcdoc 探针吃不到，doc.write 与真实窗口一致）。若本地无法复现 CI 的 Zotero，验证走 push + CI，不要在本机安装 beta 或改系统环境。
 
 ## code-review 约定
 
