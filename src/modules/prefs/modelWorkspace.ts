@@ -233,7 +233,7 @@ export function mountModelWorkspace(
 
   const addedViewButton = actionButton(doc, "已添加", "zah-model-view");
   addedViewButton.id = MODEL_VIEW_ADDED_ID;
-  const addViewButton = actionButton(doc, "添加模型", "zah-model-view");
+  const addViewButton = actionButton(doc, "模型清单", "zah-model-view");
   addViewButton.id = MODEL_VIEW_ADD_ID;
 
   const addedRoot = htmlElement(doc, "div", "zah-model-added");

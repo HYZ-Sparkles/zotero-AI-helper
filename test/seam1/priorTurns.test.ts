@@ -98,11 +98,11 @@ describe("先前的轮次按原样回放", () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问"),
-        answer("第一答", "ok", { reasoning: "第一段思考" }),
+        answer("第一答", "ok", { reasoning: "第一段思考过程" }),
         question("第二问"),
-        answer("半截回答", "stopped", { reasoning: "第二段思考" }),
+        answer("半截回答", "stopped", { reasoning: "第二段思考过程" }),
         question("第三问"),
-        answer("", "error", { errorText: "超过模型上下文上限" }),
+        answer("", "error", { errorText: "超过模型的上下文窗口" }),
       ],
     });
 
@@ -130,21 +130,21 @@ describe("先前的轮次按原样回放", () => {
       "第二问",
       "半截回答",
       "第三问",
-      "超过模型上下文上限",
+      "超过模型的上下文窗口",
       "本轮提问",
     ]);
-    expect(JSON.stringify(messages)).not.toContain("思考");
+    expect(JSON.stringify(messages)).not.toContain("思考过程");
   });
 
   it("每条先前的提问只带自己的选中文字与页码，携带全文的提问不再重复页文本", () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问", {
-          selection: { text: "选段一", pageNumbers: [2] },
+          selection: { text: "选中文字一", pageNumbers: [2] },
         }),
         answer("第一答"),
         question("第二问", {
-          selection: { text: "选段二", pageNumbers: [5] },
+          selection: { text: "选中文字二", pageNumbers: [5] },
           carryFullText: true,
         }),
         answer("第二答"),
@@ -155,24 +155,24 @@ describe("先前的轮次按原样回放", () => {
       system: SYSTEM,
       conversation,
       question: question("本轮提问", {
-        selection: { text: "选段三", pageNumbers: [7] },
+        selection: { text: "选中文字三", pageNumbers: [7] },
       }),
       multimodal: false,
       pageTexts: { 2: "第二页正文", 5: "第五页正文", 7: "第七页正文" },
     });
 
     const first = textOf(messages[1]!);
-    expect(first).toContain("第 2 页选中文字：\n选段一");
+    expect(first).toContain("第 2 页选中文字：\n选中文字一");
     expect(first).toContain("第 2 页全文：\n第二页正文");
     expect(first).toContain("第一问");
 
     const second = textOf(messages[3]!);
-    expect(second).toContain("第 5 页选中文字：\n选段二");
+    expect(second).toContain("第 5 页选中文字：\n选中文字二");
     expect(second).not.toContain("第五页正文");
     expect(second).toContain("第二问");
 
     const current = textOf(messages[5]!);
-    expect(current).toContain("第 7 页选中文字：\n选段三");
+    expect(current).toContain("第 7 页选中文字：\n选中文字三");
     expect(current).toContain("第 7 页全文：\n第七页正文");
     expect(current).toContain("本轮提问");
   });
@@ -182,7 +182,7 @@ describe("先前的轮次按原样回放", () => {
       turns: [
         question("第一问", {
           imageHashes: ["hash-a"],
-          selection: { text: "选段一", pageNumbers: [2] },
+          selection: { text: "选中文字一", pageNumbers: [2] },
         }),
         answer("第一答"),
       ],
@@ -200,7 +200,7 @@ describe("先前的轮次按原样回放", () => {
     expect(imageURLsOf(multimodal[1]!)).toEqual([
       "data:image/png;base64,hash-a",
     ]);
-    expect(textOf(multimodal[1]!)).toContain("选段一");
+    expect(textOf(multimodal[1]!)).toContain("选中文字一");
     expect(imageURLsOf(multimodal[3]!)).toEqual([
       "data:image/png;base64,hash-b",
     ]);
@@ -213,7 +213,7 @@ describe("先前的轮次按原样回放", () => {
       images,
     });
     expect(JSON.stringify(textOnly)).not.toContain("image_url");
-    expect(textOf(textOnly[1]!)).toContain("选段一");
+    expect(textOf(textOnly[1]!)).toContain("选中文字一");
     expect(textOf(textOnly[3]!)).toBe("本轮提问");
   });
 
@@ -221,9 +221,9 @@ describe("先前的轮次按原样回放", () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问"),
-        answer("半截回答", "stopped", { reasoning: "第一段思考" }),
+        answer("半截回答", "stopped", { reasoning: "第一段思考过程" }),
         question("第二问"),
-        answer("", "error", { errorText: "超过模型上下文上限" }),
+        answer("", "error", { errorText: "超过模型的上下文窗口" }),
       ],
     });
     const recorded = recordTransport(() =>
@@ -241,9 +241,9 @@ describe("先前的轮次按原样回放", () => {
       "第一问",
       "半截回答",
       "第二问",
-      "超过模型上下文上限",
+      "超过模型的上下文窗口",
       "第三问",
     ]);
-    expect(JSON.stringify(messages)).not.toContain("第一段思考");
+    expect(JSON.stringify(messages)).not.toContain("第一段思考过程");
   });
 });

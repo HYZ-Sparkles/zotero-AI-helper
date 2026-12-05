@@ -36,7 +36,7 @@ describe("回答排版", () => {
   });
 
   it("只放行 http、https、mailto 与页内锚点链接", () => {
-    expect(renderAnswerHtml("[论文](https://example.com/a.pdf)")).toContain(
+    expect(renderAnswerHtml("[文献](https://example.com/a.pdf)")).toContain(
       '<a href="https://example.com/a.pdf"',
     );
     expect(renderAnswerHtml("[写邮件](mailto:a@example.com)")).toContain(

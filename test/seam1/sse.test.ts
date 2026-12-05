@@ -154,7 +154,7 @@ describe("SSE 失败路径", () => {
     );
 
     expect(result.answer.status).toBe("error");
-    expect(result.answer.errorText).toBe("响应未完成");
+    expect(result.answer.errorText).toBe("响应中断");
     expect(result.answer.content).toBe("半截回答");
     expect(requests).toHaveLength(1);
   });

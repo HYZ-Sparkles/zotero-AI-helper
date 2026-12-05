@@ -222,7 +222,7 @@ async function mountSidebarNow(
     '[data-zah="composer"]',
   );
   if (!threadRoot || !composerRoot) {
-    Zotero.debug("zotero-ai-helper: panel template missing");
+    Zotero.debug("zotero-ai-helper: sidebar template missing");
     return { dispose() {} };
   }
   threadRoot.replaceChildren();

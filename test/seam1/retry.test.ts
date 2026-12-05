@@ -116,7 +116,7 @@ describe("撤回最后一轮", () => {
   it("正常的一轮被原子撤回，提问文字、选中文字与图片回到输入区", () => {
     const first = question("第一问");
     const second = question("第二问", {
-      selection: { text: "选段二", pageNumbers: [3, 4] },
+      selection: { text: "选中文字二", pageNumbers: [3, 4] },
       imageHashes: ["hash-a", "hash-b"],
     });
     const conversation = emptyConversation({
@@ -130,7 +130,7 @@ describe("撤回最后一轮", () => {
     expect(result.conversation.updatedAt).toBe(NOW);
     expect(result.draft).toEqual({
       text: "第二问",
-      selection: { text: "选段二", pageNumbers: [3, 4] },
+      selection: { text: "选中文字二", pageNumbers: [3, 4] },
       imageHashes: ["hash-a", "hash-b"],
     });
     expect(conversation.turns).toHaveLength(4);
@@ -142,7 +142,7 @@ describe("撤回最后一轮", () => {
         question("慢问题"),
         answer("半截回", "stopped"),
         question("出错问题"),
-        answer("", "error", { errorText: "超过模型上下文上限" }),
+        answer("", "error", { errorText: "超过模型的上下文窗口" }),
       ],
     });
 
@@ -235,7 +235,7 @@ describe("撤回后的标题", () => {
       model: defaultModel,
       apiKey: "sk-seam1-test-key",
       question: "重新问一次",
-      attachment: { title: "论文标题", abstract: "" },
+      attachment: { title: "文献标题", abstract: "" },
       transport: recorded.transport,
       now: () => NOW,
     });

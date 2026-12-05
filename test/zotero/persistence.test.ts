@@ -233,7 +233,7 @@ describe("对话按 PDF 附件 key 持久化", function () {
     const keptQuestion: QuestionTurn = {
       kind: "question",
       id: "question-kept",
-      text: "仍在的附件",
+      text: "仍在的 PDF 附件",
       createdAt: 1,
       context: { imageHashes: [keptHash], carryFullText: false },
       profileId: "profile-1",

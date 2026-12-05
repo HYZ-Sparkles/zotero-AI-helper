@@ -119,7 +119,7 @@ function titleResponse(content: string, status = 200): Response {
           message: {
             role: "assistant",
             content,
-            reasoning_content: "标题请求的思考应被丢弃",
+            reasoning_content: "标题请求的思考过程应被丢弃",
           },
         },
       ],

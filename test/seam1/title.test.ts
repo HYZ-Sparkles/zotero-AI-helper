@@ -101,11 +101,11 @@ function askThenTitle(title: string) {
     if (body.stream === false) {
       return nonStreamingResponse({
         content: title,
-        reasoning_content: "标题请求的思考应被丢弃",
+        reasoning_content: "标题请求的思考过程应被丢弃",
       });
     }
     return scriptedSSE([
-      sseData(reasoningChunk({ reasoning_content: "回答的思考" })),
+      sseData(reasoningChunk({ reasoning_content: "回答的思考过程" })),
       sseData(answerChunk("注意力机制是一种加权求和。")),
       sseData(usageOnlyChunk(STREAM_USAGE)),
       DONE,
@@ -154,7 +154,7 @@ describe("首轮正常完成后的一次性标题请求", () => {
       "第 2 页正文",
       "image_url",
       "你是文献阅读助手",
-      "回答的思考",
+      "回答的思考过程",
     ]) {
       expect(titleText).not.toContain(excluded);
     }
@@ -381,7 +381,7 @@ describe("标题请求失败、超时与空正文", () => {
         transport: inFlight.transport,
         timeoutMs: 10,
       }),
-    ).toEqual({ status: "error", errorText: "已停止" });
+    ).toEqual({ status: "error", errorText: "请求已取消" });
 
     const empty = recordTransport(() =>
       nonStreamingResponse({ content: "  " }),

@@ -6,7 +6,7 @@ const PDF_BASE64 =
 const ABSTRACT = Array.from(
   { length: 40 },
   (_, index) =>
-    `第 ${index + 1} 句摘要，用来把上方原生 section 撑到超过面板高度。`,
+    `第 ${index + 1} 句摘要，用来把上方原生 section 撑到超过上下文面板高度。`,
 ).join("");
 
 function decodeBase64(win: any, base64: string): Uint8Array {
@@ -83,7 +83,7 @@ describe("阅读器的上下文面板里的 AI Helper section", function () {
   it("section 占满上下文面板可视高度，输入区落在 section 内不被裁掉", async function () {
     parent = new Zotero.Item("journalArticle");
     parent.libraryID = Zotero.Libraries.userLibraryID;
-    parent.setField("title", "Reader 面板高度探针");
+    parent.setField("title", "Reader 上下文面板高度探针");
     parent.setField("abstractNote", ABSTRACT);
     await parent.saveTx();
 

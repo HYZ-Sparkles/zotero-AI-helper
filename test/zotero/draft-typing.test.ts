@@ -131,7 +131,7 @@ describe("输入草稿不重建对话区（Seam 2a）", function () {
     originalLastProfileId = readLastProfileId();
 
     const profile = createProfile({
-      name: "Seam2 草稿验证",
+      name: "Seam2 输入草稿验证",
       baseURL: "http://127.0.0.1:8787/v1",
       keyCipher: "oskv1:seam2-draft-typing",
     });

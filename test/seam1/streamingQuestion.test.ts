@@ -42,7 +42,7 @@ describe("流式中的提问排在回答之前", () => {
       notice: null,
       streamingAnswer: {
         content: "正在生成的回答",
-        reasoning: "正在生成的思考",
+        reasoning: "正在生成的思考过程",
       },
       streamingQuestion,
     });

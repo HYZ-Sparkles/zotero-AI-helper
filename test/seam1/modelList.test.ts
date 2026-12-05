@@ -86,7 +86,7 @@ describe("分页边界", () => {
     for (const row of view.rows) {
       expect(row.hover).toContain(`接口模型名 ${row.id}`);
       expect(row.badges.length).toBeGreaterThan(0);
-      expect(row.badges.some((badge) => badge.text === "思考过程")).toBe(true);
+      expect(row.badges.some((badge) => badge.text === "思考")).toBe(true);
     }
     expect(view.rows[0].badges.map((badge) => badge.text)).toContain("1K");
   });
@@ -283,12 +283,12 @@ describe("模型行", () => {
     expect(rows[0].badges.map((badge) => badge.text)).toEqual([
       "默认",
       "图片",
-      "思考过程",
+      "思考",
     ]);
     expect(rows[0].isDefault).toBe(true);
     expect(rows[1].name).toBe("kimi-k2");
     expect(rows[1].isDefault).toBe(false);
-    expect(rows[1].badges.map((badge) => badge.text)).toEqual(["思考过程"]);
+    expect(rows[1].badges.map((badge) => badge.text)).toEqual(["思考"]);
   });
 
   it("没有任何能力信息的历史模型只标能力未知，不出现否定徽标", () => {
@@ -297,7 +297,7 @@ describe("模型行", () => {
     const [row] = addedModelRows([bare]);
     expect(row.badges).toEqual([{ text: "仅 ID · 能力未知", muted: true }]);
     expect(row.badges.map((badge) => badge.text).join(" ")).not.toMatch(
-      /不支持|无思考|不含图片/,
+      /不支持|无思考过程|不含图片/,
     );
   });
 });
@@ -311,11 +311,7 @@ describe("徽标与悬停说明", () => {
       showReasoning: true,
     });
     const badges = listEntryBadges(full);
-    expect(badges.map((badge) => badge.text)).toEqual([
-      "128K",
-      "图片",
-      "思考过程",
-    ]);
+    expect(badges.map((badge) => badge.text)).toEqual(["128K", "图片", "思考"]);
     expect(badges.every((badge) => !badge.muted)).toBe(true);
     expect(listEntryBadges(entry("bare"))).toEqual([
       { text: "仅 ID · 能力未知", muted: true },
@@ -329,7 +325,7 @@ describe("徽标与悬停说明", () => {
       const text = listEntryBadges(model)
         .map((badge) => badge.text)
         .join(" ");
-      expect(text).not.toMatch(/不支持|无思考|不含图片|未声明/);
+      expect(text).not.toMatch(/不支持|无思考过程|不含图片|未声明/);
     }
   });
 

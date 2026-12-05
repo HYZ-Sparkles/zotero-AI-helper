@@ -46,7 +46,7 @@ const profile: Profile = {
 const model: Model = {
   id: "model-reasoning",
   modelName: "seam2-echo",
-  displayName: "思考模型",
+  displayName: "思考过程模型",
   contextWindow: 128000,
   multimodal: false,
   showReasoning: true,
@@ -250,12 +250,12 @@ describe("思考过程与用量透明", function () {
       probe.remove();
     });
 
-    it("流式中默认展开，标签为「思考过程…」", function () {
+    it("流式中默认展开，标签为「思考中…」", function () {
       probe.render(stateOf(null, { streamingReasoning: "先看摘要再看结论。" }));
 
       const bar = reasoningBar(probe.thread);
       expect(bar.classList.contains("zah-reasoning-live")).to.equal(true);
-      expect(labelOf(bar).textContent).to.contain("思考过程…");
+      expect(labelOf(bar).textContent).to.contain("思考中…");
       expect(labelOf(bar).getAttribute("aria-expanded")).to.equal("true");
       expect(bodyOf(bar).hidden).to.equal(false);
       expect(bodyOf(bar).textContent).to.equal("先看摘要再看结论。");
@@ -314,7 +314,7 @@ describe("思考过程与用量透明", function () {
       probe.render(
         stateOf(
           answerTurn({
-            reasoning: "被停止前的思考。",
+            reasoning: "被停止前的思考过程。",
             content: "半截回答",
             status: "stopped",
           }),
@@ -330,13 +330,13 @@ describe("思考过程与用量透明", function () {
 
     it("模型关闭显示思考过程时不渲染思考过程条", function () {
       probe.render(
-        stateOf(answerTurn({ reasoning: "这段思考不应显示。" }), {
+        stateOf(answerTurn({ reasoning: "这段思考过程不应显示。" }), {
           showReasoning: false,
         }),
       );
 
       expect(probe.thread.querySelector(".zah-reasoning")).to.equal(null);
-      expect(probe.thread.textContent).not.to.contain("这段思考不应显示");
+      expect(probe.thread.textContent).not.to.contain("这段思考过程不应显示");
     });
 
     it("没有 reasoning 的回答不渲染空思考过程条", function () {
@@ -369,7 +369,7 @@ describe("思考过程与用量透明", function () {
     it("显示缓存命中、上下文窗口占用与绝对数", function () {
       probe.render(stateOf(answerTurn({ usage: USAGE })));
 
-      expect(statusText(probe)).to.equal("缓存命中 85% · 上下文 1% · 1K/128K");
+      expect(statusText(probe)).to.equal("缓存 85% · 上下文 1% · 1K/128K");
     });
 
     it("无 usage 时留空但保留高度", function () {
@@ -387,7 +387,7 @@ describe("思考过程与用量透明", function () {
         }),
       );
 
-      expect(statusText(probe)).to.equal("缓存命中 85% · 1K");
+      expect(statusText(probe)).to.equal("缓存 85% · 1K");
       expect(statusText(probe)).not.to.contain("?");
     });
 
@@ -464,9 +464,7 @@ describe("思考过程与用量透明", function () {
         expect(bodyOf(bar).textContent).to.equal(
           "先看摘要，再给出一句话结论。",
         );
-        expect(statusText(probe)).to.equal(
-          "缓存命中 85% · 上下文 1% · 1K/128K",
-        );
+        expect(statusText(probe)).to.equal("缓存 85% · 上下文 1% · 1K/128K");
       } finally {
         probe.remove();
       }
@@ -502,7 +500,7 @@ describe("思考过程与用量透明", function () {
 
     it("同流双字段只消费锁定的首个非空字段，usage 取尾 chunk", async function () {
       const served = streamOf([
-        chunk({ reasoning_content: "第一份思考" }),
+        chunk({ reasoning_content: "第一份思考过程" }),
         chunk({ reasoning: "不应重复出现" }),
         chunk({ content: "正文" }),
         {
@@ -536,7 +534,7 @@ describe("思考过程与用量透明", function () {
         transport: async () => served,
       });
 
-      expect(result.answer.reasoning).to.equal("第一份思考");
+      expect(result.answer.reasoning).to.equal("第一份思考过程");
       expect(result.answer.content).to.equal("正文");
       expect(result.answer.usage?.cached).to.equal(1024);
       expect(result.answer.usage?.contextWindow).to.equal(128000);

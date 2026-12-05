@@ -209,7 +209,7 @@ export async function streamChat(
       if (error instanceof PipelineError) {
         throw error;
       }
-      throw new PipelineError("响应未完成", describeError(error).detail);
+      throw new PipelineError("响应中断", describeError(error).detail);
     }
 
     if (options.signal?.aborted) {

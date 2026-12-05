@@ -164,7 +164,7 @@ function renderReasoning(
   const text = doc.createElement("span");
   text.textContent =
     view.state === "streaming"
-      ? "思考过程…"
+      ? "思考中…"
       : view.state === "stopped"
         ? "思考过程 · 已停止"
         : "思考过程";

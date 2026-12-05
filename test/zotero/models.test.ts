@@ -97,7 +97,7 @@ function chatResponse(content: string): Response {
         message: {
           role: "assistant",
           content,
-          reasoning_content: "非流式思考，应被丢弃。",
+          reasoning_content: "非流式思考过程，应被丢弃。",
         },
         finish_reason: "stop",
       },
@@ -366,7 +366,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(text).to.contain("seam2-seed · 128K");
     expect(text, "已添加行缺少默认徽标").to.contain("默认");
     expect(text, "已添加行缺少能力徽标").to.contain("图片");
-    expect(text).to.contain("思考过程");
+    expect(text).to.contain("思考");
     expect(
       rows[0].querySelectorAll(".zah-badge").length,
       "已添加行没有可见徽标",
@@ -376,7 +376,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
         (badge.textContent ?? "").trim(),
       ),
       "能力信息没有直接可见",
-    ).to.deep.equal(["默认", "未验证", "图片", "思考过程"]);
+    ).to.deep.equal(["默认", "未验证", "图片", "思考"]);
     exactButton(rows[0], "测试");
 
     expect(
@@ -455,7 +455,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(hints).to.contain("思考");
     expect(hints).to.contain("仅 ID · 能力未知");
     expect(hints).not.to.contain("不支持图片");
-    expect(hints).not.to.contain("无思考");
+    expect(hints).not.to.contain("无思考过程");
 
     const rows = probe.rows();
     const hovers = rows.map((row) => row.title);

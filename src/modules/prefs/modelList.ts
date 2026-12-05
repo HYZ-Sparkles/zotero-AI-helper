@@ -75,7 +75,7 @@ export function listEntryBadges(entry: ModelListEntry): ModelBadge[] {
     badges.push({ text: "图片", muted: false });
   }
   if (entry.showReasoning) {
-    badges.push({ text: "思考过程", muted: false });
+    badges.push({ text: "思考", muted: false });
   }
   return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
 }
@@ -240,7 +240,7 @@ function storedCapabilityBadges(model: Model): ModelBadge[] {
     badges.push({ text: "图片", muted: false });
   }
   if (model.showReasoning) {
-    badges.push({ text: "思考过程", muted: false });
+    badges.push({ text: "思考", muted: false });
   }
   return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
 }

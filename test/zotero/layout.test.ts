@@ -18,11 +18,11 @@ const STYLE_SHEETS = [
 
 const FILLER = Array.from(
   { length: 18 },
-  (_, index) => `第 ${index + 1} 段补充说明，用于把线程撑到可滚动的长度。`,
+  (_, index) => `第 ${index + 1} 段补充说明，用于把对话区撑到可滚动的长度。`,
 ).join("\n\n");
 
 const ANSWER = [
-  "论文用 `h = 8` 个并行头，每头维度 $d_k = 64$。",
+  "文献用 `h = 8` 个并行头，每头维度 $d_k = 64$。",
   "",
   "### 计算量",
   "",
@@ -82,7 +82,7 @@ function panelState(draft: string, streaming = false): SidebarState {
         content: ANSWER,
         status: "ok",
         errorText: null,
-        reasoning: { text: "先看论文的公式定义。", state: "done" },
+        reasoning: { text: "先看文献的公式定义。", state: "done" },
       },
     ],
     composer: {
@@ -320,7 +320,7 @@ describe("侧边栏布局与键盘", function () {
   it("textarea 随输入增高到上限后自身滚动", function () {
     const probe = mountProbe(win, 372);
     try {
-      probe.render(panelState("一行草稿"));
+      probe.render(panelState("一行输入草稿"));
       const textarea = probe.composer.querySelector(
         "textarea",
       ) as HTMLTextAreaElement;

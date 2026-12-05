@@ -57,7 +57,7 @@ export function describeKeyDecryptFailure(error: unknown): ErrorDescription {
 export const SAVE_FAILED_SUMMARY = "保存失败，详情见 Zotero 日志";
 
 export const CONTEXT_LIMIT_SUMMARY =
-  "超过模型上下文上限，建议关闭携带全文或新建对话后重试";
+  "超过模型的上下文窗口，建议关闭携带全文或新建对话后重试";
 
 export function describeHttpStatus(
   status: number,
@@ -138,7 +138,7 @@ export function describeError(error: unknown): ErrorDescription {
     return { summary: error.summary, detail: error.detail };
   }
   if (isAbortError(error)) {
-    return { summary: "已停止", detail: "aborted" };
+    return { summary: "请求已取消", detail: "aborted" };
   }
   if (error instanceof TypeError) {
     return { summary: "网络请求失败", detail: error.message };

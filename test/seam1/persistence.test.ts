@@ -77,7 +77,7 @@ describe("终态落回对话", () => {
       answer: answer({
         content: "",
         status: "error",
-        errorText: "超过模型上下文上限",
+        errorText: "超过模型的上下文窗口",
       }),
     });
 
@@ -87,7 +87,7 @@ describe("终态落回对话", () => {
     });
     expect(failed.turns[1]).toMatchObject({
       status: "error",
-      errorText: "超过模型上下文上限",
+      errorText: "超过模型的上下文窗口",
     });
   });
 

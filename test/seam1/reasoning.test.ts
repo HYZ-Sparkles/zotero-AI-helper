@@ -81,7 +81,7 @@ describe("思考过程字段归一化", () => {
       scriptedSSE([
         sseData(reasoningChunk({ reasoning_content: "只这一份" })),
         sseData(reasoningChunk({ reasoning: "另一份不应出现" })),
-        sseData(reasoningChunk({ reasoning_content: "思考。" })),
+        sseData(reasoningChunk({ reasoning_content: "思考过程。" })),
         sseData(answerChunk(ANSWER)),
         DONE,
       ]),
@@ -89,7 +89,7 @@ describe("思考过程字段归一化", () => {
 
     const result = await runAsk({ transport, question: QUESTION });
 
-    expect(reasoningContentOf(result)).toBe("只这一份思考。");
+    expect(reasoningContentOf(result)).toBe("只这一份思考过程。");
     expect(result.answer.content).toBe(ANSWER);
   });
 

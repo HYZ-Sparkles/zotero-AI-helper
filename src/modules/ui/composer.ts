@@ -66,7 +66,7 @@ function usageText(usage: UsageStatus): string {
   }
   const parts: string[] = [];
   if (usage.cachedPercent !== null) {
-    parts.push(`缓存命中 ${usage.cachedPercent}%`);
+    parts.push(`缓存 ${usage.cachedPercent}%`);
   }
   if (usage.contextPercent !== null) {
     parts.push(`上下文 ${usage.contextPercent}%`);

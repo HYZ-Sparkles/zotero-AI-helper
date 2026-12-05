@@ -27,7 +27,7 @@ const profile: Profile = {
 const model: Model = {
   id: "model-thread",
   modelName: "seam2-echo",
-  displayName: "思考模型",
+  displayName: "思考过程模型",
   contextWindow: 128000,
   multimodal: false,
   showReasoning: true,
@@ -144,7 +144,7 @@ describe("对话区材料条与出错行（Seam 2a）", function () {
       notice: null,
       streamingAnswer: {
         content: "正在生成的回答",
-        reasoning: "正在生成的思考",
+        reasoning: "正在生成的思考过程",
       },
       streamingQuestion: question,
     });
@@ -164,7 +164,7 @@ describe("对话区材料条与出错行（Seam 2a）", function () {
         ?.firstElementChild?.classList.contains("zah-reasoning"),
       "思考过程条在回答正文之上",
     ).to.equal(true);
-    expect(probe.thread.textContent).to.contain("思考过程…");
+    expect(probe.thread.textContent).to.contain("思考中…");
   });
 
   it("出错行给出可读摘要，并提示 /retry 可以撤回这一轮", function () {
@@ -173,14 +173,14 @@ describe("对话区材料条与出错行（Seam 2a）", function () {
       id: "answer-1",
       content: "",
       status: "error",
-      errorText: "超过模型上下文上限，建议关闭携带全文或新建对话后重试",
+      errorText: "超过模型的上下文窗口，建议关闭携带全文或新建对话后重试",
     };
     probe.render(stateOf(conversationOf(questionTurn(false), answer)));
 
     const row = probe.thread.querySelector<HTMLElement>(".zah-error");
     expect(row, "未渲染出错行").to.exist;
     expect(row?.textContent).to.contain("回答失败：");
-    expect(row?.textContent).to.contain("超过模型上下文上限");
+    expect(row?.textContent).to.contain("超过模型的上下文窗口");
 
     const hint = row?.querySelector<HTMLElement>(".zah-error-hint");
     expect(hint, "出错行缺少 /retry 提示").to.exist;

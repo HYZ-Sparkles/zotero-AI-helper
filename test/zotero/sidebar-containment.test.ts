@@ -86,7 +86,7 @@ function mountProbe(win: any, enableFix: boolean): Probe {
 
   for (let i = 0; i < 60; i += 1) {
     const line = el(doc, "p");
-    line.textContent = `第 ${i + 1} 段，用于撑出线程自身的滚动高度。`;
+    line.textContent = `第 ${i + 1} 段，用于撑出对话区自身的滚动高度。`;
     line.style.cssText = "margin:0 0 12px;line-height:20px;";
     thread.append(line);
   }
