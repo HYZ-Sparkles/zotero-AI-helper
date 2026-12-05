@@ -41,7 +41,7 @@ if [ -n "$focus" ]; then
   exit 1
 fi
 
-# 术语：从 GLOSSARY.md 的 _避免_ 自动派生，扫全树（纯文本，亚秒级）；有违规退出 1。
+# 术语：从 GLOSSARY.md 的 _避免_ 自动派生，扫 src / test 的注释与标识符、docs 与 AGENTS.md（纯文本，亚秒级）；有违规退出 1。
 if ! out=$(node scripts/check-terms/cli.mjs 2>&1); then
   echo "pre-commit: 术语检查未通过（禁词出自 GLOSSARY.md 的 _避免_）：" >&2
   printf '%s\n' "$out" | sed 's/^/  /' >&2

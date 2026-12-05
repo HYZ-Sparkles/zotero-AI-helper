@@ -6,7 +6,6 @@ import { checkText, parseGlossary } from "./core.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-// 扫描范围：src 与 test 的 TypeScript、docs 与 AGENTS.md 的 Markdown；`GLOSSARY.md` 自身不在其中。
 // TypeScript 只扫注释与标识符，字符串字面量不扫。
 const TARGET_DIRS = [
   { path: "src", extensions: [".ts"], kind: "typescript" },
