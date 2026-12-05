@@ -23,6 +23,7 @@ import {
   parseSlashCommand,
 } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
+import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { SidebarState } from "../../src/modules/ui/state";
 import {
   CONVERSATION_LIST_EMPTY_LABEL,
@@ -483,7 +484,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       document = switchActive({
         document: renamed,
         profiles: {
-          schemaVersion: 1,
+          schemaVersion: PROFILES_SCHEMA_VERSION,
           profiles: [
             {
               id: "profile-1",

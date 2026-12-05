@@ -5,6 +5,7 @@ import {
   switchActive,
   trashConversation,
 } from "../../src/modules/conversation/service";
+import { CONVERSATION_SCHEMA_VERSION } from "../../src/modules/conversation/schema";
 import type {
   AnswerTurn,
   Conversation,
@@ -68,7 +69,7 @@ function documentWith(
   activeConversationId: string,
 ): ConversationDocument {
   return {
-    schemaVersion: 1,
+    schemaVersion: CONVERSATION_SCHEMA_VERSION,
     libraryID: 1,
     activeConversationId,
     conversations,

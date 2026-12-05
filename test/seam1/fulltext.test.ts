@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CONVERSATION_SCHEMA_VERSION } from "../../src/modules/conversation/schema";
 import type {
   Conversation,
   ConversationDocument,
@@ -54,7 +55,7 @@ function attachment() {
 
 function documentWith(conversation?: Conversation): ConversationDocument {
   return {
-    schemaVersion: 1,
+    schemaVersion: CONVERSATION_SCHEMA_VERSION,
     libraryID: 1,
     activeConversationId: conversation?.id ?? "",
     conversations: conversation ? [conversation] : [],
@@ -272,7 +273,7 @@ describe("对话级开关", () => {
     const current = emptyConversation({ id: "conversation-a" });
     const other = emptyConversation({ id: "conversation-b" });
     const document: ConversationDocument = {
-      schemaVersion: 1,
+      schemaVersion: CONVERSATION_SCHEMA_VERSION,
       libraryID: 1,
       activeConversationId: current.id,
       conversations: [current, other],
@@ -347,7 +348,7 @@ describe("全文提取与缓存", () => {
     const asked = emptyConversation({ id: "conversation-asked" });
     const blank = emptyConversation({ id: "conversation-blank" });
     const document: ConversationDocument = {
-      schemaVersion: 1,
+      schemaVersion: CONVERSATION_SCHEMA_VERSION,
       libraryID: 1,
       activeConversationId: asked.id,
       conversations: [asked, blank],
