@@ -43,9 +43,10 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。
 - 提交检查（格式）：`.githooks/pre-commit` 对暂存文件跑 `prettier --check`；失败时用 `npx prettier --write <file>` 修好再 `git add`。
 - 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉。
-- 提交检查（术语）：`.githooks/pre-commit` 与 `lint:check` 都跑 `npm run check-terms`，它从 `GLOSSARY.md` 的 `_避免_` 自动派生禁词，扫 `src` / `test` 的 TypeScript 注释与标识符、`addon/locale` 与 `docs` 全文；**新增术语只改 `GLOSSARY.md`**，检查自动跟上，不维护第二份配置。用户可见文案不在扫描范围内。
-- 人工检验：`npm start` 热重载侧载到隔离 profile 并启动带界面的真实 Zotero，最终人工检验在这个窗口里做；`npm run test:e2e` 是自动化部分。系统级故障（OSKeyStore 不可用、磁盘满、目录只读、权限失败）自动化造不出，涉及这类改动时记录验收结果，不伪称已覆盖。
-- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。
+- 提交检查（术语）：`.githooks/pre-commit` 与 `lint:check` 都跑 `npm run check-terms`，从 `GLOSSARY.md` 的 `_避免_` 派生禁词，只扫 `src` / `test` 的注释与标识符、`docs` 与本文件；**新增术语只改 `GLOSSARY.md`**。用户可见文案不归它管。
+- push 检查：`.githooks/pre-push` 跑 `npm run build`，不通过拒绝 push；绕过用 `git push --no-verify` 并在 PR 正文写明理由。
+- 类型检查：`lint:check` 含 `tsc -p tsconfig.test.json`，覆盖 `test/seam1` 与 `scripts/check-terms`。
+- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、Zotero API 或布局的改动另需真机证据。
 - **内测期数据策略**：当前为内测版，不做数据向下兼容——遗留格式（旧 schema 版本、废弃字段、迁移代码）用最简方式直接改掉，不写兼容分支。公测前统一补向下兼容与「读取失败」提示（待办：对话文档版本不等的两处策略——`conversation/store.ts` 隔离 vs `conversation/trash.ts` 跳过）。
 
 ## 子代理委派
@@ -53,7 +54,7 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - 一个 worker 只承担一个阶段；阶段之间开新 worker，brief 里给上一阶段的产出路径（分支、文件、README），不 resume（resume 会把上一阶段全部上下文带进来）。
 - brief 写明文件改法：已存在且 >20KB 的文件（如 `prototype/preferences-redesign.html`）只用 `edit` 改，新建文件才用 `write`；整文件重写是 worker 上下文最大的单项消耗。
 - brief 写要跑的命令与路径，不写「已通过」结论；实测值只放报告（environment 是 source of truth，文档只是 cache）。
-- 验收靠测量：brief 要求读图 ≤ 3 张、其余用 DOM 量，交付必须附测量值；父会话复跑 `prototype/verify.mjs` 后再给用户看。
+- 验收靠测量：brief 要求读图 ≤ 3 张、其余用 DOM 量，交付必须附测量值；父 session 复跑 `prototype/verify.mjs` 后再给用户看。
 - **变异验证必须真红**：用测试锁死行为后，临时回退实现/数据验证至少一条用例失败、且失败信息指向症状，再恢复；「改了代码测试仍绿」是假绿——测试数据没触发路径或断言太松，停下查原因再继续，不要接受假绿。
 - **测试环境对齐要有断言**：布局/几何探针必须对「环境与生产一致」有可失败的断言（如 `compatMode === "CSS1Compat"`、Zotero 的基础样式表已载入、视口语义真实），不能只靠注释承诺；像素阈值只锚在已验证的对齐基线上。
 
