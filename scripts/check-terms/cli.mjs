@@ -6,15 +6,14 @@ import { checkText, parseGlossary } from "./core.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-// 术语表是唯一规则来源；扫哪些文件写在这里，`GLOSSARY.md` 自身不在其中。
-// TypeScript 只扫注释与标识符：字符串字面量是用户可见文案，不在术语检查范围内。
+// 扫描范围：src 与 test 的 TypeScript、docs 与 AGENTS.md 的 Markdown；`GLOSSARY.md` 自身不在其中。
+// TypeScript 只扫注释与标识符，字符串字面量不扫。
 const TARGET_DIRS = [
   { path: "src", extensions: [".ts"], kind: "typescript" },
   { path: "test", extensions: [".ts"], kind: "typescript" },
-  { path: "addon/locale", extensions: [".ftl"], kind: "prose" },
   { path: "docs", extensions: [".md"], kind: "prose" },
 ];
-const TARGET_FILES = [];
+const TARGET_FILES = [{ path: "AGENTS.md", kind: "prose" }];
 const SKIPPED_DIRS = new Set(["node_modules", "build", ".scaffold"]);
 
 function usage(problem) {

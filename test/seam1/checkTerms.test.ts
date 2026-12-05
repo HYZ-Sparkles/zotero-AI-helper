@@ -156,7 +156,7 @@ describe("checkText：TypeScript", () => {
   });
 });
 
-describe("checkText：Markdown 与 ftl", () => {
+describe("checkText：Markdown", () => {
   it("扫全文，标识符样子的文字也算文本", () => {
     const text = [
       "# 标题",
