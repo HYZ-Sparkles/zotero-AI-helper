@@ -1,6 +1,6 @@
 import notifier from "./lifecycle/notifier";
 import readerSection from "./lifecycle/readerSection";
-import selectionPopup from "./lifecycle/selectionPopup";
+import selectionEntry from "./lifecycle/selectionEntry";
 import prefsPane from "./prefs/pane";
 
 export interface Module {
@@ -10,7 +10,7 @@ export interface Module {
 }
 
 /** 有序注册表：register 按顺序执行，shutdown 按反序执行。 */
-const modules: Module[] = [prefsPane, selectionPopup, notifier, readerSection];
+const modules: Module[] = [prefsPane, selectionEntry, notifier, readerSection];
 
 export async function registerModules(): Promise<void> {
   for (const module of modules) {

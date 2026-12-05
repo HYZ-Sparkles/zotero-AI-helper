@@ -481,7 +481,7 @@ export async function ask(input: AskInput): Promise<AskResult> {
     profile: input.profile,
     model: input.model,
     system,
-    history: conversation.turns,
+    priorTurns: conversation.turns,
     question,
     images: input.images,
     pageTexts: input.pageTexts,

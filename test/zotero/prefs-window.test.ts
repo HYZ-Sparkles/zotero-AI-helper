@@ -218,7 +218,7 @@ function endpointInput(root: ParentNode): HTMLInputElement {
   const found = Array.from(
     root.querySelectorAll<HTMLInputElement>("input[type=text]"),
   ).find((input) => (input.placeholder ?? "").includes("https://"));
-  expect(found, "连接区缺少接口地址输入框").to.exist;
+  expect(found, "供应商配置区缺少接口地址输入框").to.exist;
   return found!;
 }
 
@@ -226,7 +226,7 @@ function nameInput(root: ParentNode): HTMLInputElement {
   const found = Array.from(
     root.querySelectorAll<HTMLInputElement>("input[type=text]"),
   ).find((input) => (input.placeholder ?? "").includes("Magpie"));
-  expect(found, "连接区缺少名称输入框").to.exist;
+  expect(found, "供应商配置区缺少名称输入框").to.exist;
   return found!;
 }
 
@@ -240,20 +240,20 @@ function endpointSelect(root: ParentNode): HTMLSelectElement {
   const found = selectors(root).find((select) =>
     Array.from(select.options).some((option) => option.value === "__custom__"),
   );
-  expect(found, "连接区缺少服务商下拉").to.exist;
+  expect(found, "供应商配置区缺少服务商下拉").to.exist;
   return found;
 }
 
 function profileSelect(root: ParentNode): HTMLSelectElement {
   const found = selectors(root)[0];
-  expect(found, "连接区缺少供应商配置下拉").to.exist;
+  expect(found, "供应商配置区缺少供应商配置下拉").to.exist;
   return found;
 }
 
 /** 保存栏只在新建或有未保存修改时出现；已保存且未改动时整个隐藏。 */
 function saveBar(root: ParentNode): HTMLElement {
   const found = root.querySelector<HTMLElement>(".zah-save-bar");
-  expect(found, "连接区缺少保存栏").to.exist;
+  expect(found, "供应商配置区缺少保存栏").to.exist;
   return found!;
 }
 
@@ -669,7 +669,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "进详情后仍能切换供应商配置",
     ).to.equal(true);
     const summary = profileSlot().querySelector<HTMLElement>(
-      ".zah-config-summary",
+      ".zah-profile-summary",
     );
     expect(summary, "进详情后没有只读摘要").to.exist;
     expect(summary!.hidden, "只读摘要没有显示").to.equal(false);
@@ -745,7 +745,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "返回后名称仍锁定",
     ).to.equal(false);
     expect(
-      profileSlot().querySelector<HTMLElement>(".zah-config-summary")!.hidden,
+      profileSlot().querySelector<HTMLElement>(".zah-profile-summary")!.hidden,
       "返回后只读摘要仍显示",
     ).to.equal(true);
 
@@ -1146,7 +1146,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       ).to.equal(true);
       expect(
         sameElements(nodes, elementSnapshot(profileSlot())),
-        `浏览服务商「${option.textContent}」时连接区控件树被重建`,
+        `浏览服务商「${option.textContent}」时供应商配置区控件树被重建`,
       ).to.equal(true);
       expect(
         address.hidden,
@@ -1229,7 +1229,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     setValue(select, profileId);
     expect(
       sameElements(nodes, elementSnapshot(profileSlot())),
-      "切换配置时连接区控件树被重建",
+      "切换配置时供应商配置区控件树被重建",
     ).to.equal(true);
     expect(
       profileSelect(profileSlot()).value,
@@ -1504,7 +1504,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     button(betaRow(), "编辑").click();
     await until(
       () =>
-        profileSlot().querySelector<HTMLElement>(".zah-config-summary")
+        profileSlot().querySelector<HTMLElement>(".zah-profile-summary")
           ?.hidden === false,
       "进入模型详情",
     );
@@ -1615,7 +1615,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     ).to.deep.equal(["模型"]);
     expect(
       selectors(profileSlot()).length,
-      "配置区下拉数量不对（多出第二个默认选择器或步骤控件）",
+      "供应商配置区下拉数量不对（多出第二个默认选择器或步骤控件）",
     ).to.equal(2);
   });
 });

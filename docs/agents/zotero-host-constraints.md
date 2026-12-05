@@ -32,7 +32,7 @@
 
 ## section 的 paneID 被 Zotero 命名空间化
 
-- **症状**：`[data-pane="aisidebar"]` 与 `.btn[data-pane="aisidebar"]` 永远取不到，且取不到时是静默 no-op——点划选入口的「问 AI」什么都不发生（`selectionPopup.ts` 在 `sectionBody()` 为 null 时直接 return），sidenav 也不会被激活。
+- **症状**：`[data-pane="aisidebar"]` 与 `.btn[data-pane="aisidebar"]` 永远取不到，且取不到时是静默 no-op——点划选入口的「问 AI」什么都不发生（`selectionEntry.ts` 在 `sectionBody()` 为 null 时直接 return），sidenav 也不会被激活。
 - **证据**：10.0.8 `app/omni.ja` `chrome/content/zotero/xpcom/pluginAPI/pluginAPIBase.mjs#_namespacedMainKey` 把插件注册的 `paneID` 换成 `CSS.escape("<pluginID>-<paneID>")` 写回注册表；`elements/itemDetails.js#renderCustomSections` 用它设 `item-pane-custom-section` 的 `data-pane`，`elements/itemPaneSidenav.js#addPane` 用它设 sidenav 按钮的 `data-pane`。DOM 里的值因此是 `zotero-ai-helper\@local\.invalid-aisidebar`，不是注册时写的 `aisidebar`。
 - **规避**：section 元素用插件自己打的 `zah-section` class 找（`readerSection.ts#sectionHost`）；sidenav 按钮按 `registerSection` 的返回值比对（`sectionPaneKey`）。
 - **守卫**：`test/zotero/header-entry.test.ts`（真实阅读器里覆盖两处）。

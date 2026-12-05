@@ -151,7 +151,7 @@ function assistantContent(turn: AnswerTurn): string {
 
 export interface BuildMessagesInput {
   system: string;
-  history: Turn[];
+  priorTurns: Turn[];
   question: QuestionTurn;
   multimodal: boolean;
   images?: ImageRef[];
@@ -164,7 +164,7 @@ export interface BuildMessagesInput {
 export function buildMessages(input: BuildMessagesInput): ChatMessage[] {
   const images = input.images ?? [];
   const messages: ChatMessage[] = [{ role: "system", content: input.system }];
-  for (const turn of input.history) {
+  for (const turn of input.priorTurns) {
     messages.push(turnMessage(turn, images, input.pageTexts));
   }
   messages.push(turnMessage(input.question, images, input.pageTexts));
@@ -196,7 +196,7 @@ export interface RequestBodyInput {
   profile: Profile;
   model: Model;
   system: string;
-  history: Turn[];
+  priorTurns: Turn[];
   question: QuestionTurn;
   images?: ImageRef[];
   pageTexts?: PageTexts;
@@ -210,7 +210,7 @@ export function buildRequestBody(
     model: model.modelName,
     messages: buildMessages({
       system: input.system,
-      history: input.history,
+      priorTurns: input.priorTurns,
       question: input.question,
       multimodal: model.multimodal,
       images: input.images,

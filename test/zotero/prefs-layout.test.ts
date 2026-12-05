@@ -1128,17 +1128,17 @@ describe("偏好面板布局（Seam 2a）", function () {
       longRow.querySelector<HTMLElement>(".zah-model-row-main")!.click();
       await until(
         () =>
-          root.querySelector<HTMLElement>(".zah-config-summary")?.hidden ===
+          root.querySelector<HTMLElement>(".zah-profile-summary")?.hidden ===
           false,
         "进入模型详情",
       );
 
-      const summary = root.querySelector<HTMLElement>(".zah-config-summary")!;
+      const summary = root.querySelector<HTMLElement>(".zah-profile-summary")!;
       expect(summary.textContent, "只读摘要没有显示完整配置名").to.contain(
         LONG_PROFILE_NAME,
       );
       const nameValue = summary.querySelector<HTMLElement>(
-        ".zah-config-summary-value",
+        ".zah-profile-summary-value",
       )!;
       expect(nameValue.scrollWidth, "只读摘要里的配置名被裁掉").to.be.at.most(
         nameValue.clientWidth + 1,

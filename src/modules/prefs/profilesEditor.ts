@@ -308,20 +308,20 @@ export function mountProfilesEditor(
   saveBar.append(saveHint, cancelButton, saveButton);
 
   // 模型详情打开时配置表单只留这份只读摘要：接入参数不会被模型编辑悄悄改掉。
-  const summary = htmlElement(doc, "div", "zah-config-summary");
+  const summary = htmlElement(doc, "div", "zah-profile-summary");
   summary.hidden = true;
-  const summaryRows = htmlElement(doc, "div", "zah-config-summary-rows");
+  const summaryRows = htmlElement(doc, "div", "zah-profile-summary-rows");
   summary.append(summaryRows);
   const summaryRow = (labelText: string, valueClass?: string) => {
-    const row = htmlElement(doc, "div", "zah-config-summary-row");
-    const label = htmlElement(doc, "span", "zah-config-summary-label");
+    const row = htmlElement(doc, "div", "zah-profile-summary-row");
+    const label = htmlElement(doc, "span", "zah-profile-summary-label");
     label.textContent = labelText;
     const value = htmlElement(
       doc,
       "span",
       valueClass
-        ? `zah-config-summary-value ${valueClass}`
-        : "zah-config-summary-value",
+        ? `zah-profile-summary-value ${valueClass}`
+        : "zah-profile-summary-value",
     );
     row.append(label, value);
     return { row, value };
@@ -442,7 +442,7 @@ export function mountProfilesEditor(
     summaryRows.replaceChildren();
     const name = summaryRow("名称");
     name.value.textContent = profileNameOrDefault(profile?.name ?? "");
-    const address = summaryRow("接口地址", "zah-config-summary-mono");
+    const address = summaryRow("接口地址", "zah-profile-summary-mono");
     address.value.textContent = profile?.baseURL ?? "";
     const key = summaryRow("密钥");
     const mask = htmlElement(doc, "span", "zah-key-mask");

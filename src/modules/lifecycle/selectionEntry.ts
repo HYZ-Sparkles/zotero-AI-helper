@@ -157,7 +157,7 @@ function createTrigger(
   return button;
 }
 
-function handleSelectionPopup(event: {
+function handleSelectionEntry(event: {
   reader: ReaderInstance;
   doc: Document;
   params: { annotation?: SelectionAnnotation };
@@ -183,7 +183,7 @@ function handleSelectionPopup(event: {
 function register(): void {
   Zotero.Reader.registerEventListener(
     "renderTextSelectionPopup",
-    handleSelectionPopup,
+    handleSelectionEntry,
     addon.data.config.addonID,
   );
 }
@@ -191,10 +191,10 @@ function register(): void {
 function unregister(): void {
   Zotero.Reader.unregisterEventListener(
     "renderTextSelectionPopup",
-    handleSelectionPopup,
+    handleSelectionEntry,
   );
 }
 
-const selectionPopup = { id: "selectionPopup", register, unregister };
+const selectionEntry = { id: "selectionEntry", register, unregister };
 
-export default selectionPopup;
+export default selectionEntry;

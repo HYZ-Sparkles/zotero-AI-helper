@@ -401,7 +401,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
         /^https?:\/\//.test(option.value),
       ),
     );
-    expect(providerSelect, "连接区缺少服务商下拉").to.exist;
+    expect(providerSelect, "供应商配置区缺少服务商下拉").to.exist;
     const urlOptions = Array.from(providerSelect!.options).filter((option) =>
       /^https?:\/\//.test(option.value),
     );
@@ -422,7 +422,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       controls<HTMLElement>(probe!.profileSlot, ".zah-pref-hint").find((node) =>
         (node.textContent ?? "").includes("GET "),
       );
-    expect(addressInput(), "连接区缺少真实地址输入框").to.exist;
+    expect(addressInput(), "供应商配置区缺少真实地址输入框").to.exist;
     expect(addressInput()!.hidden, "真实地址应常驻可见").to.equal(false);
     expect(addressInput()!.disabled).to.equal(false);
     expect(
@@ -485,7 +485,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
     ).find((input) => (input.placeholder ?? "").includes("https://"))!;
     const saveBar =
       probe!.profileSlot.querySelector<HTMLElement>(".zah-save-bar");
-    expect(saveBar, "连接区缺少保存栏").to.exist;
+    expect(saveBar, "供应商配置区缺少保存栏").to.exist;
     expect(saveBar!.hidden, "未改动前保存栏应隐藏").to.equal(true);
 
     setValue(nameInput()!, "手写的名称");
@@ -512,7 +512,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       probe!.profileSlot,
       "input[type=password]",
     )[0];
-    expect(keyInput, "连接区缺少密钥输入框").to.exist;
+    expect(keyInput, "供应商配置区缺少密钥输入框").to.exist;
     expect(keyInput.hidden, "已有密钥时输入框应隐藏").to.equal(true);
     expect(
       controls<HTMLElement>(probe!.profileSlot, ".zah-key-mask")[0]?.hidden,
@@ -524,7 +524,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
     setValue(keyInput, TEST_KEY);
 
     const save = exactButton(probe!.host, "保存");
-    expect(save, "连接区缺少保存按钮").to.exist;
+    expect(save, "供应商配置区缺少保存按钮").to.exist;
     expect(save!.disabled, "填写密钥后保存按钮仍不可用").to.equal(false);
     save!.click();
 
@@ -659,7 +659,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       probe!.models.querySelector<HTMLElement>(".zah-model-detail");
     expect(detail, "点编辑没有进入模型详情").to.exist;
     const summary = probe!.profileSlot.querySelector<HTMLElement>(
-      ".zah-config-summary",
+      ".zah-profile-summary",
     );
     expect(summary, "进详情后没有配置只读摘要").to.exist;
     expect(summary!.hidden, "进详情后配置只读摘要没有显示").to.equal(false);
@@ -742,7 +742,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
   it("接口公共参数不再有编辑入口，保存时原样保留历史值", async function () {
     expect(
       controls<HTMLTextAreaElement>(probe!.profileSlot, "textarea"),
-      "连接区仍有接口公共参数输入框",
+      "供应商配置区仍有接口公共参数输入框",
     ).to.have.lengthOf(0);
 
     // 历史文档里的公共参数不在界面上暴露，但保存配置不得把它们静默抹掉。

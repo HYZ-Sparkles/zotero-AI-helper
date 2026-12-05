@@ -790,11 +790,11 @@ async function mountSidebarNow(
 
     const imageHashes = session.draft.images.map((entry) => entry.hash);
     const imageEntries = session.draft.images;
-    const historyHashes = session.conversation.turns.flatMap((turn) =>
+    const priorTurnImageHashes = session.conversation.turns.flatMap((turn) =>
       turn.kind === "question" ? turn.material.imageHashes : [],
     );
     const images = await loadImageRefs(imageIndex(), [
-      ...historyHashes,
+      ...priorTurnImageHashes,
       ...imageHashes,
     ]);
     const fullText = session.conversation.carryFullText

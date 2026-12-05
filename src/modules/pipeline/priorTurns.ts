@@ -45,7 +45,7 @@ export interface PriorTurnsInput {
 export function priorTurnMessages(input: PriorTurnsInput): ChatMessage[] {
   return buildMessages({
     system: input.system,
-    history: input.conversation.turns,
+    priorTurns: input.conversation.turns,
     question: input.question,
     multimodal: input.multimodal,
     ...(input.images ? { images: input.images } : {}),
