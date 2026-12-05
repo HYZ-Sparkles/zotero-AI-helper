@@ -262,7 +262,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       "position:fixed;top:0;left:-2000px;width:620px;height:800px;";
 
     const connection = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    connection.id = "zah-connection-slot";
+    connection.id = "zah-profile-slot";
     const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     models.id = "zah-models-slot";
 
@@ -789,7 +789,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
     )!;
   const saveButton = () =>
     probe!.host.querySelector<HTMLButtonElement>(
-      "#zah-connection-slot .zah-pref-save",
+      "#zah-profile-slot .zah-pref-save",
     )!;
   const savedAddress = () => `${BASE_URL}/models`;
 

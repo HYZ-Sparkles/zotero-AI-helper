@@ -262,7 +262,7 @@ function fieldError(root: ParentNode, label: string): HTMLElement | undefined {
     root.querySelectorAll<HTMLElement>(".zah-pref-field"),
   )
     .concat(
-      Array.from(root.querySelectorAll<HTMLElement>(".zah-connection-field")),
+      Array.from(root.querySelectorAll<HTMLElement>(".zah-profile-field")),
     )
     .find(
       (node) =>
@@ -301,13 +301,12 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     element.dispatchEvent(new win.Event("change", { bubbles: true }));
   };
 
-  const connectionSlot = () => doc.getElementById("zah-connection-slot")!;
+  const connectionSlot = () => doc.getElementById("zah-profile-slot")!;
   const modelsSlot = () => doc.getElementById("zah-models-slot")!;
   const modelTestStatus = () =>
     doc.getElementById("zah-model-test-status")?.textContent ?? "";
   const connectionStatus = () =>
-    doc.querySelector("#zah-connection-slot .zah-pref-status")?.textContent ??
-    "";
+    doc.querySelector("#zah-profile-slot .zah-pref-status")?.textContent ?? "";
   const modelRows = () =>
     Array.from(modelsSlot().querySelectorAll(".zah-model-row"));
   const addedRows = () =>
@@ -449,9 +448,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       false,
     );
     expect(
-      doc.querySelector<HTMLButtonElement>(
-        "#zah-connection-slot .zah-pref-save",
-      )?.textContent,
+      doc.querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")
+        ?.textContent,
       "新建态保存按钮文案不对",
     ).to.contain("创建供应商配置");
     expect(nameInput(connectionSlot()).value).to.equal("");
@@ -492,7 +490,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
 
     server.requests.length = 0;
     const save = doc.querySelector<HTMLButtonElement>(
-      "#zah-connection-slot .zah-pref-save",
+      "#zah-profile-slot .zah-pref-save",
     )!;
     expect(save.disabled, "填完必填项后保存仍不可用").to.equal(false);
     expect(save.textContent, "新建态保存按钮文案").to.contain("创建供应商配置");
@@ -548,7 +546,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     setValue(endpointInput(connectionSlot()), "api.example.com/v1");
     setValue(nameInput(connectionSlot()), "坏地址配置");
     const save = doc.querySelector<HTMLButtonElement>(
-      "#zah-connection-slot .zah-pref-save",
+      "#zah-profile-slot .zah-pref-save",
     )!;
     save.click();
     await until(
@@ -672,7 +670,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     ).to.equal(true);
     expect(
       profileSelect(connectionSlot()).closest<HTMLElement>(
-        ".zah-connection-field",
+        ".zah-profile-field",
       )!.hidden,
       "进详情后仍能切换供应商配置",
     ).to.equal(true);
@@ -913,7 +911,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "改名后出现保存栏",
     );
     doc
-      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")!
       .click();
     await until(
       async () => (await readProfiles()).profiles[0].name === "改名不拉取",
@@ -932,7 +930,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "改地址后出现保存栏",
     );
     doc
-      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")!
       .click();
     await until(
       () => server.requests.some((request) => request.path === "/v1/v2/models"),
@@ -960,7 +958,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "还原修改后出现保存栏",
     );
     doc
-      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")!
       .click();
     await until(
       async () => (await readProfiles()).profiles[0].baseURL === FAKE_BASE_URL,
@@ -1229,7 +1227,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     setValue(key!, "second-key");
     server.requests.length = 0;
     doc
-      .querySelector<HTMLButtonElement>("#zah-connection-slot .zah-pref-save")!
+      .querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")!
       .click();
     await until(
       async () => (await readProfiles()).profiles.length === 2,
@@ -1431,9 +1429,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     expect(nameInput(connectionSlot()).value).to.equal("");
     expect(endpointInput(connectionSlot()).value).to.equal("");
     expect(
-      doc.querySelector<HTMLButtonElement>(
-        "#zah-connection-slot .zah-pref-save",
-      )?.textContent,
+      doc.querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")
+        ?.textContent,
       "空态表单的保存按钮文案不对",
     ).to.contain("创建供应商配置");
     expect(modelRows().length, "空态仍渲染模型清单").to.equal(0);

@@ -116,14 +116,14 @@ function mountPrefsProbe(win: any): PrefsProbe {
   const groupbox = doc.createElementNS(XHTML_NS, "groupbox") as HTMLElement;
   groupbox.style.display = "block";
   const connection = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-  connection.id = "zah-connection-slot";
+  connection.id = "zah-profile-slot";
   const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
   models.id = "zah-models-slot";
 
   const labels = ["当前配置", "接口地址", "当前默认模型"];
   for (const text of labels) {
     const field = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    field.className = "zah-connection-field";
+    field.className = "zah-profile-field";
     const label = doc.createElementNS(XHTML_NS, "label") as HTMLLabelElement;
     label.className = "zah-pref-label zah-select-label";
     const span = doc.createElementNS(XHTML_NS, "span") as HTMLElement;
@@ -393,7 +393,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     await loadPrefsCss(doc);
 
     const root = htmlDiv(doc, "zah-prefs-width-probe");
-    const connection = htmlDiv(doc, "zah-connection-slot");
+    const connection = htmlDiv(doc, "zah-profile-slot");
     const models = htmlDiv(doc, "zah-models-slot");
     const status = htmlDiv(doc, MODEL_TEST_STATUS_ID, "zah-pref-status");
     root.append(connection, models, status);
@@ -492,9 +492,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     labelText: string,
   ): HTMLElement | undefined {
     return Array.from(
-      root.querySelectorAll<HTMLElement>(
-        ".zah-pref-field, .zah-connection-field",
-      ),
+      root.querySelectorAll<HTMLElement>(".zah-pref-field, .zah-profile-field"),
     ).find(
       (node) =>
         (node.querySelector(".zah-pref-label span")?.textContent ?? "") ===

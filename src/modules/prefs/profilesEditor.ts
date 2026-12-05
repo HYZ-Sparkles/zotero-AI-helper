@@ -45,7 +45,7 @@ import {
   builtInProviderLabel,
 } from "./builtInProviders";
 
-const CONNECTION_SLOT_ID = "zah-connection-slot";
+const CONNECTION_SLOT_ID = "zah-profile-slot";
 const NEW_PROFILE_OPTION = "__new__";
 const SAVED_FLASH_MS = 2000;
 
@@ -61,7 +61,7 @@ function selectField(
   labelText: string,
   control: HTMLElement,
 ): HTMLElement {
-  const wrapper = htmlElement(doc, "div", "zah-connection-field");
+  const wrapper = htmlElement(doc, "div", "zah-profile-field");
   const label = htmlElement(doc, "label", "zah-pref-label zah-select-label");
   const text = htmlElement(doc, "span");
   text.textContent = labelText;

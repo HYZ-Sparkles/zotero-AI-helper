@@ -15,7 +15,7 @@
   }
 }
 
-#zah-connection-slot {
+#zah-profile-slot {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -30,7 +30,7 @@
 
 /* 作者样式里的 display 会盖掉 UA 的 [hidden]：详情态切只读必须真的不渲染。 */
 .zah-pref-field[hidden],
-.zah-connection-field[hidden] {
+.zah-profile-field[hidden] {
   display: none;
 }
 
@@ -239,7 +239,7 @@
   display: none;
 }
 
-.zah-connection-field {
+.zah-profile-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -250,7 +250,7 @@
   color: #5c5956;
 }
 
-.zah-connection-field > .zah-pref-actions {
+.zah-profile-field > .zah-pref-actions {
   gap: 6px;
 }
 
@@ -281,7 +281,7 @@
 
 /* 字段内除标签以外的行（错误、提示、行内动作）落到控件列，与控件同轴。 */
 .zah-pref-field > :not(.zah-pref-label),
-.zah-connection-field > :not(.zah-pref-label) {
+.zah-profile-field > :not(.zah-pref-label) {
   margin-inline-start: calc(var(--zah-label-col) + var(--zah-label-gap));
 }
 
@@ -296,12 +296,12 @@
   padding-top: 0;
 }
 
-.zah-connection-field .zah-pref-input {
+.zah-profile-field .zah-pref-input {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.zah-connection-field .zah-pref-input[hidden] {
+.zah-profile-field .zah-pref-input[hidden] {
   display: none;
 }
 
@@ -853,7 +853,7 @@
   }
 
   .zah-pref-field > :not(.zah-pref-label),
-  .zah-connection-field > :not(.zah-pref-label),
+  .zah-profile-field > :not(.zah-pref-label),
   .zah-model-add > .zah-model-toolbar,
   .zah-model-add > .zah-model-footer {
     margin-inline-start: 0;
