@@ -1,0 +1,11 @@
+#!/bin/sh
+# 每个 commit 都必须能构建：中间提交过不了 build 时 bisect 不可靠（test:seam1 绿不代表 tsc 绿）。
+# 一次性绕过用 git push --no-verify，并在 PR 正文写明理由。
+if ! out=$(npm run build 2>&1); then
+  echo "pre-push: npm run build 未通过（构建或 tsc --noEmit 报错）：" >&2
+  printf '%s\n' "$out" | tail -40 | sed 's/^/  /' >&2
+  echo "每个 commit 都要能构建，否则 bisect 穿过它不可靠；修好后重新 push。" >&2
+  exit 1
+fi
+
+exit 0

@@ -257,12 +257,12 @@ describe("AI 标题落地", () => {
   });
 
   it("标题请求在途时手动改名，晚到的 AI 标题被丢弃", async () => {
-    let release: (() => void) | null = null;
+    const pending: { release?: () => void } = {};
     const recorded = recordTransport((_url, init) => {
       const body = JSON.parse(String(init.body));
       if (body.stream === false) {
         return new Promise<Response>((resolve) => {
-          release = () =>
+          pending.release = () =>
             resolve(nonStreamingResponse({ content: "注意力机制入门" }));
         });
       }
@@ -280,7 +280,7 @@ describe("AI 标题落地", () => {
       now: () => 1_700_001_000_000,
     });
 
-    release?.();
+    pending.release?.();
     await expect(result.titleTask).resolves.toBe("注意力机制入门");
 
     expect(

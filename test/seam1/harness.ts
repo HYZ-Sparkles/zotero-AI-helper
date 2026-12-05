@@ -6,6 +6,7 @@ import { ask } from "../../src/modules/conversation/service";
 import type { Conversation } from "../../src/modules/conversation/schema";
 import type { Model, Profile } from "../../src/modules/profiles/schema";
 import type { Transport } from "../../src/modules/pipeline/transport";
+import { ReadableStream } from "node:stream/web";
 
 export interface RecordedRequest {
   url: string;
