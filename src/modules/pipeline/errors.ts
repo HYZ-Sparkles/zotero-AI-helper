@@ -1,5 +1,5 @@
 export interface ErrorDescription {
-  /** 面向对话内出错行的可读摘要，不含技术细节。 */
+  /** 面向对话区页脚与通知的可读摘要，不含技术细节。 */
   summary: string;
   /** 仅用于 Zotero 日志的详细信息。 */
   detail: string;

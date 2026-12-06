@@ -170,7 +170,7 @@ describe("首轮正常完成后的一次性标题请求", () => {
     expect(result.conversation.titleSource).toBe("temp");
   });
 
-  it("停止或出错时不发起标题请求", async () => {
+  it("停止或断开时不发起标题请求", async () => {
     const controller = new AbortController();
     const stopped = recordTransport((_url, init) =>
       abortableSSE(
@@ -193,7 +193,8 @@ describe("首轮正常完成后的一次性标题请求", () => {
 
     const failed = recordTransport(() => errorResponse(400, "bad request"));
     const failedResult = await runAsk({ transport: failed.transport });
-    expect(failedResult.answer.status).toBe("error");
+    expect(failedResult.answer.status).toBe("stopped");
+    expect(failedResult.answer.errorText).toBe("服务端返回 400");
     expect(failedResult.titleTask).toBeNull();
     expect(failed.requests).toHaveLength(1);
   });

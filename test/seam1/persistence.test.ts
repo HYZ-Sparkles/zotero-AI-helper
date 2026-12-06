@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChatOutcome } from "../../src/modules/pipeline/chat";
 import {
   beginTurn,
@@ -11,7 +11,18 @@ import type {
   ConversationDocument,
   QuestionTurn,
 } from "../../src/modules/conversation/schema";
-import { emptyConversationDocument } from "../../src/modules/conversation/store";
+import { CONVERSATION_SCHEMA_VERSION } from "../../src/modules/conversation/schema";
+import {
+  conversationFilePath,
+  conversationsDir,
+  emptyConversationDocument,
+  loadConversationDocument,
+} from "../../src/modules/conversation/store";
+import {
+  hostStorage,
+  installHostStorage,
+} from "../../src/modules/storage/hostStorage";
+import { createMemoryHostStorage } from "./hostStorage";
 import { defaultModel, defaultProfile, emptyConversation } from "./harness";
 
 const NOW = 1_700_000_000_500;
@@ -166,17 +177,17 @@ describe("终态落回末轮回答", () => {
     });
   });
 
-  it("出错写入状态与归一化摘要", () => {
+  it("断开的一轮写入 stopped 与归一化摘要", () => {
     const result = settled({
-      status: "error",
+      status: "stopped",
       content: "",
       reasoning: "",
-      errorText: "超过模型的上下文窗口",
+      errorText: "连接断开",
     });
 
     expect(result.answer).toMatchObject({
-      status: "error",
-      errorText: "超过模型的上下文窗口",
+      status: "stopped",
+      errorText: "连接断开",
     });
   });
 
@@ -236,5 +247,61 @@ describe("落盘投影", () => {
     expect(projectForPersist(documentOf(stopped)).conversations[0]).toEqual(
       stopped,
     );
+  });
+});
+
+describe("旧 schema 的对话文件", () => {
+  beforeEach(() => {
+    installHostStorage(createMemoryHostStorage());
+  });
+
+  afterEach(() => {
+    installHostStorage(null);
+  });
+
+  it("schema 版本升到 2", () => {
+    expect(CONVERSATION_SCHEMA_VERSION).toBe(2);
+    expect(emptyConversationDocument(1).schemaVersion).toBe(2);
+  });
+
+  it("schemaVersion 1 的旧文件（含 error 轮）被改名隔离，原路径不再存在", async () => {
+    const key = "KEY00009";
+    const path = conversationFilePath(key);
+    await hostStorage().makeDirectory(conversationsDir());
+    await hostStorage().writeUTF8(
+      path,
+      JSON.stringify({
+        schemaVersion: 1,
+        libraryID: 1,
+        activeConversationId: "conversation-old",
+        conversations: [
+          {
+            ...emptyConversation({ id: "conversation-old" }),
+            turns: [
+              question("旧的一问"),
+              {
+                kind: "answer",
+                id: "answer-old",
+                content: "",
+                status: "error",
+                errorText: "超过模型的上下文窗口",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const loaded = await loadConversationDocument(key);
+
+    expect(loaded.status).toBe("corrupt");
+    expect(loaded.document).toBeNull();
+    expect(await hostStorage().exists(path)).toBe(false);
+    const names = (await hostStorage().listEntries(conversationsDir())).map(
+      (entry) => entry.name,
+    );
+    expect(names).toHaveLength(1);
+    expect(names[0]).toMatch(/^KEY00009\.json\.corrupt-\d+$/);
+    expect((await loadConversationDocument(key)).status).toBe("absent");
   });
 });

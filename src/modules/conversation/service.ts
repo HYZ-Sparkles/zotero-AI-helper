@@ -230,7 +230,7 @@ function settledTurn(
     }
     answer.usage = usage;
   }
-  if (outcome.status === "error") {
+  if (outcome.errorText) {
     answer.errorText = outcome.errorText;
   }
   return answer;

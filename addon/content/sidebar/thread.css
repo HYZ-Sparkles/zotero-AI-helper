@@ -82,22 +82,8 @@
   color: var(--zah-text-tertiary);
 }
 
-.zah-error {
-  padding: 6px var(--zah-sp-2);
-  border: 1px solid rgb(179 55 43 / 40%);
-  border-radius: var(--zah-r-sm);
-  background: var(--zah-danger-bg);
-  font-size: var(--zah-fs-small);
-  line-height: 1.5;
-  color: var(--zah-danger);
-  overflow-wrap: anywhere;
-}
-
-.zah-error-hint {
+.zah-stopped > div + div {
   margin-top: var(--zah-sp-1);
-  font-size: var(--zah-fs-micro);
-  line-height: 1.4;
-  color: var(--zah-text-tertiary);
 }
 
 .zah-reasoning {

@@ -194,13 +194,13 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
         "沙箱全局探针",
       );
 
-      const errorRow = await waitFor(
-        () => body!.querySelector(".zah-error"),
+      const footer = await waitFor(
+        () => body!.querySelector(".zah-stopped"),
         15000,
         "失败落到对话区里",
       );
-      expect(errorRow.textContent, "失败行没有给出可读摘要").to.contain(
-        "回答失败",
+      expect(footer.textContent, "页脚没有给出可读摘要").to.contain(
+        "连接断开，回答未完成：",
       );
       expect(globalUsed, "发送路径仍在用沙箱里不存在的全局").to.equal(false);
     } finally {

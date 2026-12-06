@@ -75,3 +75,34 @@ describe("流式中的一轮在对话区里按对话顺序渲染", () => {
     expect(state.turns[1]).toMatchObject({ reasoning: { state: "stopped" } });
   });
 });
+
+describe("没说完的一轮在视图里靠 errorText 区分停止与断开", () => {
+  function viewOf(answerTurn: AnswerTurn) {
+    return deriveSidebarState({
+      conversation: emptyConversation({ turns: [question, answerTurn] }),
+      profiles,
+      draft: emptyDraft(),
+      notice: null,
+      unknownCommand: null,
+      images: {},
+    }).turns[1];
+  }
+
+  it("用户停止的半截回答 errorText 为 null", () => {
+    expect(viewOf({ ...answer, status: "stopped" })).toMatchObject({
+      kind: "answer",
+      content: "正在生成的回答",
+      status: "stopped",
+      errorText: null,
+    });
+  });
+
+  it("连接断开的一轮带上归一化摘要", () => {
+    expect(
+      viewOf({ ...answer, status: "stopped", errorText: "连接断开" }),
+    ).toMatchObject({
+      status: "stopped",
+      errorText: "连接断开",
+    });
+  });
+});
