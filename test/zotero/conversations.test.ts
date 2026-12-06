@@ -112,7 +112,7 @@ function mountList(win: any): ListProbe {
   anchor.type = "button";
   anchor.textContent = "对话标题";
   anchor.style.cssText = "position:fixed;top:0;left:0;";
-  doc.documentElement.append(anchor);
+  doc.documentElement!.append(anchor);
 
   const switches: string[] = [];
   const renames: Array<{ id: string; title: string }> = [];
@@ -357,7 +357,7 @@ describe("对话列表、新建对话与模型记忆（Seam 2a）", function () 
       const win = Zotero.getMainWindow();
       const doc: Document = win.document;
       const host = createSidebarHost(doc, { unstyled: true });
-      doc.documentElement.append(host);
+      doc.documentElement!.append(host);
       try {
         let opened = 0;
         let configured = 0;

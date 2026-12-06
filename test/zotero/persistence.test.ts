@@ -143,13 +143,13 @@ describe("对话按 PDF 附件 key 持久化", function () {
     expect(JSON.parse(raw).schemaVersion).to.equal(CONVERSATION_SCHEMA_VERSION);
 
     const reloaded = await loadConversationDocument(key);
-    const active = reloaded.document.conversations.find(
+    const active = reloaded.document!.conversations.find(
       (conversation: Conversation) =>
-        conversation.id === reloaded.document.activeConversationId,
-    );
+        conversation.id === reloaded.document!.activeConversationId,
+    )!;
 
     expect(reloaded.status).to.equal("loaded");
-    expect(reloaded.document.conversations).to.have.lengthOf(2);
+    expect(reloaded.document!.conversations).to.have.lengthOf(2);
     expect(active.carryFullText).to.equal(true);
     expect(active.modelByProfile).to.deep.equal({
       "profile-1": "model-1",
@@ -180,8 +180,8 @@ describe("对话按 PDF 附件 key 持久化", function () {
     const second = await loadConversationDocument(secondKey);
     const absent = await loadConversationDocument(testKey());
 
-    expect(first.document.conversations[0].title).to.equal("第一份");
-    expect(second.document.conversations[0].title).to.equal("第二份");
+    expect(first.document!.conversations[0].title).to.equal("第一份");
+    expect(second.document!.conversations[0].title).to.equal("第二份");
     expect(absent.status).to.equal("absent");
     expect(absent.document).to.equal(null);
   });

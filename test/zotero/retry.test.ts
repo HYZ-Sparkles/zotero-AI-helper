@@ -121,8 +121,8 @@ function answer(content: string): AnswerTurn {
 
 function sseResponse(content: string): Response {
   const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
+  const stream = new ReadableStream({
+    start(controller: ReadableStreamDefaultController) {
       controller.enqueue(
         encoder.encode(
           `data: ${JSON.stringify({
@@ -144,8 +144,8 @@ function sseResponse(content: string): Response {
 function slowResponse(signal: AbortSignal | undefined): Response {
   const encoder = new TextEncoder();
   const abort = () => new DOMException("aborted", "AbortError");
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
+  const stream = new ReadableStream({
+    start(controller: ReadableStreamDefaultController) {
       controller.enqueue(
         encoder.encode(
           `data: ${JSON.stringify({
@@ -301,7 +301,7 @@ function mountBody(win: any): HTMLElement {
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
   host.append(wrap, composer);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
   return host;
 }
 

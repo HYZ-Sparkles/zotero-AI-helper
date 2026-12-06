@@ -73,8 +73,8 @@ function documentOf(conversation: Conversation): ConversationDocument {
 
 function streamResponse(): Response {
   const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
+  const stream = new ReadableStream({
+    start(controller: ReadableStreamDefaultController) {
       for (const payload of [
         {
           choices: [{ index: 0, delta: { content: "注意力机制是加权求和。" } }],
@@ -184,7 +184,7 @@ describe("AI 对话标题", function () {
     const read = await loadConversationDocument(key);
 
     expect(read.status).to.equal("loaded");
-    const stored = read.document.conversations[0];
+    const stored = read.document!.conversations[0];
     expect(stored.title).to.equal("注意力机制入门");
     expect(stored.titleSource).to.equal("ai");
     expect(stored.turns).to.have.length(2);
@@ -222,13 +222,15 @@ describe("AI 对话标题", function () {
     await writeConversationDocument(key, document);
     const read = await loadConversationDocument(key);
 
-    expect(read.document.conversations[0].title).to.equal("什么是注意力机制？");
-    expect(read.document.conversations[0].titleSource).to.equal("temp");
+    expect(read.document!.conversations[0].title).to.equal(
+      "什么是注意力机制？",
+    );
+    expect(read.document!.conversations[0].titleSource).to.equal("temp");
   });
 
   it("标题在途时手动改名，晚到的 AI 标题被丢弃且文件仍是手动标题", async function () {
     const key = testKey();
-    let release: (() => void) | null = null;
+    let release: (() => void) | undefined;
     const routed = routedTransport(
       () =>
         new Promise<Response>((resolve) => {
@@ -257,7 +259,7 @@ describe("AI 对话标题", function () {
     await writeConversationDocument(key, renamed);
     const read = await loadConversationDocument(key);
 
-    expect(read.document.conversations[0].title).to.equal("我的标题");
-    expect(read.document.conversations[0].titleSource).to.equal("manual");
+    expect(read.document!.conversations[0].title).to.equal("我的标题");
+    expect(read.document!.conversations[0].titleSource).to.equal("manual");
   });
 });

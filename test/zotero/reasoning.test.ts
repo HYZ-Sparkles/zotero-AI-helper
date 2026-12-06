@@ -163,7 +163,7 @@ function mountProbe(win: any): Probe {
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
   host.append(wrap, composer);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
 
   const renderThread = createThread(thread);
   const renderComposer = createComposer(composer, {
@@ -220,7 +220,7 @@ async function ensureStyles(doc: Document): Promise<void> {
       return new Promise<void>((resolve) => {
         link.addEventListener("load", () => resolve(), { once: true });
         link.addEventListener("error", () => resolve(), { once: true });
-        doc.documentElement.append(link);
+        doc.documentElement!.append(link);
       });
     }),
   );
@@ -444,7 +444,7 @@ describe("思考过程与用量透明", function () {
       await writeConversationDocument(key, document);
 
       const reloaded = await loadConversationDocument(key);
-      const restored = reloaded.document.conversations[0];
+      const restored = reloaded.document!.conversations[0];
       expect(reloaded.status).to.equal("loaded");
       expect(restored.turns[1]).to.deep.equal(answer);
 
@@ -474,8 +474,8 @@ describe("思考过程与用量透明", function () {
   describe("两类 reasoning 字段在真实 Zotero 里归一化", function () {
     function streamOf(payloads: unknown[]): Response {
       const encoder = new TextEncoder();
-      const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
+      const stream = new ReadableStream({
+        start(controller: ReadableStreamDefaultController) {
           for (const payload of payloads) {
             controller.enqueue(
               encoder.encode(`data: ${JSON.stringify(payload)}\n\n`),

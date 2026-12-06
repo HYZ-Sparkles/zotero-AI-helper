@@ -46,7 +46,7 @@ describe("侧边栏并发挂载（Seam 2a）", function () {
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
     host.append(wrap, composer);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
     return host;
   }
 
@@ -102,7 +102,7 @@ describe("侧边栏并发挂载（Seam 2a）", function () {
     body?.remove();
     body = null;
     const styles = win.document.querySelectorAll("link[data-zah-style]");
-    for (const style of Array.from(styles)) {
+    for (const style of Array.from<Element>(styles)) {
       style.remove();
     }
   });

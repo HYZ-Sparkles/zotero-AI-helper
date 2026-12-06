@@ -113,7 +113,7 @@ function mountProbe(win: any): Probe {
   composer.setAttribute("data-zah", "composer");
   host.append(thread, composer);
   body.append(host);
-  doc.documentElement.append(body);
+  doc.documentElement!.append(body);
 
   const renderThread = createThread(thread);
   let removals = 0;
@@ -155,7 +155,7 @@ function mountBody(win: any): HTMLElement {
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
   host.append(wrap, composer);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
   return host;
 }
 
@@ -315,7 +315,7 @@ describe("划选「问 AI」的输入草稿材料", function () {
     } finally {
       handle?.dispose();
       mounted.remove();
-      for (const style of Array.from(
+      for (const style of Array.from<Element>(
         win.document.querySelectorAll("link[data-zah-style]"),
       )) {
         style.remove();

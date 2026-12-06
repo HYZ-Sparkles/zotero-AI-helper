@@ -43,7 +43,7 @@ async function loadBaseCss(doc: Document): Promise<HTMLLinkElement> {
       () => reject(new Error(`base.css 加载失败：${href}`)),
       { once: true },
     );
-    doc.documentElement.append(link);
+    doc.documentElement!.append(link);
   });
   expect(link.sheet, "base.css 未在主窗口生效").to.exist;
   await Zotero.Promise.delay(100);
@@ -102,7 +102,7 @@ function mountProbe(win: any, enableFix: boolean): Probe {
   sibling.textContent = "其他插件 / Info / Notes section 探针";
 
   pane.append(section, sibling);
-  doc.documentElement.append(pane);
+  doc.documentElement!.append(pane);
   return {
     pane,
     sibling,

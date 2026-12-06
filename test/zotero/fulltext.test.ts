@@ -143,7 +143,7 @@ describe("携带全文（Seam 2a）", function () {
       handlers: { setCarryFullText?: (next: boolean) => void } = {},
     ): HTMLElement {
       const host = win.document.createElement("div");
-      win.document.documentElement.append(host);
+      win.document.documentElement!.append(host);
       const render = createComposer(host, {
         onDraft() {},
         onSend() {},

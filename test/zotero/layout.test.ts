@@ -131,7 +131,7 @@ function mountProbe(win: any, width: number): Probe {
   composer.setAttribute("data-zah", "composer");
 
   host.append(wrap, composer);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
 
   let sends = 0;
   const renderThread = createThread(thread);
@@ -172,7 +172,7 @@ function ensureStyles(doc: Document): Promise<void> {
       link.addEventListener("load", () => resolve(), { once: true });
       link.addEventListener("error", () => resolve(), { once: true });
     });
-    doc.documentElement.append(link);
+    doc.documentElement!.append(link);
     return loaded;
   });
   return Promise.all(loads).then(() => undefined);
@@ -231,7 +231,9 @@ describe("侧边栏布局与键盘", function () {
       try {
         probe.render(panelState(""));
         const threadRect = rectOf(probe.thread);
-        const overflowing = Array.from(probe.thread.querySelectorAll("*"))
+        const overflowing = Array.from<Element>(
+          probe.thread.querySelectorAll("*"),
+        )
           .filter(
             (node) =>
               rectOf(node).right > threadRect.right + 1 ||
@@ -264,7 +266,7 @@ describe("侧边栏布局与键盘", function () {
           "pre, table, .zah-md-scroll, .katex-display",
         );
         expect(scrollers.length, "示例回答未渲染出排版元素").to.be.at.least(4);
-        for (const element of Array.from(scrollers)) {
+        for (const element of Array.from<Element>(scrollers)) {
           const rect = rectOf(element);
           expect(
             rect.right,
@@ -300,7 +302,7 @@ describe("侧边栏布局与键盘", function () {
         ).to.equal("未配置模型，点击配置");
         // 空态文案是操作指引：允许折行，否则窄栏会变成「未配置模型，点击…」。
         expect(
-          getComputedStyle(button).whiteSpace,
+          win.getComputedStyle(button).whiteSpace,
           `${width}px 空态按钮仍禁止折行，长文案会被省略号截断`,
         ).to.equal("normal");
         expect(

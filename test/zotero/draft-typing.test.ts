@@ -108,7 +108,7 @@ describe("输入草稿不重建对话区（Seam 2a）", function () {
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
     host.append(wrap, composer);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
     return host;
   }
 

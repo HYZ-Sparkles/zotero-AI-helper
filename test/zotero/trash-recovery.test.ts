@@ -193,21 +193,21 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     );
 
     const loaded = await loadConversationDocument(key);
-    const trashed = trashConversation(trashInput(loaded.document, active.id));
+    const trashed = trashConversation(trashInput(loaded.document!, active.id));
     await writeConversationDocument(key, trashed);
 
     const reloaded = await loadConversationDocument(key);
-    const hidden = reloaded.document.conversations.filter(
+    const hidden = reloaded.document!.conversations.filter(
       (conversation: Conversation) => !conversation.deletedAt,
     );
     expect(hidden.map((conversation: Conversation) => conversation.id)).to.eql([
       older.id,
     ]);
-    expect(reloaded.document.activeConversationId).to.equal(older.id);
-    const deleted = reloaded.document.conversations.find(
+    expect(reloaded.document!.activeConversationId).to.equal(older.id);
+    const deleted = reloaded.document!.conversations.find(
       (conversation: Conversation) => conversation.id === active.id,
     );
-    expect(deleted.deletedAt).to.be.a("number");
+    expect(deleted!.deletedAt).to.be.a("number");
   });
 
   it("回收站里的唯一对话被删后新建空对话，而不是停在已删对话上", function () {
@@ -239,15 +239,15 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     await writeConversationDocument(
       key,
       restoreConversation({
-        document: loaded.document,
+        document: loaded.document!,
         conversationId: trashed.id,
       }),
     );
 
     const reloaded = await loadConversationDocument(key);
-    expect(reloaded.document.conversations).to.have.lengthOf(1);
-    expect(reloaded.document.conversations[0].deletedAt).to.equal(undefined);
-    expect(reloaded.document.conversations[0].turns).to.have.lengthOf(1);
+    expect(reloaded.document!.conversations).to.have.lengthOf(1);
+    expect(reloaded.document!.conversations[0].deletedAt).to.equal(undefined);
+    expect(reloaded.document!.conversations[0].turns).to.have.lengthOf(1);
   });
 
   it("彻底删除按提问次数归还引用，只有无引用图片文件被清理", async function () {
@@ -302,7 +302,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     const loaded = await loadConversationDocument(key);
     const outcome = await purgeConversationAssets({
       attachmentKey: key,
-      document: loaded.document,
+      document: loaded.document!,
       conversationId: gone.id,
     });
     await writeConversationDocument(key, outcome.document);
@@ -311,10 +311,10 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     expect(await IOUtils.exists(imageFilePath(shared))).to.equal(true);
 
     const reloaded = await loadConversationDocument(key);
-    expect(reloaded.document.conversations).to.have.lengthOf(1);
-    expect(reloaded.document.images?.[shared].referenceCount).to.equal(1);
-    expect(reloaded.document.images?.[only]).to.equal(undefined);
-    expect(reloaded.document.fullTexts?.["trash-full-text"]).to.equal(
+    expect(reloaded.document!.conversations).to.have.lengthOf(1);
+    expect(reloaded.document!.images?.[shared].referenceCount).to.equal(1);
+    expect(reloaded.document!.images?.[only]).to.equal(undefined);
+    expect(reloaded.document!.fullTexts?.["trash-full-text"]).to.equal(
       undefined,
     );
   });
@@ -362,7 +362,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     const loaded = await loadConversationDocument(key);
     const outcome = await purgeConversationAssets({
       attachmentKey: key,
-      document: loaded.document,
+      document: loaded.document!,
       conversationId: "conversation-gone",
     });
     await writeConversationDocument(key, outcome.document);
@@ -400,7 +400,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
 
     const loaded = await loadConversationDocument(key);
 
-    expect(loaded.document.conversations.map((item) => item.id)).to.eql([
+    expect(loaded.document!.conversations.map((item) => item.id)).to.eql([
       recent.id,
     ]);
     expect(await IOUtils.exists(imageFilePath(expiredImage))).to.equal(false);
@@ -568,7 +568,7 @@ describe("对话回收站、数据清理与损坏恢复", function () {
     const doc: Document = win.document;
     const anchor = doc.createElement("button");
     anchor.textContent = "对话标题";
-    doc.documentElement.append(anchor);
+    doc.documentElement!.append(anchor);
 
     const restored: string[] = [];
     const purged: string[] = [];
@@ -614,23 +614,23 @@ describe("对话回收站、数据清理与损坏恢复", function () {
       footer?.click();
 
       const trashRows = () =>
-        Array.from(
-          popover()?.querySelectorAll<HTMLElement>(".zah-trash-item") ?? [],
+        Array.from<HTMLElement>(
+          popover()?.querySelectorAll(".zah-trash-item") ?? [],
         );
       expect(trashRows()).to.have.lengthOf(2);
       const meta = trashRows()[0].querySelector(".zah-conversation-time");
       expect(meta?.textContent).to.contain("删除于");
       expect(meta?.textContent).to.contain("还有 27 天到期");
 
-      const restoreButton = Array.from(
-        trashRows()[0].querySelectorAll<HTMLElement>("button"),
+      const restoreButton = Array.from<HTMLElement>(
+        trashRows()[0].querySelectorAll("button"),
       ).find((button) => button.textContent === RESTORE_LABEL);
       restoreButton?.click();
       expect(restored).to.eql(["trashed-1"]);
       expect(trashRows()).to.have.lengthOf(1);
 
-      const purgeButton = Array.from(
-        trashRows()[0].querySelectorAll<HTMLElement>("button"),
+      const purgeButton = Array.from<HTMLElement>(
+        trashRows()[0].querySelectorAll("button"),
       ).find((button) => button.textContent === PURGE_LABEL);
       purgeButton?.click();
       expect(purged).to.eql(["trashed-2"]);

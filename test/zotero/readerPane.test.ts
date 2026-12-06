@@ -88,7 +88,7 @@ describe("阅读器的上下文面板里的 AI Helper section", function () {
     await parent.saveTx();
 
     filePath = PathUtils.join(
-      PathUtils.tempDir,
+      (PathUtils as any).tempDir,
       `zah-reader-pane-${Date.now()}.pdf`,
     );
     await IOUtils.write(filePath, decodeBase64(win, PDF_BASE64));
@@ -129,7 +129,7 @@ describe("阅读器的上下文面板里的 AI Helper section", function () {
     )) as HTMLElement;
 
     const paneParent = itemDetails.querySelector("#zotero-view-item") as any;
-    const panesAbove = Array.from(paneParent.children).filter(
+    const panesAbove = Array.from<Element>(paneParent.children).filter(
       (child: Element) =>
         !(child as HTMLElement).hidden &&
         child.compareDocumentPosition(section) &

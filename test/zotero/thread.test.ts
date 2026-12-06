@@ -95,7 +95,7 @@ function mountProbe(win: any): Probe {
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   wrap.append(thread);
-  doc.documentElement.append(wrap);
+  doc.documentElement!.append(wrap);
 
   const renderThread = createThread(thread);
   return {

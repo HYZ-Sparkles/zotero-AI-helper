@@ -16,7 +16,8 @@ describe("AI Helper 侧载冒烟", function () {
 
   it("Reader section 已注册且带 sidenav 入口", function () {
     const instance = pluginInstance();
-    const options = Zotero.ItemPaneManager.customSectionData.options;
+    const options: any[] =
+      (Zotero.ItemPaneManager as any).customSectionData?.options ?? [];
     const registered = options.filter(
       (option: any) => option.pluginID === instance.data.config.addonID,
     );

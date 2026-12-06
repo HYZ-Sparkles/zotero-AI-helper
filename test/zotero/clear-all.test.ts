@@ -126,7 +126,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
     host.append(wrap, composer);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
     return host;
   }
 
@@ -177,7 +177,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
     body = null;
     await IOUtils.remove(conversationFilePath(key), { ignoreAbsent: true });
     const styles = win.document.querySelectorAll("link[data-zah-style]");
-    for (const style of Array.from(styles)) {
+    for (const style of Array.from<Element>(styles)) {
       style.remove();
     }
   });
@@ -209,7 +209,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
       body.querySelector<HTMLButtonElement>(".zah-model-button");
     expect(modelButton, "输入区缺少模型按钮").to.exist;
     modelButton?.click();
-    const menuItem = win.document.querySelector<HTMLElement>(
+    const menuItem = (win.document as Document).querySelector<HTMLElement>(
       ".zah-model-menu .zah-menu-item",
     );
     expect(menuItem, "模型菜单没有可选项").to.exist;

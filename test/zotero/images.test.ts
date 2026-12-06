@@ -304,7 +304,7 @@ describe("图片处理与输入区（Seam 2a）", function () {
     function mountComposer(onFiles: (files: File[]) => void): HTMLElement {
       const doc = mainWindow().document;
       const root = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-      doc.documentElement.append(root);
+      doc.documentElement!.append(root);
       createComposer(root, {
         onDraft: () => {},
         onSend: () => {},
@@ -374,7 +374,7 @@ describe("图片处理与输入区（Seam 2a）", function () {
     it("可发送的图片不显示遮罩，被剥落的图片显示遮罩与一行提示", function () {
       const win = mainWindow();
       const root = win.document.createElementNS(XHTML_NS, "div") as HTMLElement;
-      win.document.documentElement.append(root);
+      win.document.documentElement!.append(root);
       const removed: string[] = [];
       const render = createImageChips(root, {
         thumbnail: async () => "data:image/png;base64,AAAA",

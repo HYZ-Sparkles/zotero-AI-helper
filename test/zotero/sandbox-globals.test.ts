@@ -94,7 +94,7 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
     host.append(wrap, composer);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
     return host;
   }
 
@@ -147,7 +147,7 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
       key = "";
     }
     const styles = win.document.querySelectorAll("link[data-zah-style]");
-    for (const style of Array.from(styles)) {
+    for (const style of Array.from<Element>(styles)) {
       style.remove();
     }
   });

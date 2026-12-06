@@ -69,7 +69,7 @@ describe("Reader section 的父条目场景（Seam 2a）", function () {
     await parent.saveTx();
 
     filePath = PathUtils.join(
-      PathUtils.tempDir,
+      (PathUtils as any).tempDir,
       `zah-section-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`,
     );
     await IOUtils.writeUTF8(
@@ -122,7 +122,7 @@ describe("Reader section 的父条目场景（Seam 2a）", function () {
     sectionHost.hidden = true;
     sectionHost.append(body);
     itemDetails.append(sectionHost);
-    doc.documentElement.append(itemDetails);
+    doc.documentElement!.append(itemDetails);
     host = itemDetails;
 
     expect(body.closest("item-details")).to.equal(itemDetails);

@@ -97,7 +97,7 @@ describe("section 头部的入口（Seam 2a）", function () {
     await parent.saveTx();
 
     filePath = PathUtils.join(
-      PathUtils.tempDir,
+      (PathUtils as any).tempDir,
       `zah-header-entry-${Date.now()}.pdf`,
     );
     await IOUtils.write(filePath, decodeBase64(win, PDF_BASE64));
