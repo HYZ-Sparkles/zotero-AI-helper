@@ -1,5 +1,5 @@
 // Seam 2a：真实 Zotero 里的图片压缩、图片区落盘与输入区粘贴 / 选图。
-// 真实系统粘贴板、文件选择对话框、重启后的界面恢复见 docs/agents/seam2-runbook.md 的「需手工」清单。
+// 真实系统粘贴板、文件选择对话框、重启后的界面恢复用 `npm start` 人工检验。
 import { addImageRefs } from "../../src/modules/conversation/service";
 import type { ConversationDocument } from "../../src/modules/conversation/schema";
 import {
@@ -304,7 +304,7 @@ describe("图片处理与输入区（Seam 2a）", function () {
     function mountComposer(onFiles: (files: File[]) => void): HTMLElement {
       const doc = mainWindow().document;
       const root = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-      doc.documentElement.append(root);
+      doc.documentElement!.append(root);
       createComposer(root, {
         onDraft: () => {},
         onSend: () => {},
@@ -374,7 +374,7 @@ describe("图片处理与输入区（Seam 2a）", function () {
     it("可发送的图片不显示遮罩，被剥落的图片显示遮罩与一行提示", function () {
       const win = mainWindow();
       const root = win.document.createElementNS(XHTML_NS, "div") as HTMLElement;
-      win.document.documentElement.append(root);
+      win.document.documentElement!.append(root);
       const removed: string[] = [];
       const render = createImageChips(root, {
         thumbnail: async () => "data:image/png;base64,AAAA",

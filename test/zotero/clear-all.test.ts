@@ -1,5 +1,5 @@
 // Seam 2a：清空全部对话后已挂载的侧边栏回到空状态，后续写盘不再把已删对话写回。
-// 真实重启后的现场核对见 docs/agents/seam2/trash.md（偏好面板的清空入口已由 #29 移除）。
+// 真实重启后的现场核对用 `npm start` 人工检验（偏好面板的清空入口已由 #29 移除）。
 import type {
   AnswerTurn,
   Conversation,
@@ -29,10 +29,11 @@ import {
   writeProfiles,
 } from "../../src/modules/profiles/store";
 import {
-  mountPanel,
-  resetPanelsAfterClearAll,
-  type PanelHandle,
-} from "../../src/modules/ui/panel";
+  mountSidebar,
+  resetSidebarsAfterClearAll,
+  type SidebarHandle,
+} from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 
@@ -50,7 +51,7 @@ function question(): QuestionTurn {
     id: "question-clear",
     text: "清空前提出的问题",
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: "profile-clear",
     modelId: "model-clear",
   };
@@ -108,16 +109,13 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
   let key = "";
   let original: Profiles;
   let originalLastProfileId = "";
-  let handle: PanelHandle | null = null;
+  let handle: SidebarHandle | null = null;
   let body: HTMLElement | null = null;
   let hadAddonGlobal = false;
 
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
-    const host = doc.createElement("div");
-    host.className = "zah-panel";
-    host.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const host = createSidebarHost(doc);
     const wrap = doc.createElement("div");
     wrap.className = "zah-thread-wrap";
     const thread = doc.createElement("div");
@@ -128,7 +126,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
     host.append(wrap, composer);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
     return host;
   }
 
@@ -179,7 +177,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
     body = null;
     await IOUtils.remove(conversationFilePath(key), { ignoreAbsent: true });
     const styles = win.document.querySelectorAll("link[data-zah-style]");
-    for (const style of Array.from(styles)) {
+    for (const style of Array.from<Element>(styles)) {
       style.remove();
     }
   });
@@ -189,7 +187,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
     await writeConversationDocument(key, documentOf(conversation()));
 
     body = mountBody();
-    handle = await mountPanel({
+    handle = await mountSidebar({
       body,
       attachmentKey: key,
       libraryID: 1,
@@ -201,7 +199,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
     expect(body.querySelectorAll(".zah-question")).to.have.length(1);
 
     await clearAllConversations();
-    resetPanelsAfterClearAll();
+    resetSidebarsAfterClearAll();
 
     expect(body.querySelectorAll(".zah-question")).to.have.length(0);
     expect(body.querySelector(".zah-empty"), "未回到空对话").to.exist;
@@ -211,7 +209,7 @@ describe("清空全部对话后的侧边栏（Seam 2a）", function () {
       body.querySelector<HTMLButtonElement>(".zah-model-button");
     expect(modelButton, "输入区缺少模型按钮").to.exist;
     modelButton?.click();
-    const menuItem = win.document.querySelector<HTMLElement>(
+    const menuItem = (win.document as Document).querySelector<HTMLElement>(
       ".zah-model-menu .zah-menu-item",
     );
     expect(menuItem, "模型菜单没有可选项").to.exist;

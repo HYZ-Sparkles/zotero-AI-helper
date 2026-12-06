@@ -15,7 +15,7 @@ import { emptyConversationDocument } from "../../src/modules/conversation/store"
 import { stripImages } from "../../src/modules/pipeline/requestBuilder";
 import { unsentHint } from "../../src/modules/ui/imageChips";
 import { draftImageChips } from "../../src/modules/ui/composer";
-import { derivePanelState } from "../../src/modules/ui/state";
+import { deriveSidebarState } from "../../src/modules/ui/state";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import type { ImageRef } from "../../src/modules/pipeline/requestBuilder";
@@ -268,7 +268,7 @@ describe("多模态请求", () => {
     await runAsk({
       model: multimodalModel,
       images: imageRefs("hash-a", "hash-b"),
-      context: { imageHashes: ["hash-a", "hash-b"], carryFullText: false },
+      material: { imageHashes: ["hash-a", "hash-b"], carryFullText: false },
       transport,
     });
 
@@ -285,7 +285,7 @@ describe("多模态请求", () => {
     ]);
   });
 
-  it("每条历史提问只回放自己携带的图片", async () => {
+  it("每条先前的提问只回放自己携带的图片", async () => {
     const conversation = emptyConversation({
       turns: [
         {
@@ -293,7 +293,7 @@ describe("多模态请求", () => {
           id: "q1",
           text: "第一问",
           createdAt: 1,
-          context: { imageHashes: ["hash-a"], carryFullText: false },
+          material: { imageHashes: ["hash-a"], carryFullText: false },
           profileId: defaultProfile.id,
           modelId: defaultModel.id,
         } satisfies QuestionTurn,
@@ -312,7 +312,7 @@ describe("多模态请求", () => {
       conversation,
       model: multimodalModel,
       images: imageRefs("hash-a", "hash-b"),
-      context: { imageHashes: ["hash-b"], carryFullText: false },
+      material: { imageHashes: ["hash-b"], carryFullText: false },
       transport,
     });
 
@@ -326,7 +326,7 @@ describe("多模态请求", () => {
     expect(messages[2]).toEqual({ role: "assistant", content: "第一答" });
   });
 
-  it("非多模态模型的历史图片在请求组装层被剥落，提问文字保持不变", async () => {
+  it("非多模态模型的先前的图片在请求组装层被剥落，提问文字保持不变", async () => {
     const conversation = emptyConversation({
       turns: [
         {
@@ -334,7 +334,7 @@ describe("多模态请求", () => {
           id: "q1",
           text: "第一问",
           createdAt: 1,
-          context: { imageHashes: ["hash-a"], carryFullText: false },
+          material: { imageHashes: ["hash-a"], carryFullText: false },
           profileId: defaultProfile.id,
           modelId: defaultModel.id,
         } satisfies QuestionTurn,
@@ -348,7 +348,7 @@ describe("多模态请求", () => {
       conversation,
       model: defaultModel,
       images: imageRefs("hash-a", "hash-b"),
-      context: { imageHashes: ["hash-b"], carryFullText: false },
+      material: { imageHashes: ["hash-b"], carryFullText: false },
       transport,
     });
 
@@ -372,7 +372,7 @@ describe("多模态请求", () => {
         extraParams: { stream: false, top_k: 5 },
       },
       images: imageRefs("hash-a"),
-      context: { imageHashes: ["hash-a"], carryFullText: false },
+      material: { imageHashes: ["hash-a"], carryFullText: false },
       transport,
     });
 
@@ -433,13 +433,13 @@ const imageQuestion: QuestionTurn = {
   id: "q1",
   text: "这张图说明了什么？",
   createdAt: 1,
-  context: { imageHashes: ["hash-a"], carryFullText: false },
+  material: { imageHashes: ["hash-a"], carryFullText: false },
   profileId: defaultProfile.id,
   modelId: "model-vision",
 };
 
 function viewState(multimodalModelId: string) {
-  return derivePanelState({
+  return deriveSidebarState({
     conversation: emptyConversation({
       modelByProfile: { [defaultProfile.id]: multimodalModelId },
       turns: [imageQuestion],
@@ -475,7 +475,7 @@ function viewState(multimodalModelId: string) {
 }
 
 describe("图片在界面状态里的可发送性", () => {
-  it("多模态模型下草稿与历史图片都可发送，字节数来自图片条目", () => {
+  it("多模态模型下输入草稿与先前的图片都可发送，字节数来自图片条目", () => {
     const state = viewState("model-vision");
     const question = state.turns[0];
 

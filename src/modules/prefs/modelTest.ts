@@ -5,7 +5,7 @@ import {
   PipelineError,
 } from "../pipeline/errors";
 import { httpTransport } from "../pipeline/httpTransport";
-import { completeOnce, connectionTestBody } from "../pipeline/nonStreaming";
+import { completeOnce, modelTestBody } from "../pipeline/nonStreaming";
 import { chatCompletionsURL } from "../pipeline/requestBuilder";
 import type { Transport } from "../pipeline/transport";
 import { resolveModel } from "../profiles/resolve";
@@ -17,12 +17,12 @@ import {
   upsertModel,
 } from "../profiles/schema";
 
-export const DIAGNOSTICS_GUIDANCE =
+export const MODEL_TEST_GUIDANCE =
   "尚未配置模型：请先新建供应商配置、填写接口地址与密钥，保存后添加模型";
 export const NO_KEY_REPORT = "尚未设置密钥：请先填写密钥并保存";
 
 /** 接口只返回 id 时，其余能力按插件默认值保守处理。 */
-export interface RemoteModel {
+export interface ModelListEntry {
   id: string;
   displayName?: string;
   contextWindow?: number;
@@ -36,12 +36,12 @@ export function modelsURL(profile: Profile): string {
   return `${base}/models`;
 }
 
-export function parseModelList(payload: unknown): RemoteModel[] {
+export function parseModelList(payload: unknown): ModelListEntry[] {
   const entries = (payload as { data?: unknown } | null)?.data;
   if (!Array.isArray(entries)) {
     return [];
   }
-  const models: RemoteModel[] = [];
+  const models: ModelListEntry[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") {
@@ -53,7 +53,7 @@ export function parseModelList(payload: unknown): RemoteModel[] {
       continue;
     }
     seen.add(id);
-    const model: RemoteModel = {
+    const model: ModelListEntry = {
       id,
       multimodal:
         Array.isArray(raw.modalities?.input) &&
@@ -76,14 +76,14 @@ export function parseModelList(payload: unknown): RemoteModel[] {
   return models;
 }
 
-export function modelFromRemote(remote: RemoteModel): Model {
+export function modelFromListEntry(entry: ModelListEntry): Model {
   const model = createModel({
-    modelName: remote.id,
-    displayName: remote.displayName,
-    contextWindow: remote.contextWindow,
-    multimodal: remote.multimodal,
+    modelName: entry.id,
+    displayName: entry.displayName,
+    contextWindow: entry.contextWindow,
+    multimodal: entry.multimodal,
   });
-  model.showReasoning = remote.showReasoning;
+  model.showReasoning = entry.showReasoning;
   return model;
 }
 
@@ -94,10 +94,10 @@ export interface AddModelsOutcome {
 }
 
 /** 稳定的接口模型名即去重键：已存在的模型不重复创建。 */
-export function addRemoteModels(
+export function addFromModelList(
   document: ProfilesDocument,
   profileId: string,
-  remotes: RemoteModel[],
+  entries: ModelListEntry[],
 ): AddModelsOutcome {
   const known = new Set(
     modelsOf(document, profileId).map((model) => model.modelName),
@@ -105,13 +105,13 @@ export function addRemoteModels(
   const added: Model[] = [];
   const skipped: string[] = [];
   let next = document;
-  for (const remote of remotes) {
-    if (known.has(remote.id)) {
-      skipped.push(remote.id);
+  for (const entry of entries) {
+    if (known.has(entry.id)) {
+      skipped.push(entry.id);
       continue;
     }
-    known.add(remote.id);
-    const model = modelFromRemote(remote);
+    known.add(entry.id);
+    const model = modelFromListEntry(entry);
     next = upsertModel(next, profileId, model);
     added.push(model);
   }
@@ -119,7 +119,7 @@ export function addRemoteModels(
 }
 
 /** 所选配置被删除时按「上次使用 → 第一个有效配置」回退。 */
-export function profileForDiagnostics(
+export function profileForModelTest(
   document: ProfilesDocument,
   profileId: string,
   lastProfileId: string,
@@ -148,11 +148,11 @@ export function formatAddReport(added: number, skipped: number): string {
     : `已添加 ${added} 个模型`;
 }
 
-export function formatConnectionSuccess(
+export function formatModelTestSuccess(
   modelLabel: string,
   elapsedMs: number,
 ): string {
-  return `连接成功：${modelLabel}，耗时 ${elapsedMs} ms`;
+  return `测试通过：${modelLabel}，耗时 ${elapsedMs} ms`;
 }
 
 /** 摘要里已含状态码时不重复追加。 */
@@ -168,7 +168,7 @@ export function formatFailure(
   return `${prefix}：${errorText}${suffix}`;
 }
 
-export interface DiagnosticsInput {
+export interface ModelTestInput {
   document: ProfilesDocument;
   profileId: string;
   lastProfileId: string;
@@ -181,21 +181,21 @@ export type FetchModelsReport =
   | {
       status: "ok";
       profileId: string;
-      models: RemoteModel[];
+      models: ModelListEntry[];
       existing: string[];
     }
   | { status: "error"; text: string };
 
 export async function fetchModelsForProfile(
-  input: DiagnosticsInput,
+  input: ModelTestInput,
 ): Promise<FetchModelsReport> {
-  const profile = profileForDiagnostics(
+  const profile = profileForModelTest(
     input.document,
     input.profileId,
     input.lastProfileId,
   );
   if (!profile) {
-    return { status: "error", text: DIAGNOSTICS_GUIDANCE };
+    return { status: "error", text: MODEL_TEST_GUIDANCE };
   }
   if (!profile.baseURL.trim()) {
     return { status: "error", text: "请先填写接口地址并保存" };
@@ -252,11 +252,11 @@ function modelLabel(model: Model): string {
   return model.displayName || model.modelName;
 }
 
-export interface ConnectionTestInput extends DiagnosticsInput {
+export interface ModelTestRunInput extends ModelTestInput {
   now?: () => number;
 }
 
-export interface ConnectionTestReport {
+export interface ModelTestReport {
   ok: boolean;
   text: string;
   parameterIncompatible: boolean;
@@ -265,10 +265,10 @@ export interface ConnectionTestReport {
 export const PARAMETER_INCOMPATIBILITY_HINT =
   "接口拒绝了当前生成参数，请修正后保存再手动重测";
 
-/** 用配置默认模型发一次非流式的「只回复 OK」，成功显示模型名与耗时。 */
-export async function connectionTest(
-  input: ConnectionTestInput,
-): Promise<ConnectionTestReport> {
+/** 用配置默认模型发一次非流式的「只输出 OK」，成功显示模型名与耗时。 */
+export async function modelTest(
+  input: ModelTestRunInput,
+): Promise<ModelTestReport> {
   const target = resolveModel(
     input.document,
     input.profileId,
@@ -278,7 +278,7 @@ export async function connectionTest(
   if (!target) {
     return {
       ok: false,
-      text: DIAGNOSTICS_GUIDANCE,
+      text: MODEL_TEST_GUIDANCE,
       parameterIncompatible: false,
     };
   }
@@ -291,7 +291,7 @@ export async function connectionTest(
   const outcome = await completeOnce({
     url: chatCompletionsURL(target.profile),
     apiKey: input.apiKey,
-    body: connectionTestBody(target.profile, target.model),
+    body: modelTestBody(target.profile, target.model),
     transport: input.transport,
     signal: input.signal,
   });
@@ -300,13 +300,13 @@ export async function connectionTest(
   if (outcome.status === "error") {
     return {
       ok: false,
-      text: formatFailure("连接失败", outcome.errorText, outcome.httpStatus),
+      text: formatFailure("测试失败", outcome.errorText, outcome.httpStatus),
       parameterIncompatible: outcome.parameterRejected === true,
     };
   }
   return {
     ok: true,
-    text: formatConnectionSuccess(modelLabel(target.model), elapsedMs),
+    text: formatModelTestSuccess(modelLabel(target.model), elapsedMs),
     parameterIncompatible: false,
   };
 }

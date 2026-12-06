@@ -12,7 +12,7 @@ import type {
   QuestionTurn,
 } from "../../src/modules/conversation/schema";
 import { emptyConversationDocument } from "../../src/modules/conversation/store";
-import { parseComposerCommand } from "../../src/modules/ui/composer";
+import { parseSlashCommand } from "../../src/modules/ui/composer";
 import type { ChatMessage } from "../../src/modules/pipeline/requestBuilder";
 import { normalizeAiTitle } from "../../src/modules/pipeline/title";
 import {
@@ -33,14 +33,14 @@ const NOW = 1_700_000_900_000;
 
 function question(
   text: string,
-  overrides: Partial<QuestionTurn["context"]> = {},
+  overrides: Partial<QuestionTurn["material"]> = {},
 ): QuestionTurn {
   return {
     kind: "question",
     id: `question-${text}`,
     text,
     createdAt: 1,
-    context: { imageHashes: [], carryFullText: false, ...overrides },
+    material: { imageHashes: [], carryFullText: false, ...overrides },
     profileId: defaultProfile.id,
     modelId: defaultModel.id,
   };
@@ -100,12 +100,12 @@ function documentOf(conversation: Conversation): ConversationDocument {
   };
 }
 
-describe("/retry 命令", () => {
-  it("识别 /retry 与 /retry 后带的其他文字，命令本身不是提问", () => {
-    expect(parseComposerCommand("/retry")).toEqual({ kind: "retry" });
-    expect(parseComposerCommand("  /retry  ")).toEqual({ kind: "retry" });
-    expect(parseComposerCommand("/retry again")).toEqual({ kind: "retry" });
-    expect(parseComposerCommand("/retryx")).toEqual({
+describe("/retry 快捷命令", () => {
+  it("识别 /retry 与 /retry 后带的其他文字，快捷命令本身不是提问", () => {
+    expect(parseSlashCommand("/retry")).toEqual({ kind: "retry" });
+    expect(parseSlashCommand("  /retry  ")).toEqual({ kind: "retry" });
+    expect(parseSlashCommand("/retry again")).toEqual({ kind: "retry" });
+    expect(parseSlashCommand("/retryx")).toEqual({
       kind: "unknown",
       command: "/retryx",
     });
@@ -113,10 +113,10 @@ describe("/retry 命令", () => {
 });
 
 describe("撤回最后一轮", () => {
-  it("正常的一轮被原子撤回，提问文字、选段与图片回到输入区", () => {
+  it("正常的一轮被原子撤回，提问文字、选中文字与图片回到输入区", () => {
     const first = question("第一问");
     const second = question("第二问", {
-      selection: { text: "选段二", pageLabels: [3, 4] },
+      selection: { text: "选中文字二", pageNumbers: [3, 4] },
       imageHashes: ["hash-a", "hash-b"],
     });
     const conversation = emptyConversation({
@@ -130,7 +130,7 @@ describe("撤回最后一轮", () => {
     expect(result.conversation.updatedAt).toBe(NOW);
     expect(result.draft).toEqual({
       text: "第二问",
-      selection: { text: "选段二", pageLabels: [3, 4] },
+      selection: { text: "选中文字二", pageNumbers: [3, 4] },
       imageHashes: ["hash-a", "hash-b"],
     });
     expect(conversation.turns).toHaveLength(4);
@@ -142,7 +142,7 @@ describe("撤回最后一轮", () => {
         question("慢问题"),
         answer("半截回", "stopped"),
         question("出错问题"),
-        answer("", "error", { errorText: "超过模型上下文上限" }),
+        answer("", "error", { errorText: "超过模型的上下文窗口" }),
       ],
     });
 
@@ -235,7 +235,7 @@ describe("撤回后的标题", () => {
       model: defaultModel,
       apiKey: "sk-seam1-test-key",
       question: "重新问一次",
-      attachment: { title: "论文标题", abstract: "" },
+      attachment: { title: "文献标题", abstract: "" },
       transport: recorded.transport,
       now: () => NOW,
     });

@@ -1,11 +1,11 @@
 // Seam 2a：真实 Zotero 内验证「已添加」与「添加模型」两个内部视图、拉取、勾选添加、
-// 重拉不覆盖与测试默认模型的就近反馈。真实偏好面板渲染与密钥库故障需手工核对，见 docs/agents/seam2/models.md。
+// 拉取不覆盖与测试默认模型的就近反馈。真实偏好面板渲染与密钥库故障靠 `npm start` 人工检验。
 import {
   ADD_MODELS_ID,
-  DIAGNOSTICS_STATUS_ID,
+  MODEL_TEST_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
   MODEL_VIEW_ADDED_ID,
-  MODEL_VIEW_ADD_ID,
+  MODEL_VIEW_LIST_ID,
   SHOW_ADDED_ID,
   mountModelWorkspace,
 } from "../../src/modules/prefs/modelWorkspace";
@@ -55,7 +55,7 @@ const MODELS_PAYLOAD = {
   ],
 };
 
-/** 同名模型的元数据全变了：重拉只更新远程清单，已添加模型一个字段都不许被覆盖。 */
+/** 同名模型的元数据全变了：拉取只更新模型清单，模型一个字段都不许被覆盖。 */
 const OVERWRITE_PAYLOAD = {
   object: "list",
   data: [
@@ -97,7 +97,7 @@ function chatResponse(content: string): Response {
         message: {
           role: "assistant",
           content,
-          reasoning_content: "非流式思考，应被丢弃。",
+          reasoning_content: "非流式思考过程，应被丢弃。",
         },
         finish_reason: "stop",
       },
@@ -136,9 +136,9 @@ async function until(
 }
 
 function exactButton(root: ParentNode, text: string): HTMLButtonElement {
-  const found = Array.from(root.querySelectorAll("button")).find(
-    (button) => (button.textContent ?? "").trim() === text,
-  );
+  const found = Array.from<HTMLButtonElement>(
+    root.querySelectorAll("button"),
+  ).find((button) => (button.textContent ?? "").trim() === text);
   expect(found, `缺少「${text}」按钮`).to.exist;
   return found!;
 }
@@ -190,8 +190,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       now?: () => number;
       profileId?: () => string;
       creating?: () => boolean;
-      profileDraftDirty?: () => boolean;
-      resolveProfileDraft?: () => Promise<boolean>;
+      profileEditDirty?: () => boolean;
+      resolveProfileEdit?: () => Promise<boolean>;
       detailLog?: boolean[];
       dirty?: () => boolean;
       revisions?: SavedRevisions;
@@ -203,18 +203,18 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     const slot = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
     slot.id = "zah-models-slot";
     const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    status.id = DIAGNOSTICS_STATUS_ID;
+    status.id = MODEL_TEST_STATUS_ID;
     status.className = "zah-pref-status";
     status.setAttribute("role", "status");
     host.append(slot, status);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
 
     const workspaceHost: ModelWorkspaceHost = {
       profileId: options.profileId ?? (() => profileId),
       creating: options.creating ?? (() => false),
       document: () => document,
-      profileDraftDirty: options.profileDraftDirty,
-      resolveProfileDraft: options.resolveProfileDraft,
+      profileEditDirty: options.profileEditDirty,
+      resolveProfileEdit: options.resolveProfileEdit,
       dirty: options.dirty ?? (() => false),
       revisions: options.revisions ?? revisions,
       onDocumentChanged: (next, changedProfileId) => {
@@ -257,7 +257,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
         button!.click();
       },
       showView: (view: "added" | "add") => {
-        const id = view === "added" ? MODEL_VIEW_ADDED_ID : MODEL_VIEW_ADD_ID;
+        const id = view === "added" ? MODEL_VIEW_ADDED_ID : MODEL_VIEW_LIST_ID;
         expect(viewButton(id), `缺少视图切换按钮 ${id}`).to.exist;
         viewButton(id)!.click();
       },
@@ -360,7 +360,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     probe = mountProbe(responder);
 
     const rows = probe.addedRows();
-    expect(rows, "已添加视图没有列出已添加模型").to.have.lengthOf(1);
+    expect(rows, "已添加视图没有列出模型").to.have.lengthOf(1);
     const text = rows[0].textContent ?? "";
     expect(text).to.contain("Seeded");
     expect(text).to.contain("seam2-seed · 128K");
@@ -372,8 +372,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "已添加行没有可见徽标",
     ).to.be.greaterThan(0);
     expect(
-      Array.from(rows[0].querySelectorAll(".zah-badge")).map((badge) =>
-        (badge.textContent ?? "").trim(),
+      Array.from<HTMLElement>(rows[0].querySelectorAll(".zah-badge")).map(
+        (badge) => (badge.textContent ?? "").trim(),
       ),
       "能力信息没有直接可见",
     ).to.deep.equal(["默认", "未验证", "图片", "思考"]);
@@ -385,7 +385,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     ).to.not.exist;
     expect(probe.host.querySelector(".zah-pager"), "已添加视图不应有分页").to
       .not.exist;
-    expect(probe.rows(), "已添加视图渲染了远程清单行").to.have.lengthOf(0);
+    expect(probe.rows(), "已添加视图渲染了模型清单行").to.have.lengthOf(0);
   });
 
   it("已添加视图为空时给出「去添加模型」，切到添加视图后拉取按钮在搜索工具行右侧", function () {
@@ -429,7 +429,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(probe.slot.textContent).to.contain("还没有拉取到模型");
   });
 
-  it("按元数据拉取模型并提示显示名、窗口、多模态与可用思考档位", async function () {
+  it("按元数据拉取模型并提示显示名、窗口、多模态与思考过程档位", async function () {
     probe = mountProbe(responder);
     probe.showView("add");
     await fetchOnce();
@@ -455,7 +455,15 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(hints).to.contain("思考");
     expect(hints).to.contain("仅 ID · 能力未知");
     expect(hints).not.to.contain("不支持图片");
-    expect(hints).not.to.contain("无思考");
+    const badgeTexts = probe
+      .rows()
+      .flatMap((row) =>
+        Array.from<HTMLElement>(row.querySelectorAll(".zah-badge")),
+      )
+      .map((badge) => badge.textContent ?? "");
+    expect(badgeTexts.join(" "), "出现了否定能力徽标").not.to.match(
+      /不支持|无思考|不含图片|未声明/,
+    );
 
     const rows = probe.rows();
     const hovers = rows.map((row) => row.title);
@@ -517,13 +525,15 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(addedText).to.contain("8K");
     expect(addedText).to.contain("图片");
 
-    // 重拉：已添加的 3 个默认从添加视图隐藏，打开「显示已添加」后只读置灰。
+    // 拉取：已添加的 3 个默认从添加视图隐藏，打开「显示已添加」后只读置灰。
     probe.showView("add");
     await fetchOnce("第二次拉取反馈");
     expect(probe.status.textContent).to.equal(
       "拉取到 3 个模型，其中 3 个已添加",
     );
-    expect(probe.rows(), "添加视图默认没有隐藏已添加模型").to.have.lengthOf(0);
+    expect(probe.rows(), "添加视图默认没有隐藏已添加的模型").to.have.lengthOf(
+      0,
+    );
     expect(probe.slot.textContent).to.contain(
       "匹配的模型都已经添加过了。勾选「显示已添加」可以查看。",
     );
@@ -588,7 +598,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(rows[0].textContent).to.contain("默认");
     exactButton(rows[0], "测试");
     expect(
-      Array.from(
+      Array.from<HTMLButtonElement>(
         rows[1].querySelectorAll(".zah-model-added-actions button"),
       ).map((button) => (button.textContent ?? "").trim()),
       "非默认模型行的操作不对",
@@ -641,7 +651,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
 
     const actionsOf = (index: number) => {
       const row = probe!.addedRows()[index];
-      return Array.from(
+      return Array.from<HTMLButtonElement>(
         row.querySelectorAll(".zah-model-added-actions button"),
       ).map((button) => (button.textContent ?? "").trim());
     };
@@ -679,7 +689,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     requests = [];
     exactButton(probe.addedRows()[1], "测试").click();
     await until(
-      () => (probe!.addedRows()[1]?.textContent ?? "").includes("连接"),
+      () => /测试(通过|失败)/.test(probe!.addedRows()[1]?.textContent ?? ""),
       "新默认模型的测试反馈",
     );
     expect(requests[0].body.model, "测试没有跟随当前默认模型").to.equal(
@@ -794,7 +804,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(probe.slot.textContent).to.contain("还没有添加模型");
   });
 
-  it("打开已添加模型进详情：接口模型名只读、生成参数逐项开关、只有一条保存模型操作栏", function () {
+  it("打开模型进详情：接口模型名只读、生成参数逐项开关、只有一条保存模型操作栏", function () {
     const detailLog: boolean[] = [];
     probe = mountProbe(responder, { detailLog });
 
@@ -806,7 +816,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
 
     const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail");
     expect(detail, "点已添加行没有进入模型详情").to.exist;
-    expect(detailLog, "面板没有收到详情状态").to.deep.equal([true]);
+    expect(detailLog, "偏好面板没有收到详情状态").to.deep.equal([true]);
     expect(probe.addedRows(), "详情态仍渲染已添加列表").to.have.lengthOf(0);
     expect(
       win.document.getElementById("zah-model-view-added"),
@@ -823,19 +833,21 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "seam2-seed",
     );
     expect(
-      Array.from(detail!.querySelectorAll("input")).map((input) => input.value),
+      Array.from<HTMLInputElement>(detail!.querySelectorAll("input")).map(
+        (input) => input.value,
+      ),
       "接口模型名出现在可编辑输入框里",
     ).to.not.include("seam2-seed");
 
     // 生成参数三项各有独立开关与数值输入，默认全部不发送、也没有预填推荐值。
     const gen = detail!.querySelector<HTMLElement>(".zah-model-detail-gen");
-    expect(gen, "详情缺少高级生成参数分组").to.exist;
+    expect(gen, "详情缺少生成参数分组").to.exist;
     expect(
       gen!.querySelector(".zah-model-detail-summary")?.textContent,
       "生成参数摘要不是 ADR 0002 的措辞",
     ).to.equal("未自定义（使用接口默认）");
-    const sendBoxes = Array.from(
-      gen!.querySelectorAll<HTMLInputElement>("input[data-gen-send]"),
+    const sendBoxes = Array.from<HTMLInputElement>(
+      gen!.querySelectorAll("input[data-gen-send]"),
     );
     expect(sendBoxes.map((box) => box.dataset.genSend)).to.deep.equal([
       "temperature",
@@ -846,8 +858,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       sendBoxes.every((box) => box.checked === false),
       "新模型的生成参数默认应全部不发送",
     ).to.equal(true);
-    const valueInputs = Array.from(
-      gen!.querySelectorAll<HTMLInputElement>("input[data-gen-value]"),
+    const valueInputs = Array.from<HTMLInputElement>(
+      gen!.querySelectorAll("input[data-gen-value]"),
     );
     expect(valueInputs.map((input) => input.dataset.genValue)).to.deep.equal([
       "temperature",
@@ -942,12 +954,12 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     ).to.equal("已启用 1 项");
     exactButton(probe.slot, "← 返回模型列表").click();
 
-    // 连接测试用已保存的默认模型：请求体只含启用项。
+    // 模型测试用已保存的默认模型：请求体只含启用项。
     requests = [];
     exactButton(probe.addedRows()[0], "测试").click();
     await until(
-      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接成功"),
-      "连接测试反馈",
+      () => (probe!.addedRows()[0]?.textContent ?? "").includes("测试通过"),
+      "模型测试反馈",
     );
     const body = requests[0].body;
     expect(body.model).to.equal("seam2-seed");
@@ -1007,7 +1019,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     requests = [];
     exactButton(rejectedRow(), "测试").click();
     await until(
-      () => (rejectedRow().textContent ?? "").includes("连接失败"),
+      () => (rejectedRow().textContent ?? "").includes("测试失败"),
       "参数被拒绝的测试反馈",
     );
 
@@ -1096,8 +1108,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     requests = [];
     exactButton(probe.addedRows()[0], "测试").click();
     await until(
-      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接成功"),
-      "迁移后的连接测试",
+      () => (probe!.addedRows()[0]?.textContent ?? "").includes("测试通过"),
+      "迁移后的模型测试",
     );
     expect(requests[0].body.model).to.equal("legacy-a");
     expect(requests[0].body.temperature).to.equal(0.2);
@@ -1134,8 +1146,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     )!;
     contextWindow.value = "64000";
     contextWindow.dispatchEvent(new win.Event("input", { bubbles: true }));
-    const multimodal = Array.from(
-      detail.querySelectorAll<HTMLElement>(".zah-pref-checkbox"),
+    const multimodal = Array.from<HTMLElement>(
+      detail.querySelectorAll(".zah-pref-checkbox"),
     )
       .find((label) => (label.textContent ?? "").includes("支持图片输入"))!
       .querySelector("input")!;
@@ -1173,7 +1185,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     );
     expect(
       modelsOf(after, profileId),
-      "保存模型多出或少了模型条目",
+      "保存模型多出或少了模型",
     ).to.have.lengthOf(1);
     expect(after.profiles[0], "保存模型改动了供应商配置").to.deep.equal(
       beforeProfile,
@@ -1183,7 +1195,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       () => probe!.slot.querySelector(".zah-model-detail") === null,
       "保存模型后回到列表",
     );
-    expect(detailLog, "面板没有收到详情关闭").to.deep.equal([true, false]);
+    expect(detailLog, "偏好面板没有收到详情关闭").to.deep.equal([true, false]);
     const row = probe.addedRows()[0];
     expect(row.textContent, "回到列表后没有显示新显示名").to.contain(
       "改过的名字",
@@ -1261,7 +1273,9 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     cancelChoice.click();
     expect(dialog(), "点取消后确认层没有收起").to.not.exist;
     expect(detail(), "点取消后离开了详情").to.exist;
-    expect(displayName().value, "点取消后草稿丢了").to.equal("没保存的名字");
+    expect(displayName().value, "点取消后未保存修改丢了").to.equal(
+      "没保存的名字",
+    );
 
     back().click();
     dialog()!
@@ -1288,34 +1302,34 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     await until(() => detail() === null, "保存并继续后回到列表");
   });
 
-  it("配置编辑器有未保存草稿时，进详情先走三选一：取消留在列表，处理完才进详情", async function () {
-    let draftDirty = true;
+  it("配置编辑器有未保存修改时，进详情先走三选一：取消留在列表，处理完才进详情", async function () {
+    let editDirty = true;
     let asked = 0;
     probe = mountProbe(responder, {
-      profileDraftDirty: () => draftDirty,
-      resolveProfileDraft: async () => {
+      profileEditDirty: () => editDirty,
+      resolveProfileEdit: async () => {
         asked += 1;
-        return !draftDirty;
+        return !editDirty;
       },
     });
     exactButton(probe.addedRows()[0], "编辑").click();
-    await until(() => asked === 1, "有配置草稿时进详情先问三选一");
+    await until(() => asked === 1, "有配置的未保存修改时进详情先问三选一");
     expect(
       probe.slot.querySelector(".zah-model-detail"),
       "三选一取消后仍进入了模型详情",
     ).to.not.exist;
     expect(probe.addedRows(), "被拦住后列表不该消失").to.have.lengthOf(1);
 
-    // 保存或放弃后草稿已处理：同一个入口直接进详情。
-    draftDirty = false;
+    // 保存或放弃后未保存修改已处理：同一个入口直接进详情。
+    editDirty = false;
     exactButton(probe.addedRows()[0], "编辑").click();
     await until(
       () => probe!.slot.querySelector(".zah-model-detail") !== null,
-      "处理完配置草稿后进入模型详情",
+      "处理完配置的未保存修改后进入模型详情",
     );
   });
 
-  it("重拉只更新远程清单：显示名、能力、思考参数与生成参数都不被覆盖，消失的模型仍可测试", async function () {
+  it("拉取只更新模型清单：显示名、能力、思考参数与生成参数都不被覆盖，消失的模型仍可测试", async function () {
     const before = modelsOf(await readProfiles(), profileId)[0];
     payload = OVERWRITE_PAYLOAD;
     probe = mountProbe(responder);
@@ -1323,34 +1337,34 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     await fetchOnce();
 
     const after = modelsOf(await readProfiles(), profileId)[0];
-    expect(after.displayName, "重拉覆盖了显示名").to.equal(before.displayName);
-    expect(after.contextWindow, "重拉覆盖了上下文窗口").to.equal(
+    expect(after.displayName, "拉取覆盖了显示名").to.equal(before.displayName);
+    expect(after.contextWindow, "拉取覆盖了上下文窗口").to.equal(
       before.contextWindow,
     );
-    expect(after.multimodal, "重拉覆盖了图片能力").to.equal(true);
-    expect(after.showReasoning, "重拉覆盖了思考能力").to.equal(true);
-    expect(after.reasoningParams, "重拉覆盖了思考参数").to.deep.equal({
+    expect(after.multimodal, "拉取覆盖了图片能力").to.equal(true);
+    expect(after.showReasoning, "拉取覆盖了思考过程能力").to.equal(true);
+    expect(after.reasoningParams, "拉取覆盖了思考参数").to.deep.equal({
       reasoning_effort: "high",
     });
     expect(after.modelName).to.equal("seam2-seed");
 
-    // 远程清单里没有这个模型了：已添加视图照样列出，并且能就地测试。
+    // 模型清单里没有这个模型了：已添加视图照样列出，并且能就地测试。
     probe.showView("added");
     expect(
       probe.addedRows(),
-      "远程清单消失的模型从已添加视图丢了",
+      "模型清单消失的模型从已添加视图丢了",
     ).to.have.lengthOf(1);
     exactButton(probe.addedRows()[0], "测试").click();
     await until(
-      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接成功"),
+      () => (probe!.addedRows()[0]?.textContent ?? "").includes("测试通过"),
       "消失的模型仍可测试",
     );
-    expect(probe.addedRows()[0].textContent).to.contain("连接成功：Seeded");
+    expect(probe.addedRows()[0].textContent).to.contain("测试通过：Seeded");
 
     // 接口清单里已经没有的模型仍能打开详情编辑（历史数据不删除）。
     exactButton(probe.addedRows()[0], "编辑").click();
     const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail");
-    expect(detail, "远程清单消失的模型打不开详情").to.exist;
+    expect(detail, "模型清单消失的模型打不开详情").to.exist;
     expect(detail!.querySelector(".zah-model-detail-id")?.textContent).to.equal(
       "seam2-seed",
     );
@@ -1362,7 +1376,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     ).to.equal("Seeded");
   });
 
-  it("拉取失败保留配置与已添加模型，只给重试，没有手输兜底", async function () {
+  it("拉取失败保留配置与模型，只给重新拉取，没有手输回退", async function () {
     payload = { error: { message: "not found" } };
     const notFound: Transport = async (url, init) => {
       requests.push({
@@ -1382,7 +1396,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(error!.textContent).to.contain("接口地址不可用");
     expect(error!.textContent).to.contain("HTTP 404");
     expect(error!.textContent).not.to.contain(TEST_KEY);
-    expect(error!.textContent, "失败态仍有手输兜底").to.not.contain("手填");
+    expect(error!.textContent, "失败态仍有手输回退").to.not.contain("手填");
     expect(error!.textContent).to.not.contain("新增模型");
     expect(
       probe.status.textContent,
@@ -1395,11 +1409,11 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     const retry = probe.host.querySelector<HTMLButtonElement>(
       `#${FETCH_MODELS_BUTTON_ID}`,
     )!;
-    expect(retry.textContent?.trim(), "失败后按钮没有变成重试").to.equal(
-      "重试",
+    expect(retry.textContent?.trim(), "失败后按钮没有变成重新拉取").to.equal(
+      "重新拉取",
     );
 
-    // 配置与已添加模型都还在。
+    // 配置与模型都还在。
     expect((await readProfiles()).profiles).to.have.lengthOf(1);
     probe.showView("added");
     expect(probe.addedRows()).to.have.lengthOf(1);
@@ -1409,7 +1423,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     probe = mountProbe(responder, { now: () => 1_000 });
     exactButton(probe.addedRows()[0], "测试").click();
     await until(
-      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接"),
+      () => /测试(通过|失败)/.test(probe!.addedRows()[0]?.textContent ?? ""),
       "测试结果反馈",
     );
 
@@ -1417,7 +1431,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       .addedRows()[0]
       .querySelector<HTMLElement>(".zah-model-row-status");
     expect(rowStatus, "测试结果不在模型行里").to.exist;
-    expect(rowStatus!.textContent).to.equal("连接成功：Seeded，耗时 0 ms");
+    expect(rowStatus!.textContent).to.equal("测试通过：Seeded，耗时 0 ms");
     expect(rowStatus!.dataset.kind).to.equal("ok");
     expect(probe.status.textContent, "测试结果串到了页面状态槽").to.equal("");
     const [request] = requests;
@@ -1454,14 +1468,14 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       probe = mountProbe(responder, { profileId: () => failProfile.id });
       exactButton(probe.addedRows()[0], "测试").click();
       await until(
-        () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接"),
-        "连接失败反馈",
+        () => /测试(通过|失败)/.test(probe!.addedRows()[0]?.textContent ?? ""),
+        "测试失败反馈",
       );
 
       const rowStatus = probe
         .addedRows()[0]
         .querySelector<HTMLElement>(".zah-model-row-status")!;
-      expect(rowStatus.textContent).to.equal("连接失败：服务端返回 400");
+      expect(rowStatus.textContent).to.equal("测试失败：服务端返回 400");
       expect(rowStatus.dataset.kind).to.equal("danger");
       expect(rowStatus.textContent).not.to.contain(TEST_KEY);
       expect(JSON.stringify(rowStatus.textContent)).not.to.contain("oskv1:");
@@ -1496,7 +1510,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(hint()!.hidden, "没有未保存修改时仍显示来源提示").to.equal(true);
   });
 
-  it("飞行中保存后旧修订号的响应静默丢弃，下一次请求用新修订号落地", async function () {
+  it("飞行中保存后旧保存修订号的响应静默丢弃，下一次请求用新的保存修订号落地", async function () {
     const releases: Array<() => void> = [];
     let modelsCalls = 0;
     const held: Transport = async (url, init) => {
@@ -1525,7 +1539,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "拉取开始",
     );
 
-    // 飞行中保存：已保存文档与修订号都变了。
+    // 飞行中保存：配置文档与保存修订号都变了。
     document = {
       ...document,
       profiles: [{ ...document.profiles[0], name: "保存后的名称" }],
@@ -1540,10 +1554,10 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "旧响应结束",
     );
     expect(probe.fetchStatus()?.hidden, "旧响应报了错").to.equal(true);
-    expect(probe.rows(), "旧响应污染了远程清单").to.have.lengthOf(0);
+    expect(probe.rows(), "旧响应污染了模型清单").to.have.lengthOf(0);
     expect(probe.status.textContent, "旧响应给出了成功提示").to.equal("");
 
-    // 新修订号的请求正常落地。
+    // 新的保存修订号的请求正常落地。
     await fetchOnce("重新拉取");
     expect(probe.rows()).to.have.lengthOf(3);
   });
@@ -1587,7 +1601,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       probe.fetchButton()!.disabled,
       "另一个配置的拉取按钮被原配置的请求阻塞",
     ).to.equal(false);
-    expect(probe.rows(), "切换后继承了原配置的远程清单").to.have.lengthOf(0);
+    expect(probe.rows(), "切换后继承了原配置的模型清单").to.have.lengthOf(0);
 
     await until(() => releases.length > 0, "旧请求已发出");
     releases.shift()!();
@@ -1712,14 +1726,14 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
   it("测试成功后默认模型不再标未验证，影响请求的保存值变了才标回未验证", async function () {
     probe = mountProbe(responder, { now: () => 1_000 });
     const badges = () =>
-      Array.from(probe!.addedRows()[0].querySelectorAll(".zah-badge")).map(
-        (badge) => (badge.textContent ?? "").trim(),
-      );
+      Array.from<HTMLElement>(
+        probe!.addedRows()[0].querySelectorAll(".zah-badge"),
+      ).map((badge) => (badge.textContent ?? "").trim());
     expect(badges(), "从未测试过的默认模型没有标未验证").to.contain("未验证");
 
     exactButton(probe.addedRows()[0], "测试").click();
     await until(
-      () => (probe!.addedRows()[0]?.textContent ?? "").includes("连接成功"),
+      () => (probe!.addedRows()[0]?.textContent ?? "").includes("测试通过"),
       "测试成功",
     );
     expect(badges(), "测试成功后仍标未验证").to.not.contain("未验证");
@@ -1747,15 +1761,5 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       exactButton(probe.addedRows()[0], "测试").disabled,
       "标未验证后测试按钮被禁用",
     ).to.equal(false);
-  });
-
-  describe("需手工验收（Seam 2b）", function () {
-    it("重启 Zotero 后偏好面板仍显示已拉取的模型", function () {
-      this.skip();
-    });
-
-    it("系统密钥库不可用时拉取与测试提示重新输入密钥", function () {
-      this.skip();
-    });
   });
 });

@@ -1,6 +1,6 @@
-// Seam 2a：真实 Zotero 里的携带全文开关、全文缓存落盘与扫描版拒绝的开关注册点。
+// Seam 2a：真实 Zotero 里的携带全文开关、全文落盘与扫描版拒绝的开关注册点。
 // 真实 Reader 其他页的测试句子被发送、重启后不重复提取、扫描版真实 PDF 的拒绝提示
-// 见 docs/agents/seam2-runbook.md 的「携带全文（#19）」小节（需手工）。
+// 用 `npm start` 人工检验。
 import type {
   Conversation,
   ConversationDocument,
@@ -13,7 +13,7 @@ import {
   extractFullText,
   registerFullTextReference,
   releaseFullTextReferences,
-} from "../../src/modules/context/fullTextCache";
+} from "../../src/modules/materials/fullTextCache";
 import {
   emptyConversationDocument,
   loadConversationDocument,
@@ -22,7 +22,7 @@ import {
 } from "../../src/modules/conversation/store";
 import { createComposer } from "../../src/modules/ui/composer";
 import { emptyDraft } from "../../src/modules/draft/draft";
-import type { PanelState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 const createdKeys: string[] = [];
@@ -83,7 +83,7 @@ function pdfDocument(pages: Record<number, string[]>) {
   };
 }
 
-function composerState(carryFullText: boolean): PanelState {
+function composerState(carryFullText: boolean): SidebarState {
   return {
     conversation: {
       id: "conversation-fulltext",
@@ -143,7 +143,7 @@ describe("携带全文（Seam 2a）", function () {
       handlers: { setCarryFullText?: (next: boolean) => void } = {},
     ): HTMLElement {
       const host = win.document.createElement("div");
-      win.document.documentElement.append(host);
+      win.document.documentElement!.append(host);
       const render = createComposer(host, {
         onDraft() {},
         onSend() {},
@@ -193,7 +193,7 @@ describe("携带全文（Seam 2a）", function () {
   });
 
   describe("整篇提取", function () {
-    it("按页提取整篇文本，页码从 1 起并保留页边界", async function () {
+    it("按页提取全文，页码从 1 起并保留页边界", async function () {
       const material = await extractFullText(
         pdfDocument({
           1: [PAGE_TEXTS[1]],
@@ -222,7 +222,7 @@ describe("携带全文（Seam 2a）", function () {
   });
 
   describe("缓存与引用", function () {
-    it("开关与整篇文本落盘后重新读取仍在，后续提问直接复用", async function () {
+    it("开关与全文落盘后重新读取仍在，后续提问直接复用", async function () {
       const key = testKey();
       const conversation = conversationFixture();
       const material = { hash: "hash-seam2-fulltext", text: fullText() };

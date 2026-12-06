@@ -135,7 +135,7 @@ describe("参数合并顺序", () => {
     expect(body.messages).toHaveLength(2);
   });
 
-  it("高级参数留空、额外与思考参数为空时完全不发送", async () => {
+  it("生成参数留空、额外与思考参数为空时完全不发送", async () => {
     const recorded = okTransport();
     await runAsk({ transport: recorded.transport });
 
@@ -314,7 +314,7 @@ describe("配置回退", () => {
     expect(fallbackProfileId(document, "profile-deleted")).toBe(magpie);
   });
 
-  it("上次使用配置也失效时回退到第一个有效配置", () => {
+  it("全局上次使用配置也失效时回退到第一个有效配置", () => {
     const { document, magpie } = twoProfiles();
     expect(resolveModel(document, "gone", "gone", "gone")?.profile.id).toBe(
       magpie,

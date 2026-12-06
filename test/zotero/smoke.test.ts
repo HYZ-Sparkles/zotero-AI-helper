@@ -1,5 +1,4 @@
 // Seam 2a：在真实 Zotero（隔离 profile / data）里由 `npm test` 触发的 mocha 用例。
-// 手工场景清单见 docs/agents/seam2-runbook.md。
 const addonInstance = "ZoteroAIHelper";
 
 function pluginInstance(): any {
@@ -17,7 +16,8 @@ describe("AI Helper 侧载冒烟", function () {
 
   it("Reader section 已注册且带 sidenav 入口", function () {
     const instance = pluginInstance();
-    const options = Zotero.ItemPaneManager.customSectionData.options;
+    const options: any[] =
+      (Zotero.ItemPaneManager as any).customSectionData?.options ?? [];
     const registered = options.filter(
       (option: any) => option.pluginID === instance.data.config.addonID,
     );

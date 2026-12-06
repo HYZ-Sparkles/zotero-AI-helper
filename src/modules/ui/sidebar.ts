@@ -30,7 +30,7 @@ import {
   logError,
   logKeyDecryptFailure,
 } from "../pipeline/errors";
-import { selectionQuestionContext } from "../context/materials";
+import { selectionQuestionMaterial } from "../materials/materials";
 import {
   addImages,
   emptyDraft,
@@ -48,8 +48,8 @@ import {
   readerPdfDocument,
   registerFullTextReference,
   type FullTextMaterial,
-} from "../context/fullTextCache";
-import { getPageText } from "../context/pageText";
+} from "../materials/fullTextCache";
+import { getPageText } from "../materials/pageText";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 import { decryptKey } from "../profiles/secrets";
@@ -61,14 +61,14 @@ import {
 } from "../profiles/store";
 import type { Transport } from "../pipeline/transport";
 import { createAbortController } from "../../utils/abort";
-import { createComposer, parseComposerCommand } from "./composer";
+import { createComposer, parseSlashCommand } from "./composer";
 import {
   createConversationList,
   type ConversationListItem,
 } from "./conversationList";
 import { createModelMenu, openPreferencesPane } from "./modelMenu";
-import type { Notice, PanelState } from "./state";
-import { derivePanelState } from "./state";
+import type { Notice, SidebarState } from "./state";
+import { deriveSidebarState } from "./state";
 import { createThread } from "./thread";
 import { addImageRefs } from "../conversation/service";
 import type { ImageEntry } from "../conversation/schema";
@@ -88,42 +88,42 @@ const NOTICE_TIMEOUT_MS = 4000;
 const SCANNED_FULL_TEXT_NOTICE =
   "扫描版 PDF 没有可提取的文字，可截图后作为图片提问";
 
-export interface PanelContext {
+export interface SidebarContext {
   body: HTMLElement;
   attachmentKey: string;
   libraryID: number;
   title: string;
   abstract: string;
   setHeaderTitle(title: string): void;
-  /** 请求注入点，缺省走真实 HTTP；e2e 用它截获面板发出的请求体。 */
+  /** 请求注入点，缺省走真实 HTTP；e2e 用它截获侧边栏发出的请求体。 */
   transport?: Transport;
 }
 
-export interface PanelHandle {
+export interface SidebarHandle {
   dispose(): void;
 }
 
-/** section header、划选入口与命令复用的面板入口；面板卸载后为 null。 */
-export interface PanelActivation {
+/** section header、划选入口与快捷命令复用的侧边栏入口；侧边栏卸载后为 null。 */
+export interface SidebarActivation {
   focusComposer(): void;
   startNewConversation(): void;
   openConversationList(): void;
-  /** 划选「问 AI」把选中文字放进草稿；null 清空草稿里的选中文字。 */
+  /** 划选「问 AI」把选中文字放进输入草稿；null 清空输入草稿里的选中文字。 */
   setDraftSelection(selection: Selection | null): void;
 }
 
-const activations = new WeakMap<HTMLElement, PanelActivation>();
+const activations = new WeakMap<HTMLElement, SidebarActivation>();
 
-const panelResets = new Set<() => void>();
+const sidebarResets = new Set<() => void>();
 
-/** 清空全部对话后让已挂载的面板丢掉旧文档，否则下一次写盘会把已删对话写回。 */
-export function resetPanelsAfterClearAll(): void {
-  for (const reset of panelResets) {
+/** 清空全部对话后让已挂载的侧边栏丢掉旧文档，否则下一次写盘会把已删对话写回。 */
+export function resetSidebarsAfterClearAll(): void {
+  for (const reset of sidebarResets) {
     reset();
   }
 }
 
-export function panelFor(body: HTMLElement): PanelActivation | null {
+export function sidebarFor(body: HTMLElement): SidebarActivation | null {
   return activations.get(body) ?? null;
 }
 
@@ -136,7 +136,7 @@ function headerLabel(body: HTMLElement): HTMLElement | null {
   );
 }
 
-export function ensurePanelStyles(doc: Document): void {
+export function ensureSidebarStyles(doc: Document): void {
   const rootElement = doc.documentElement;
   if (!rootElement || rootElement.querySelector("link[data-zah-style]")) {
     return;
@@ -145,24 +145,24 @@ export function ensurePanelStyles(doc: Document): void {
   for (const sheet of STYLE_SHEETS) {
     const link = doc.createElement("link");
     link.rel = "stylesheet";
-    link.href = `chrome://${ref}/content/panel/${sheet}`;
+    link.href = `chrome://${ref}/content/sidebar/${sheet}`;
     link.setAttribute("data-zah-style", sheet);
     rootElement.append(link);
   }
 }
 
 interface Session {
-  context: PanelContext;
+  context: SidebarContext;
   document: ConversationDocument;
   conversation: Conversation;
   profiles: ProfilesDocument;
   draft: Draft;
   streaming: boolean;
-  pending: { content: string; reasoning: string };
+  streamingAnswer: { content: string; reasoning: string };
   /** 流式中的这一轮提问；请求结束后落回对话，这里清空。 */
-  pendingQuestion: QuestionTurn | null;
+  streamingQuestion: QuestionTurn | null;
   /** 本轮已存盘但还没进文档的图片，流式期间供提问块的缩略图用。 */
-  pendingImages: ImageEntry[];
+  streamingImages: ImageEntry[];
   notice: Notice | null;
   unknownCommand: string | null;
   controller: AbortController | null;
@@ -194,24 +194,26 @@ function activeConversationOf(
 }
 
 /**
- * 同一 body 的挂载按 body 串行：宿主可能连续触发 onRender，而两次挂载共用
- * 模板里的线程 / 输入区容器，并发时会互相清空并留下两份控件。
+ * 同一 body 的挂载按 body 串行：Zotero 可能连续触发 onRender，而两次挂载共用
+ * 模板里的对话区 / 输入区容器，并发时会互相清空并留下两份控件。
  */
 const mountQueues = new WeakMap<HTMLElement, Promise<unknown>>();
 
 let mountSequence = 0;
 
-export function mountPanel(context: PanelContext): Promise<PanelHandle> {
+export function mountSidebar(context: SidebarContext): Promise<SidebarHandle> {
   const previous = mountQueues.get(context.body) ?? Promise.resolve();
   const task = previous
     .catch(() => undefined)
-    .then(() => mountPanelNow(context));
+    .then(() => mountSidebarNow(context));
   mountQueues.set(context.body, task);
   return task;
 }
 
-async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
-  ensurePanelStyles(context.body.ownerDocument as Document);
+async function mountSidebarNow(
+  context: SidebarContext,
+): Promise<SidebarHandle> {
+  ensureSidebarStyles(context.body.ownerDocument as Document);
 
   const threadRoot = context.body.querySelector<HTMLElement>(
     '[data-zah="thread"]',
@@ -220,7 +222,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     '[data-zah="composer"]',
   );
   if (!threadRoot || !composerRoot) {
-    Zotero.debug("zotero-ai-helper: panel template missing");
+    Zotero.debug("zotero-ai-helper: sidebar template missing");
     return { dispose() {} };
   }
   threadRoot.replaceChildren();
@@ -261,9 +263,9 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     profiles,
     draft: emptyDraft(),
     streaming: false,
-    pending: { content: "", reasoning: "" },
-    pendingQuestion: null,
-    pendingImages: [],
+    streamingAnswer: { content: "", reasoning: "" },
+    streamingQuestion: null,
+    streamingImages: [],
     notice: null,
     unknownCommand: null,
     controller: null,
@@ -285,27 +287,27 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     }, NOTICE_TIMEOUT_MS);
   };
 
-  const currentState = (): PanelState =>
-    derivePanelState({
+  const currentState = (): SidebarState =>
+    deriveSidebarState({
       conversation: session.conversation,
       profiles: session.profiles,
       draft: session.draft,
       streaming: session.streaming,
       notice: session.notice,
       unknownCommand: session.unknownCommand,
-      pending: session.pending,
-      pendingQuestion: session.pendingQuestion,
+      streamingAnswer: session.streamingAnswer,
+      streamingQuestion: session.streamingQuestion,
       images: imageIndex().images,
     });
 
   const win = (context.body.ownerDocument as Document)
     .defaultView as unknown as Window;
-  /** 文档里的图片条目 + 尚未入文档的草稿条目与本轮流式中的条目。 */
+  /** 文档里的图片条目 + 尚未入文档的输入草稿条目与本轮流式中的条目。 */
   const imageIndex = () => ({
     images: {
       ...(session.document.images ?? {}),
       ...Object.fromEntries(
-        [...session.draft.images, ...session.pendingImages].map((entry) => [
+        [...session.draft.images, ...session.streamingImages].map((entry) => [
           entry.hash,
           entry,
         ]),
@@ -423,7 +425,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   }
 
   /**
-   * 对话要用的整篇文本：先用文档里已缓存的版本，没有才向 Reader 提取一次并缓存；
+   * 对话要用的全文：先用文档里已缓存的版本，没有才向阅读器提取一次并缓存；
    * 扫描版或无文本层返回 null，由调用方拒绝打开开关。
    */
   async function resolveFullText(): Promise<FullTextMaterial | null> {
@@ -466,7 +468,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     openConversationList();
   };
 
-  /** 草稿只影响输入区；线程不受 draft 影响，每键不重建线程。 */
+  /** 输入草稿只影响输入区；对话区不受 draft 影响，每键不重建对话区。 */
   function renderComposer(): void {
     composer(currentState());
   }
@@ -482,7 +484,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     }
   }
 
-  /** 宿主更新 section 标题后可能替换 label 节点，因此每次标题变化都重挂监听。 */
+  /** Zotero 更新 section 标题后可能替换 label 节点，因此每次标题变化都重挂监听。 */
   function syncHeaderAnchor(): HTMLElement | null {
     const label = headerLabel(context.body);
     if (label === headerAnchor) {
@@ -546,9 +548,9 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       session.conversation = result.conversation;
       session.draft = emptyDraft();
       session.unknownCommand = null;
-      session.pending = { content: "", reasoning: "" };
-      session.pendingQuestion = null;
-      session.pendingImages = [];
+      session.streamingAnswer = { content: "", reasoning: "" };
+      session.streamingQuestion = null;
+      session.streamingImages = [];
       render();
       focusComposer();
     })();
@@ -566,7 +568,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       }
       const retracted = retractLastTurn({ conversation: session.conversation });
       if (!retracted.draft) {
-        setNotice("没有可重试的轮次", "info");
+        setNotice("没有可撤回的一轮", "info");
         render();
         return;
       }
@@ -579,13 +581,13 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
         retracted.draft,
         images,
         selection
-          ? await getPageText(readerPdfDocument(win), selection.pageLabels)
+          ? await getPageText(readerPdfDocument(win), selection.pageNumbers)
           : {},
       );
       session.unknownCommand = null;
-      session.pending = { content: "", reasoning: "" };
-      session.pendingQuestion = null;
-      session.pendingImages = [];
+      session.streamingAnswer = { content: "", reasoning: "" };
+      session.streamingQuestion = null;
+      session.streamingImages = [];
       render();
       focusComposer();
       await persist();
@@ -600,9 +602,9 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
         (item) => item.id === next.activeConversationId,
       ) ?? session.conversation;
     session.unknownCommand = null;
-    session.pending = { content: "", reasoning: "" };
-    session.pendingQuestion = null;
-    session.pendingImages = [];
+    session.streamingAnswer = { content: "", reasoning: "" };
+    session.streamingQuestion = null;
+    session.streamingImages = [];
     render();
     void persist();
   }
@@ -685,9 +687,9 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     });
     session.draft = emptyDraft();
     session.unknownCommand = null;
-    session.pending = { content: "", reasoning: "" };
-    session.pendingQuestion = null;
-    session.pendingImages = [];
+    session.streamingAnswer = { content: "", reasoning: "" };
+    session.streamingQuestion = null;
+    session.streamingImages = [];
     render();
   }
 
@@ -732,7 +734,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   }
 
   async function send(): Promise<void> {
-    const command = parseComposerCommand(session.draft.text);
+    const command = parseSlashCommand(session.draft.text);
     if (command.kind === "unknown") {
       session.unknownCommand = command.command;
       render();
@@ -788,11 +790,11 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
 
     const imageHashes = session.draft.images.map((entry) => entry.hash);
     const imageEntries = session.draft.images;
-    const historyHashes = session.conversation.turns.flatMap((turn) =>
-      turn.kind === "question" ? turn.context.imageHashes : [],
+    const priorTurnImageHashes = session.conversation.turns.flatMap((turn) =>
+      turn.kind === "question" ? turn.material.imageHashes : [],
     );
     const images = await loadImageRefs(imageIndex(), [
-      ...historyHashes,
+      ...priorTurnImageHashes,
       ...imageHashes,
     ]);
     const fullText = session.conversation.carryFullText
@@ -807,10 +809,10 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     const controller = createAbortController(win);
     session.controller = controller;
     session.streaming = true;
-    session.pending = { content: "", reasoning: "" };
-    session.pendingQuestion = null;
+    session.streamingAnswer = { content: "", reasoning: "" };
+    session.streamingQuestion = null;
     const selection = session.draft.selection;
-    session.pendingImages = imageEntries;
+    session.streamingImages = imageEntries;
     session.draft = emptyDraft();
     session.unknownCommand = null;
     session.notice = null;
@@ -830,9 +832,9 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
           abstract: context.abstract,
           ...(fullText ? { fullText: fullText.text } : {}),
         },
-        context: {
+        material: {
           ...(selection
-            ? selectionQuestionContext(
+            ? selectionQuestionMaterial(
                 selection,
                 session.conversation.carryFullText,
               )
@@ -844,11 +846,11 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
         images,
         signal: controller.signal,
         onQuestion: (question) => {
-          session.pendingQuestion = question;
+          session.streamingQuestion = question;
           render();
         },
         onUpdate: (progress) => {
-          session.pending = {
+          session.streamingAnswer = {
             content: progress.content,
             reasoning: progress.reasoning,
           };
@@ -861,7 +863,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
           settleAiTitle(result.conversation.id, content),
         );
       }
-      const fullTextHash = result.question.context.fullTextHash;
+      const fullTextHash = result.question.material.fullTextHash;
       if (fullTextHash) {
         session.document = registerFullTextReference(
           session.document,
@@ -880,9 +882,9 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
     } finally {
       session.streaming = false;
       session.controller = null;
-      session.pending = { content: "", reasoning: "" };
-      session.pendingQuestion = null;
-      session.pendingImages = [];
+      session.streamingAnswer = { content: "", reasoning: "" };
+      session.streamingQuestion = null;
+      session.streamingImages = [];
       if (session.conversation.turns.length) {
         await persist();
       }
@@ -891,7 +893,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   }
 
   /**
-   * 偏好面板保存配置或模型后重读 profiles.json：面板与侧边栏是两套 DOM、没有共享事件，
+   * 偏好面板保存配置或模型后重读 profiles.json：偏好面板与侧边栏是两套 DOM、没有共享事件，
    * 只能靠 pref 修订号通知已挂载的侧边栏；修订号只说明「有人写过盘」，
    * 所以重读后按当前对话的渲染输入过滤，无关改动不重渲染。
    */
@@ -909,8 +911,8 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
   }
 
   /**
-   * 当前对话渲染出的全部模型相关输入：底行用的配置名 / 显示名、思考条与图片 chip
-   * 依赖的能力标记都在内。只比对 id 会漏掉偏好面板里改显示名与能力的写盘。
+   * 当前对话渲染出的全部模型相关输入：底行用的配置名 / 显示名、思考过程条与图片 chip
+   * 依赖的模型能力都在内。只比对 id 会漏掉偏好面板里改显示名与能力的写盘。
    */
   function renderSignatureOf(profiles: ProfilesDocument): string {
     const resolved = resolveModel(
@@ -960,7 +962,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
       render();
     },
   });
-  panelResets.add(resetAfterClearAll);
+  sidebarResets.add(resetAfterClearAll);
 
   syncHeaderAnchor();
 
@@ -977,7 +979,7 @@ async function mountPanelNow(context: PanelContext): Promise<PanelHandle> {
         clearTimeout(session.noticeTimer);
       }
       activations.delete(context.body);
-      panelResets.delete(resetAfterClearAll);
+      sidebarResets.delete(resetAfterClearAll);
       headerAnchor?.removeEventListener("click", onHeaderClick);
       Zotero.Prefs.unregisterObserver(profilesObserver);
       conversationList.close();

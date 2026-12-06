@@ -15,7 +15,7 @@ function question(text: string): QuestionTurn {
     id: "question-1",
     text,
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: defaultProfile.id,
     modelId: defaultModel.id,
   };
@@ -77,7 +77,7 @@ describe("终态落回对话", () => {
       answer: answer({
         content: "",
         status: "error",
-        errorText: "超过模型上下文上限",
+        errorText: "超过模型的上下文窗口",
       }),
     });
 
@@ -87,11 +87,11 @@ describe("终态落回对话", () => {
     });
     expect(failed.turns[1]).toMatchObject({
       status: "error",
-      errorText: "超过模型上下文上限",
+      errorText: "超过模型的上下文窗口",
     });
   });
 
-  it("思考与用量随回答一起保存", () => {
+  it("思考过程与用量随回答一起保存", () => {
     const next = append({
       answer: answer({
         reasoning: "先看摘要再看结论。",

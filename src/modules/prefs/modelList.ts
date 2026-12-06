@@ -1,10 +1,10 @@
-import type { RemoteModel } from "./diagnostics";
+import type { ModelListEntry } from "./modelTest";
 import type { Model } from "../profiles/schema";
 
 /** 产品每页只渲染 20 条，DOM 节点数恒定；原型截图用的 8 条不进产品。 */
 export const MODEL_PAGE_SIZE = 20;
 
-export interface RemoteBadge {
+export interface ModelBadge {
   text: string;
   muted: boolean;
 }
@@ -14,25 +14,25 @@ export interface ModelRow {
   name: string;
   sub: string;
   hover: string;
-  badges: RemoteBadge[];
+  badges: ModelBadge[];
   added: boolean;
   checked: boolean;
 }
 
 export interface ModelListState {
-  models: RemoteModel[];
+  models: ModelListEntry[];
   known: Set<string>;
   selected: Set<string>;
   query: string;
   page: number;
-  /** 添加视图默认隐藏已添加模型，打开后才以只读置灰行列出。 */
+  /** 添加视图默认隐藏已添加的模型，打开后才以只读置灰行列出。 */
   showAdded: boolean;
 }
 
 export interface ModelPage {
   rows: ModelRow[];
   total: number;
-  /** 当前搜索命中的远程模型里已添加的数量，用于「显示已添加（n）」与全添加过的空态。 */
+  /** 当前搜索命中的清单条目里已添加的数量，用于「显示已添加（n）」与全添加过的空态。 */
   addedCount: number;
   selectedCount: number;
   page: number;
@@ -44,55 +44,55 @@ export interface AddedModelRow {
   id: string;
   name: string;
   sub: string;
-  badges: RemoteBadge[];
+  badges: ModelBadge[];
   isDefault: boolean;
 }
 
 /** 接口只返回 id 时没有任何能力元数据，按插件默认值处理。 */
-function hasCapabilityMetadata(remote: RemoteModel): boolean {
+function hasCapabilityMetadata(entry: ModelListEntry): boolean {
   return (
-    !!remote.displayName ||
-    (typeof remote.contextWindow === "number" && remote.contextWindow > 0) ||
-    remote.multimodal ||
-    remote.reasoningLevels.length > 0 ||
-    remote.showReasoning === false
+    !!entry.displayName ||
+    (typeof entry.contextWindow === "number" && entry.contextWindow > 0) ||
+    entry.multimodal ||
+    entry.reasoningLevels.length > 0 ||
+    entry.showReasoning === false
   );
 }
 
-/** 徽标只标「有」的能力，绝不出现「不支持图片 / 无思考」这类否定徽标。 */
-export function remoteBadges(remote: RemoteModel): RemoteBadge[] {
-  if (!hasCapabilityMetadata(remote)) {
+/** 徽标只标「有」的能力，绝不出现「不支持图片 / 无思考过程」这类否定徽标。 */
+export function listEntryBadges(entry: ModelListEntry): ModelBadge[] {
+  if (!hasCapabilityMetadata(entry)) {
     return [{ text: "仅 ID · 能力未知", muted: true }];
   }
-  const badges: RemoteBadge[] = [];
-  if (typeof remote.contextWindow === "number" && remote.contextWindow > 0) {
+  const badges: ModelBadge[] = [];
+  if (typeof entry.contextWindow === "number" && entry.contextWindow > 0) {
     badges.push({
-      text: `${Math.round(remote.contextWindow / 1000)}K`,
+      text: `${Math.round(entry.contextWindow / 1000)}K`,
       muted: false,
     });
   }
-  if (remote.multimodal) {
+  if (entry.multimodal) {
     badges.push({ text: "图片", muted: false });
   }
-  if (remote.showReasoning) {
+  if (entry.showReasoning) {
     badges.push({ text: "思考", muted: false });
   }
   return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
 }
 
-export function remoteHint(remote: RemoteModel): string {
-  const parts = [`接口模型名 ${remote.id}`];
+export function listEntryHint(entry: ModelListEntry): string {
+  const parts = [`接口模型名 ${entry.id}`];
   parts.push(
-    typeof remote.contextWindow === "number" && remote.contextWindow > 0
-      ? `上下文窗口 ${remote.contextWindow} tokens`
+    typeof entry.contextWindow === "number" && entry.contextWindow > 0
+      ? `上下文窗口 ${entry.contextWindow} tokens`
       : "上下文窗口未提供",
   );
-  parts.push(remote.multimodal ? "支持图片输入" : "不含图片输入");
-  parts.push(remote.showReasoning ? "已声明思考能力" : "未声明思考能力");
-  if (remote.reasoningLevels.length) {
-    parts.push(`可用思考档位 ${remote.reasoningLevels.join(" / ")}`);
+  parts.push(entry.multimodal ? "支持图片输入" : "不含图片输入");
+  parts.push(entry.showReasoning ? "已声明思考能力" : "未声明思考能力");
+  if (entry.reasoningLevels.length) {
+    parts.push(`可用思考档位 ${entry.reasoningLevels.join(" / ")}`);
   }
-  if (!hasCapabilityMetadata(remote)) {
+  if (!hasCapabilityMetadata(entry)) {
     parts.push("接口只返回 ID，能力按默认值处理");
   }
   return parts.join(" · ");
@@ -103,9 +103,9 @@ export function formatCount(total: number, selectedCount: number): string {
 }
 
 export function filterModels(
-  models: RemoteModel[],
+  models: ModelListEntry[],
   query: string,
-): RemoteModel[] {
+): ModelListEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) {
     return models;
@@ -139,23 +139,23 @@ export function buildModelPage(state: ModelListState): ModelPage {
   const page = clampPage(state.page, total);
   const rows = visible
     .slice(page * MODEL_PAGE_SIZE, (page + 1) * MODEL_PAGE_SIZE)
-    .map((remote) => {
-      const added = state.known.has(remote.id);
-      const idOnly = !hasCapabilityMetadata(remote);
+    .map((entry) => {
+      const added = state.known.has(entry.id);
+      const idOnly = !hasCapabilityMetadata(entry);
       return {
-        id: remote.id,
-        name: `${remote.displayName || remote.id}${added ? " · 已添加" : ""}`,
+        id: entry.id,
+        name: `${entry.displayName || entry.id}${added ? " · 已添加" : ""}`,
         sub: added
           ? "已添加，不重复创建"
           : idOnly
             ? "仅返回 ID，能力按默认值处理"
-            : remote.displayName
-              ? remote.id
+            : entry.displayName
+              ? entry.id
               : "接口模型名即显示名",
-        hover: remoteHint(remote),
-        badges: remoteBadges(remote),
+        hover: listEntryHint(entry),
+        badges: listEntryBadges(entry),
         added,
-        checked: !added && state.selected.has(remote.id),
+        checked: !added && state.selected.has(entry.id),
       };
     });
   const emptyText = !state.models.length
@@ -176,7 +176,7 @@ export function buildModelPage(state: ModelListState): ModelPage {
   };
 }
 
-/** 唯一的「全选」：当前供应商远程清单里全部未添加模型，跨分页且忽略搜索。 */
+/** 唯一的「全选」：当前供应商的模型清单里全部未添加的模型，跨分页且忽略搜索。 */
 export function selectAllUnadded(state: ModelListState): Set<string> {
   const next = new Set(state.selected);
   for (const model of state.models) {
@@ -188,9 +188,9 @@ export function selectAllUnadded(state: ModelListState): Set<string> {
 }
 
 export function selectedModels(
-  models: RemoteModel[],
+  models: ModelListEntry[],
   selected: Set<string>,
-): RemoteModel[] {
+): ModelListEntry[] {
   return models.filter((model) => selected.has(model.id));
 }
 
@@ -206,13 +206,13 @@ export function splitModelSub(sub: string): { head: string; tail: string } {
   return { head: sub.slice(0, at), tail: sub.slice(at) };
 }
 
-/** 已添加模型只按落盘顺序列出，不引入任何推荐排序。 */
+/** 模型只按落盘顺序列出，不引入任何推荐排序。 */
 export function addedModelRows(
   models: Model[],
   verified = true,
 ): AddedModelRow[] {
   return models.map((model) => {
-    const badges: RemoteBadge[] = model.isDefault
+    const badges: ModelBadge[] = model.isDefault
       ? [{ text: "默认", muted: false }]
       : [];
     if (model.isDefault && !verified) {
@@ -233,9 +233,9 @@ export function addedModelRows(
   });
 }
 
-/** 能力徽标来自落盘的模型字段：重拉不会改动它们，能力信息因此不依赖悬停。 */
-function storedCapabilityBadges(model: Model): RemoteBadge[] {
-  const badges: RemoteBadge[] = [];
+/** 能力徽标来自落盘的模型字段：拉取不会改动它们，能力信息因此不依赖悬停。 */
+function storedCapabilityBadges(model: Model): ModelBadge[] {
+  const badges: ModelBadge[] = [];
   if (model.multimodal) {
     badges.push({ text: "图片", muted: false });
   }

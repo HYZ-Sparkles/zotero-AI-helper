@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RemoteModel } from "../../src/modules/prefs/diagnostics";
+import type { ModelListEntry } from "../../src/modules/prefs/modelTest";
 import { createModel } from "../../src/modules/profiles/schema";
 import {
   addedModelRows,
@@ -7,17 +7,20 @@ import {
   clampPage,
   filterModels,
   formatCount,
+  listEntryBadges,
+  listEntryHint,
   MODEL_PAGE_SIZE,
   pageCount,
-  remoteBadges,
-  remoteHint,
   selectAllUnadded,
   selectedModels,
   splitModelSub,
 } from "../../src/modules/prefs/modelList";
 import type { ModelListState } from "../../src/modules/prefs/modelList";
 
-function remote(id: string, extra: Partial<RemoteModel> = {}): RemoteModel {
+function entry(
+  id: string,
+  extra: Partial<ModelListEntry> = {},
+): ModelListEntry {
   return {
     id,
     multimodal: false,
@@ -27,7 +30,7 @@ function remote(id: string, extra: Partial<RemoteModel> = {}): RemoteModel {
   };
 }
 
-function state(models: RemoteModel[]): ModelListState {
+function state(models: ModelListEntry[]): ModelListState {
   return {
     models,
     known: new Set<string>(),
@@ -38,9 +41,9 @@ function state(models: RemoteModel[]): ModelListState {
   };
 }
 
-function many(count: number): RemoteModel[] {
+function many(count: number): ModelListEntry[] {
   return Array.from({ length: count }, (_, index) =>
-    remote(`model-${String(index).padStart(3, "0")}`, {
+    entry(`model-${String(index).padStart(3, "0")}`, {
       displayName: `Model ${index}`,
       contextWindow: (index + 1) * 1000,
     }),
@@ -94,7 +97,7 @@ describe("分页边界", () => {
     expect(empty.pageCount).toBe(1);
     expect(empty.emptyText).toContain("还没有拉取到模型");
     expect(
-      buildModelPage({ ...state([remote("a")]), query: "zzz" }).emptyText,
+      buildModelPage({ ...state([entry("a")]), query: "zzz" }).emptyText,
     ).toBe("没有匹配的模型");
   });
 });
@@ -102,9 +105,9 @@ describe("分页边界", () => {
 describe("搜索与勾选", () => {
   it("filterModels 按 id 与显示名忽略大小写过滤", () => {
     const models = [
-      remote("deepseek-chat", { displayName: "DeepSeek Chat" }),
-      remote("GLM-4.6"),
-      remote("kimi-k2"),
+      entry("deepseek-chat", { displayName: "DeepSeek Chat" }),
+      entry("GLM-4.6"),
+      entry("kimi-k2"),
     ];
     expect(filterModels(models, "glm").map((model) => model.id)).toEqual([
       "GLM-4.6",
@@ -118,7 +121,7 @@ describe("搜索与勾选", () => {
 
   it("跨页、跨搜索保留勾选，计数始终反映真实选择", () => {
     const models = Array.from({ length: 45 }, (_, index) =>
-      remote(
+      entry(
         index < 20
           ? `alpha-${String(index).padStart(2, "0")}`
           : `beta-${index}`,
@@ -149,12 +152,7 @@ describe("搜索与勾选", () => {
   });
 
   it("selectAllUnadded 跳过已添加项、忽略搜索与分页且不改动原状态", () => {
-    const models = [
-      remote("a"),
-      remote("b"),
-      remote("chat-1"),
-      remote("chat-2"),
-    ];
+    const models = [entry("a"), entry("b"), entry("chat-1"), entry("chat-2")];
     const current = state(models);
     current.known.add("b");
     current.selected.add("a");
@@ -182,7 +180,7 @@ describe("搜索与勾选", () => {
 
   it("selectedModels 按接口顺序返回并忽略未知勾选", () => {
     expect(
-      selectedModels([remote("a"), remote("b")], new Set(["b", "ghost"])).map(
+      selectedModels([entry("a"), entry("b")], new Set(["b", "ghost"])).map(
         (model) => model.id,
       ),
     ).toEqual(["b"]);
@@ -191,7 +189,7 @@ describe("搜索与勾选", () => {
 
   it("已添加行不参与勾选并显示置灰文案", () => {
     const view = buildModelPage({
-      models: [remote("a"), remote("b")],
+      models: [entry("a"), entry("b")],
       known: new Set(["a"]),
       selected: new Set(["a", "b"]),
       query: "",
@@ -207,8 +205,8 @@ describe("搜索与勾选", () => {
 });
 
 describe("已添加与添加模型两个视图", () => {
-  it("添加视图默认隐藏已添加模型，打开显示已添加后只读置灰", () => {
-    const models = [remote("a"), remote("b"), remote("c")];
+  it("添加视图默认隐藏已添加的模型，打开显示已添加后只读置灰", () => {
+    const models = [entry("a"), entry("b"), entry("c")];
     const hidden = buildModelPage({
       models,
       known: new Set(["a"]),
@@ -237,7 +235,7 @@ describe("已添加与添加模型两个视图", () => {
 
   it("匹配的模型全都添加过时提示打开显示已添加", () => {
     const view = buildModelPage({
-      models: [remote("a")],
+      models: [entry("a")],
       known: new Set(["a"]),
       selected: new Set<string>(),
       query: "",
@@ -267,7 +265,7 @@ describe("已添加与添加模型两个视图", () => {
   });
 });
 
-describe("已添加模型行", () => {
+describe("模型行", () => {
   it("显示名、接口模型名与能力徽标直接可见，默认模型带默认徽标", () => {
     const rows = addedModelRows([
       createModel({
@@ -305,35 +303,35 @@ describe("已添加模型行", () => {
 });
 
 describe("徽标与悬停说明", () => {
-  it("remoteBadges 只标「有」的能力，不出现否定徽标", () => {
-    const full = remote("deepseek-v4-pro", {
+  it("listEntryBadges 只标「有」的能力，不出现否定徽标", () => {
+    const full = entry("deepseek-v4-pro", {
       displayName: "DeepSeek V4 Pro",
       contextWindow: 128000,
       multimodal: true,
       showReasoning: true,
     });
-    const badges = remoteBadges(full);
+    const badges = listEntryBadges(full);
     expect(badges.map((badge) => badge.text)).toEqual(["128K", "图片", "思考"]);
     expect(badges.every((badge) => !badge.muted)).toBe(true);
-    expect(remoteBadges(remote("bare"))).toEqual([
+    expect(listEntryBadges(entry("bare"))).toEqual([
       { text: "仅 ID · 能力未知", muted: true },
     ]);
 
     for (const model of [
       full,
-      remote("bare"),
-      remote("x", { contextWindow: 4096 }),
+      entry("bare"),
+      entry("x", { contextWindow: 4096 }),
     ]) {
-      const text = remoteBadges(model)
+      const text = listEntryBadges(model)
         .map((badge) => badge.text)
         .join(" ");
       expect(text).not.toMatch(/不支持|无思考|不含图片|未声明/);
     }
   });
 
-  it("remoteHint 只放完整能力说明，不含「（不自动填写）」", () => {
-    const hint = remoteHint(
-      remote("deepseek-v4-pro", {
+  it("listEntryHint 只放完整能力说明，不含「（不自动填写）」", () => {
+    const hint = listEntryHint(
+      entry("deepseek-v4-pro", {
         displayName: "DeepSeek V4 Pro",
         contextWindow: 128000,
         multimodal: true,
@@ -348,7 +346,7 @@ describe("徽标与悬停说明", () => {
     expect(hint).toContain("可用思考档位 low / medium / high");
     expect(hint).not.toContain("（不自动填写）");
 
-    const bareHint = remoteHint(remote("bare"));
+    const bareHint = listEntryHint(entry("bare"));
     expect(bareHint).toContain("接口只返回 ID，能力按默认值处理");
     expect(bareHint).not.toContain("不自动填写");
   });

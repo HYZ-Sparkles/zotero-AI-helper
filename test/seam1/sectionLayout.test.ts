@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { URL, fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(
-  fileURLToPath(new URL("../../addon/content/panel/base.css", import.meta.url)),
+  fileURLToPath(
+    new URL("../../addon/content/sidebar/base.css", import.meta.url),
+  ),
   "utf8",
 );
 
@@ -29,7 +31,7 @@ describe("侧边栏滚动隔离（base.css）", () => {
     expect(ruleBody(".zah-thread")).toMatch(contain);
     const covered = [
       "item-pane-custom-section.zah-section",
-      ".zah-panel",
+      ".zah-sidebar",
       ".zah-thread-wrap",
       ".zah-composer",
     ].filter((selector) => contain.test(ruleBody(selector)));

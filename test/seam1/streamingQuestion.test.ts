@@ -3,7 +3,7 @@ import type { QuestionTurn } from "../../src/modules/conversation/schema";
 import { emptyDraft } from "../../src/modules/draft/draft";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
-import { derivePanelState } from "../../src/modules/ui/state";
+import { deriveSidebarState } from "../../src/modules/ui/state";
 import {
   DONE,
   answerChunk,
@@ -22,26 +22,29 @@ const profiles: ProfilesDocument = {
   models: { [defaultProfile.id]: [defaultModel] },
 };
 
-const pendingQuestion: QuestionTurn = {
+const streamingQuestion: QuestionTurn = {
   kind: "question",
-  id: "question-pending",
+  id: "question-streaming",
   text: "这一轮的提问",
   createdAt: 1,
-  context: { imageHashes: [], carryFullText: false },
+  material: { imageHashes: [], carryFullText: false },
   profileId: defaultProfile.id,
   modelId: defaultModel.id,
 };
 
 describe("流式中的提问排在回答之前", () => {
-  it("pendingQuestion 先于 pending 回答进入线程", () => {
-    const state = derivePanelState({
+  it("streamingQuestion 先于 streamingAnswer 进入对话区", () => {
+    const state = deriveSidebarState({
       conversation: emptyConversation(),
       profiles,
       draft: emptyDraft(),
       streaming: true,
       notice: null,
-      pending: { content: "正在生成的回答", reasoning: "正在生成的思考" },
-      pendingQuestion,
+      streamingAnswer: {
+        content: "正在生成的回答",
+        reasoning: "正在生成的思考过程",
+      },
+      streamingQuestion,
     });
 
     expect(state.turns.map((turn) => turn.kind)).toEqual([
@@ -49,11 +52,11 @@ describe("流式中的提问排在回答之前", () => {
       "answer",
     ]);
     expect(state.turns[0]).toMatchObject({
-      id: "question-pending",
+      id: "question-streaming",
       text: "这一轮的提问",
     });
     expect(state.turns[1]).toMatchObject({
-      id: "pending-answer",
+      id: "streaming-answer",
       reasoning: { state: "streaming" },
     });
   });

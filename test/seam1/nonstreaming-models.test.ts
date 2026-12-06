@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildNonStreamingBody,
   completeOnce,
-  CONNECTION_TEST_PROMPT,
-  connectionTestBody,
+  MODEL_TEST_PROMPT,
+  modelTestBody,
 } from "../../src/modules/pipeline/nonStreaming";
 import { titleRequestBody } from "../../src/modules/pipeline/title";
 import type { Model, Profile } from "../../src/modules/profiles/schema";
@@ -17,18 +17,18 @@ import {
   upsertProfile,
 } from "../../src/modules/profiles/schema";
 import {
-  addRemoteModels,
-  connectionTest,
-  DIAGNOSTICS_GUIDANCE,
+  addFromModelList,
+  modelTest,
+  MODEL_TEST_GUIDANCE,
   fetchModelsForProfile,
   formatAddReport,
-  formatConnectionSuccess,
+  formatModelTestSuccess,
   formatFailure,
   formatFetchReport,
   modelsURL,
   NO_KEY_REPORT,
   parseModelList,
-} from "../../src/modules/prefs/diagnostics";
+} from "../../src/modules/prefs/modelTest";
 import {
   defaultModel,
   defaultProfile,
@@ -66,7 +66,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-describe("非流式请求（标题生成与连接测试共用）", () => {
+describe("非流式请求（标题生成与模型测试共用）", () => {
   it("核心字段最后写入，沿用模型生成参数与思考参数且不额外设置 max_tokens", async () => {
     const profile: Profile = {
       ...defaultProfile,
@@ -84,7 +84,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
     const outcome = await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: connectionTestBody(profile, model),
+      body: modelTestBody(profile, model),
       transport: recorded.transport,
     });
 
@@ -101,12 +101,12 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
       top_k: 5,
       reasoning_effort: "medium",
       model: "test-model",
-      messages: [{ role: "user", content: CONNECTION_TEST_PROMPT }],
+      messages: [{ role: "user", content: MODEL_TEST_PROMPT }],
       stream: false,
     });
     expect(request.body.stream_options).toBeUndefined();
     expect(request.body.max_tokens).toBeUndefined();
-    expect(CONNECTION_TEST_PROMPT).toContain("OK");
+    expect(MODEL_TEST_PROMPT).toContain("OK");
   });
 
   it("模型启用的 max_tokens 原样沿用，不被非流式请求改写", async () => {
@@ -122,7 +122,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
       body: buildNonStreamingBody(defaultProfile, model, [
-        { role: "user", content: CONNECTION_TEST_PROMPT },
+        { role: "user", content: MODEL_TEST_PROMPT },
       ]),
       transport: recorded.transport,
     });
@@ -131,7 +131,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
     expect(recorded.requests[0].body.top_p).toBe(0.9);
   });
 
-  it("返回的思考直接丢弃，正文只取 content", async () => {
+  it("返回的思考过程直接丢弃，正文只取 content", async () => {
     const recorded = recordTransport(() =>
       nonStreamingResponse({
         content: "OK",
@@ -143,7 +143,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
     const outcome = await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: connectionTestBody(defaultProfile, defaultModel),
+      body: modelTestBody(defaultProfile, defaultModel),
       transport: recorded.transport,
     });
 
@@ -151,7 +151,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
     expect(JSON.stringify(outcome)).not.toContain("推理过程");
   });
 
-  it("标题式非流式请求不进入对话历史、不返回用量", async () => {
+  it("标题式非流式请求不进入对话、不返回用量", async () => {
     const conversation = deepFreeze(emptyConversation());
     const snapshot = JSON.parse(JSON.stringify(conversation));
     const recorded = recordTransport(() =>
@@ -184,7 +184,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
     const unauthorized = await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: connectionTestBody(defaultProfile, defaultModel),
+      body: modelTestBody(defaultProfile, defaultModel),
       transport: forbidden.transport,
     });
     expect(unauthorized).toEqual({
@@ -201,7 +201,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
       await completeOnce({
         url: "https://example.test/v1/chat/completions",
         apiKey: TEST_KEY,
-        body: connectionTestBody(defaultProfile, defaultModel),
+        body: modelTestBody(defaultProfile, defaultModel),
         transport: badRequest.transport,
       }),
     ).toEqual({
@@ -219,7 +219,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
       await completeOnce({
         url: "https://example.test/v1/chat/completions",
         apiKey: TEST_KEY,
-        body: connectionTestBody(defaultProfile, defaultModel),
+        body: modelTestBody(defaultProfile, defaultModel),
         transport: network.transport,
       }),
     ).toEqual({ status: "error", errorText: "网络请求失败" });
@@ -232,7 +232,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
         await completeOnce({
           url: "https://example.test/v1/chat/completions",
           apiKey: TEST_KEY,
-          body: connectionTestBody(defaultProfile, defaultModel),
+          body: modelTestBody(defaultProfile, defaultModel),
           transport: notJSON.transport,
         })
       ).status,
@@ -243,7 +243,7 @@ describe("非流式请求（标题生成与连接测试共用）", () => {
       await completeOnce({
         url: "https://example.test/v1/chat/completions",
         apiKey: TEST_KEY,
-        body: connectionTestBody(defaultProfile, defaultModel),
+        body: modelTestBody(defaultProfile, defaultModel),
         transport: empty.transport,
       }),
     ).toEqual({ status: "error", errorText: "响应为空" });
@@ -256,8 +256,8 @@ describe("探针请求不发送 max_tokens", () => {
     generationParams: { max_tokens: 512, top_p: 0.9 },
   };
 
-  it("模型启用了 max_tokens 时连接测试仍不发送，并保留其它生成参数", () => {
-    const body = connectionTestBody(defaultProfile, modelWithMaxTokens);
+  it("模型启用了 max_tokens 时模型测试仍不发送，并保留其它生成参数", () => {
+    const body = modelTestBody(defaultProfile, modelWithMaxTokens);
 
     expect(body.max_tokens).toBeUndefined();
     expect(body.top_p).toBe(0.9);
@@ -277,7 +277,7 @@ describe("探针请求不发送 max_tokens", () => {
   });
 });
 
-const REMOTE_PAYLOAD = {
+const MODEL_LIST_PAYLOAD = {
   object: "list",
   data: [
     {
@@ -294,7 +294,7 @@ const REMOTE_PAYLOAD = {
   ],
 };
 
-const REMOTE_METADATA = {
+const MODEL_LIST_METADATA = {
   object: "list",
   data: [
     {
@@ -326,7 +326,7 @@ function profileWithModels() {
 
 describe("模型拉取与元数据映射", () => {
   it("按配置接口地址取标准 models 列表并携带 Bearer 密钥", async () => {
-    const recorded = recordTransport(() => jsonResponse(REMOTE_PAYLOAD));
+    const recorded = recordTransport(() => jsonResponse(MODEL_LIST_PAYLOAD));
 
     const report = await fetchModelsForProfile({
       document: profileWithModels().document,
@@ -357,8 +357,8 @@ describe("模型拉取与元数据映射", () => {
     );
   });
 
-  it("显示名、上下文窗口、多模态、思考能力与可用档位按元数据填充", () => {
-    const [echo, bare, noThinking] = parseModelList(REMOTE_METADATA);
+  it("显示名、上下文窗口、多模态、思考过程与可用档位按元数据填充", () => {
+    const [echo, bare, noThinking] = parseModelList(MODEL_LIST_METADATA);
 
     expect(echo).toEqual({
       id: "seam2-echo",
@@ -384,7 +384,11 @@ describe("模型拉取与元数据映射", () => {
       document: next,
       added,
       skipped,
-    } = addRemoteModels(document, profile.id, parseModelList(REMOTE_METADATA));
+    } = addFromModelList(
+      document,
+      profile.id,
+      parseModelList(MODEL_LIST_METADATA),
+    );
 
     expect(skipped).toEqual([]);
     expect(added.map((model) => model.modelName)).toEqual([
@@ -430,8 +434,8 @@ describe("模型拉取与元数据映射", () => {
     let document = upsertProfile(emptyProfilesDocument(), profile);
     document = upsertModel(document, profile.id, existing);
 
-    const remotes = parseModelList(REMOTE_PAYLOAD);
-    const first = addRemoteModels(document, profile.id, remotes);
+    const entries = parseModelList(MODEL_LIST_PAYLOAD);
+    const first = addFromModelList(document, profile.id, entries);
     expect(first.skipped).toEqual(["seam2-echo"]);
     expect(first.added.map((model) => model.modelName)).toEqual([
       "seam2-text-only",
@@ -442,7 +446,7 @@ describe("模型拉取与元数据映射", () => {
     expect(
       modelsOf(first.document, profile.id).map((model) => model.modelName),
     ).toEqual(["seam2-echo", "seam2-text-only"]);
-    // 重拉/重复添加都不许覆盖已添加模型的显示名、能力与思考参数。
+    // 拉取与重复添加都不许覆盖已有模型的显示名、能力与思考参数。
     const kept = modelsOf(first.document, profile.id).find(
       (model) => model.modelName === "seam2-echo",
     );
@@ -452,7 +456,7 @@ describe("模型拉取与元数据映射", () => {
     expect(kept?.multimodal).toBe(false);
     expect(kept?.reasoningParams).toEqual({ reasoning_effort: "high" });
 
-    const second = addRemoteModels(first.document, profile.id, remotes);
+    const second = addFromModelList(first.document, profile.id, entries);
     expect(second.added).toEqual([]);
     expect(second.skipped).toEqual(["seam2-echo", "seam2-text-only"]);
     expect(formatAddReport(second.added.length, second.skipped.length)).toBe(
@@ -473,9 +477,9 @@ describe("模型拉取与元数据映射", () => {
     ).toBe("https://e.test/v1/models");
   });
 
-  it("配置被删除后回退到上次使用配置的接口地址", async () => {
+  it("配置被删除后回退到全局上次使用配置的接口地址", async () => {
     const { document, profile } = profileWithModels();
-    const recorded = recordTransport(() => jsonResponse(REMOTE_PAYLOAD));
+    const recorded = recordTransport(() => jsonResponse(MODEL_LIST_PAYLOAD));
 
     const report = await fetchModelsForProfile({
       document,
@@ -495,9 +499,10 @@ describe("模型拉取与元数据映射", () => {
       profileId: "",
       lastProfileId: "",
       apiKey: TEST_KEY,
-      transport: recordTransport(() => jsonResponse(REMOTE_PAYLOAD)).transport,
+      transport: recordTransport(() => jsonResponse(MODEL_LIST_PAYLOAD))
+        .transport,
     });
-    expect(noProfile).toEqual({ status: "error", text: DIAGNOSTICS_GUIDANCE });
+    expect(noProfile).toEqual({ status: "error", text: MODEL_TEST_GUIDANCE });
 
     const { document, profile } = profileWithModels();
     const noKey = await fetchModelsForProfile({
@@ -505,7 +510,8 @@ describe("模型拉取与元数据映射", () => {
       profileId: profile.id,
       lastProfileId: "",
       apiKey: "",
-      transport: recordTransport(() => jsonResponse(REMOTE_PAYLOAD)).transport,
+      transport: recordTransport(() => jsonResponse(MODEL_LIST_PAYLOAD))
+        .transport,
     });
     expect(noKey).toEqual({ status: "error", text: NO_KEY_REPORT });
 
@@ -543,15 +549,15 @@ describe("模型拉取与元数据映射", () => {
   });
 });
 
-describe("连接测试", () => {
-  it("用配置默认模型发非流式的只回复 OK 请求，成功显示模型名与耗时", async () => {
+describe("模型测试", () => {
+  it("用配置默认模型发非流式的只输出 OK 请求，成功显示模型名与耗时", async () => {
     const { document, profile, second } = profileWithModels();
     const recorded = recordTransport(() =>
       nonStreamingResponse({ content: "OK" }),
     );
     let clock = 1_000;
 
-    const report = await connectionTest({
+    const report = await modelTest({
       document,
       profileId: profile.id,
       lastProfileId: "",
@@ -572,15 +578,15 @@ describe("连接测试", () => {
     expect(recorded.requests[0].body.max_tokens).toBeUndefined();
     expect(report).toEqual({
       ok: true,
-      text: formatConnectionSuccess("GLM-5.4", 420),
+      text: formatModelTestSuccess("GLM-5.4", 420),
       parameterIncompatible: false,
     });
-    expect(report.text).toBe("连接成功：GLM-5.4，耗时 420 ms");
+    expect(report.text).toBe("测试通过：GLM-5.4，耗时 420 ms");
   });
 
   it("失败显示 HTTP 状态与接口错误摘要", async () => {
     const { document, profile } = profileWithModels();
-    const report = await connectionTest({
+    const report = await modelTest({
       document,
       profileId: profile.id,
       lastProfileId: "",
@@ -591,16 +597,16 @@ describe("连接测试", () => {
 
     expect(report).toEqual({
       ok: false,
-      text: "连接失败：服务端返回 400",
+      text: "测试失败：服务端返回 400",
       parameterIncompatible: false,
     });
   });
 
-  it("没有模型配置时引导配置，不发请求", async () => {
+  it("没有供应商配置时引导配置，不发请求", async () => {
     const recorded = recordTransport(() =>
       nonStreamingResponse({ content: "OK" }),
     );
-    const report = await connectionTest({
+    const report = await modelTest({
       document: emptyProfilesDocument(),
       profileId: "",
       lastProfileId: "",
@@ -610,7 +616,7 @@ describe("连接测试", () => {
 
     expect(report).toEqual({
       ok: false,
-      text: DIAGNOSTICS_GUIDANCE,
+      text: MODEL_TEST_GUIDANCE,
       parameterIncompatible: false,
     });
     expect(recorded.requests).toHaveLength(0);
@@ -631,7 +637,7 @@ describe("连接测试", () => {
       nonStreamingResponse({ content: "OK" }),
     );
 
-    const report = await connectionTest({
+    const report = await modelTest({
       document,
       profileId: "profile-已删除",
       lastProfileId: profile.id,
@@ -653,11 +659,11 @@ describe("偏好面板反馈文案", () => {
     expect(formatFailure("拉取失败", "密钥无效或无权限", 401)).toBe(
       "拉取失败：密钥无效或无权限（HTTP 401）",
     );
-    expect(formatFailure("连接失败", "服务端返回 400", 400)).toBe(
-      "连接失败：服务端返回 400",
+    expect(formatFailure("测试失败", "服务端返回 400", 400)).toBe(
+      "测试失败：服务端返回 400",
     );
-    expect(formatFailure("连接失败", "网络请求失败")).toBe(
-      "连接失败：网络请求失败",
+    expect(formatFailure("测试失败", "网络请求失败")).toBe(
+      "测试失败：网络请求失败",
     );
   });
 });
@@ -675,7 +681,7 @@ describe("参数不兼容的测试反馈", () => {
     const { document, profile } = profileWithModels();
     for (const message of incompatibleMessages) {
       const recorded = recordTransport(() => errorResponse(400, message));
-      const report = await connectionTest({
+      const report = await modelTest({
         document,
         profileId: profile.id,
         lastProfileId: "",
@@ -689,7 +695,7 @@ describe("参数不兼容的测试反馈", () => {
     }
   });
 
-  it("密钥、地址与上下文类 4xx 不算参数不兼容", async () => {
+  it("密钥、地址与上下文窗口类 4xx 不算参数不兼容", async () => {
     const { document, profile } = profileWithModels();
     const cases: Array<[number, string]> = [
       [401, "invalid api key"],
@@ -701,7 +707,7 @@ describe("参数不兼容的测试反馈", () => {
       [500, "internal error"],
     ];
     for (const [status, message] of cases) {
-      const report = await connectionTest({
+      const report = await modelTest({
         document,
         profileId: profile.id,
         lastProfileId: "",

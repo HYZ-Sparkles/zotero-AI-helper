@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "types": ["zotero-types/entries/sandbox", "mocha", "chai"]
+  },
+  "include": [
+    "src",
+    "typings",
+    "test/seam1",
+    "test/zotero",
+    "scripts/check-terms"
+  ],
+  "exclude": ["build", "addon"]
+}

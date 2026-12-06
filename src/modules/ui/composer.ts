@@ -2,7 +2,7 @@ import type { Draft } from "../draft/draft";
 import { createIcon } from "./icons";
 import { createSelectionChipRow } from "./selectionChip";
 import { createImageChips } from "./imageChips";
-import type { ImageChip, PanelState, UsageStatus } from "./state";
+import type { ImageChip, SidebarState, UsageStatus } from "./state";
 
 export interface ComposerHandlers {
   onDraft(text: string): void;
@@ -23,7 +23,7 @@ export interface ComposerHandlers {
 const MIN_HEIGHT_PX = 44;
 const MAX_HEIGHT_PX = 160;
 
-/** 草稿图片的 chip：能否发送由当前模型的多模态能力决定。 */
+/** 输入草稿图片的 chip：能否发送由当前模型的多模态能力决定。 */
 export function draftImageChips(
   draft: Draft,
   multimodal: boolean,
@@ -35,17 +35,17 @@ export function draftImageChips(
   }));
 }
 
-export type ComposerCommand =
+export type SlashCommand =
   | { kind: "text" }
   | { kind: "new" }
   | { kind: "retry" }
   | { kind: "unknown"; command: string };
 
 /**
- * `/new`、`/retry` 与未知斜杠命令的识别：命令本身不发送、不进入线程，
+ * `/new`、`/retry` 与未知快捷命令的识别：快捷命令本身不发送、不进入对话区，
  * 也不做自动补全。
  */
-export function parseComposerCommand(text: string): ComposerCommand {
+export function parseSlashCommand(text: string): SlashCommand {
   const trimmed = text.trim();
   if (!trimmed.startsWith("/")) {
     return { kind: "text" };
@@ -66,7 +66,7 @@ function usageText(usage: UsageStatus): string {
   }
   const parts: string[] = [];
   if (usage.cachedPercent !== null) {
-    parts.push(`缓存命中 ${usage.cachedPercent}%`);
+    parts.push(`缓存 ${usage.cachedPercent}%`);
   }
   if (usage.contextPercent !== null) {
     parts.push(`上下文 ${usage.contextPercent}%`);
@@ -77,7 +77,7 @@ function usageText(usage: UsageStatus): string {
   return parts.join(" · ");
 }
 
-function modelText(state: PanelState): string {
+function modelText(state: SidebarState): string {
   const current = state.models.current;
   if (!current) {
     return "未配置模型，点击配置";
@@ -89,7 +89,7 @@ function modelText(state: PanelState): string {
  * 输入区渲染 = f(state)：DOM 骨架只建一次，之后每次只同步文本、图标与
  * 可用态，避免每次流式增量重建 textarea 造成光标丢失。
  */
-export type ComposerRenderer = (state: PanelState) => void;
+export type ComposerRenderer = (state: SidebarState) => void;
 
 export function createComposer(
   root: HTMLElement,
@@ -251,7 +251,7 @@ export function createComposer(
   };
   resize();
 
-  const render = (state: PanelState) => {
+  const render = (state: SidebarState) => {
     const composer = state.composer;
     const multimodal = state.models.current?.multimodal === true;
 

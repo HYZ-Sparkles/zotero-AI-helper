@@ -31,33 +31,33 @@ export function composePageText(items: readonly TextItemLike[]): string {
 }
 
 /**
- * 按页提取文本，页码从 1 开始。整篇提取、缓存与去重不属于本模块：
+ * 按页提取文本，页码从 1 开始。全文提取、缓存与去重不属于本模块：
  * 调用方按需把结果作为请求期材料透传。
  */
 export async function getPageText(
   pdfDocument: PdfDocumentLike | null | undefined,
-  pageLabels: readonly number[],
+  pageNumbers: readonly number[],
 ): Promise<PageTexts> {
   const texts: PageTexts = {};
   if (!pdfDocument) {
     return texts;
   }
   const pages = new Set<number>();
-  for (const pageLabel of pageLabels) {
-    if (Number.isInteger(pageLabel) && pageLabel >= 1) {
-      pages.add(pageLabel);
+  for (const pageNumber of pageNumbers) {
+    if (Number.isInteger(pageNumber) && pageNumber >= 1) {
+      pages.add(pageNumber);
     }
   }
-  for (const pageLabel of [...pages].sort((a, b) => a - b)) {
+  for (const pageNumber of [...pages].sort((a, b) => a - b)) {
     try {
-      const page = await pdfDocument.getPage(pageLabel);
+      const page = await pdfDocument.getPage(pageNumber);
       const content = await page.getTextContent();
       const text = composePageText((content.items ?? []) as TextItemLike[]);
       if (text) {
-        texts[pageLabel] = text;
+        texts[pageNumber] = text;
       }
     } catch {
-      // 单页取不到文本时不阻断选段提问，只是该页全文缺失。
+      // 单页取不到文本时不阻断选中文字提问，只是该页页文本缺失。
       continue;
     }
   }

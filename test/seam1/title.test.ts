@@ -101,11 +101,11 @@ function askThenTitle(title: string) {
     if (body.stream === false) {
       return nonStreamingResponse({
         content: title,
-        reasoning_content: "标题请求的思考应被丢弃",
+        reasoning_content: "标题请求的思考过程应被丢弃",
       });
     }
     return scriptedSSE([
-      sseData(reasoningChunk({ reasoning_content: "回答的思考" })),
+      sseData(reasoningChunk({ reasoning_content: "回答的思考过程" })),
       sseData(answerChunk("注意力机制是一种加权求和。")),
       sseData(usageOnlyChunk(STREAM_USAGE)),
       DONE,
@@ -120,8 +120,8 @@ describe("首轮正常完成后的一次性标题请求", () => {
     const result = await runAsk({
       transport: recorded.transport,
       question: "什么是注意力机制？",
-      context: {
-        selection: { text: "划选标记 S1", pageLabels: [2] },
+      material: {
+        selection: { text: "划选标记 S1", pageNumbers: [2] },
         imageHashes: ["hash-1"],
         carryFullText: true,
       },
@@ -154,7 +154,7 @@ describe("首轮正常完成后的一次性标题请求", () => {
       "第 2 页正文",
       "image_url",
       "你是文献阅读助手",
-      "回答的思考",
+      "回答的思考过程",
     ]) {
       expect(titleText).not.toContain(excluded);
     }
@@ -208,7 +208,7 @@ describe("首轮正常完成后的一次性标题请求", () => {
         id: "question-1",
         text: "什么是注意力机制？",
         createdAt: 1,
-        context: { imageHashes: [], carryFullText: false },
+        material: { imageHashes: [], carryFullText: false },
         profileId: defaultProfile.id,
         modelId: defaultModel.id,
       },
@@ -257,12 +257,12 @@ describe("AI 标题落地", () => {
   });
 
   it("标题请求在途时手动改名，晚到的 AI 标题被丢弃", async () => {
-    let release: (() => void) | null = null;
+    const pending: { release?: () => void } = {};
     const recorded = recordTransport((_url, init) => {
       const body = JSON.parse(String(init.body));
       if (body.stream === false) {
         return new Promise<Response>((resolve) => {
-          release = () =>
+          pending.release = () =>
             resolve(nonStreamingResponse({ content: "注意力机制入门" }));
         });
       }
@@ -280,7 +280,7 @@ describe("AI 标题落地", () => {
       now: () => 1_700_001_000_000,
     });
 
-    release?.();
+    pending.release?.();
     await expect(result.titleTask).resolves.toBe("注意力机制入门");
 
     expect(
@@ -361,7 +361,7 @@ describe("标题请求失败、超时与空正文", () => {
   });
 
   it("标题请求超时与空正文都归为失败，不向对话写入任何内容", async () => {
-    const pending = recordTransport((_url, init) => {
+    const inFlight = recordTransport((_url, init) => {
       const signal = init.signal as AbortSignal;
       return new Promise<Response>((_resolve, reject) => {
         signal.addEventListener(
@@ -378,7 +378,7 @@ describe("标题请求失败、超时与空正文", () => {
         apiKey: TEST_KEY,
         question: "什么是注意力机制？",
         answer: "注意力机制是加权求和。",
-        transport: pending.transport,
+        transport: inFlight.transport,
         timeoutMs: 10,
       }),
     ).toEqual({ status: "error", errorText: "请求已取消" });

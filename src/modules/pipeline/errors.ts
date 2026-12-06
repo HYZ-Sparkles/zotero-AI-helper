@@ -57,7 +57,7 @@ export function describeKeyDecryptFailure(error: unknown): ErrorDescription {
 export const SAVE_FAILED_SUMMARY = "保存失败，详情见 Zotero 日志";
 
 export const CONTEXT_LIMIT_SUMMARY =
-  "超过模型上下文上限，建议关闭携带全文或新建对话后重试";
+  "超过模型的上下文窗口，建议关闭携带全文或新建对话后重试";
 
 export function describeHttpStatus(
   status: number,
@@ -110,10 +110,10 @@ const GENERATION_PARAM_HINTS = [
 ];
 
 /**
- * 4xx 且消息点到生成参数名（temperature / top_p / max_tokens / max_completion_tokens）：
+ * 4xx 且错误信息点到生成参数名（temperature / top_p / max_tokens / max_completion_tokens）：
  * 只在模型测试反馈里指出「编辑这个模型」，不删参、不自动重试。
  * 只认参数名，避免 `invalid parameter: messages` 这类请求体错误也被当成生成参数问题；
- * 密钥、地址与上下文超限同样不属于这一类。
+ * 密钥、地址与上下文窗口超限同样不属于这一类。
  */
 export function isParameterRejection(
   status: number,

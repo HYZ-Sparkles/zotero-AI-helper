@@ -1,25 +1,25 @@
 import { getLocaleID } from "../../utils/locale";
-import { mountPanel, panelFor, type PanelHandle } from "../ui/panel";
+import { mountSidebar, sidebarFor, type SidebarHandle } from "../ui/sidebar";
 
-const PANE_ID = "aipanel";
+const PANE_ID = "aisidebar";
 
-const handles = new WeakMap<HTMLElement, PanelHandle>();
+const handles = new WeakMap<HTMLElement, SidebarHandle>();
 
 let paneKey: string | false = false;
 let renderGeneration = 0;
 
 /**
- * 宿主把插件 section 的 paneID 命名空间化成 `<pluginID>-<paneID>`，`data-pane` 与 sidenav
- * 按钮都用这个值，见 docs/agents/zotero-host-constraints.md「section 的 paneID 被宿主命名空间化」。
+ * Zotero 把插件 section 的 paneID 命名空间化成 `<pluginID>-<paneID>`，`data-pane` 与 sidenav
+ * 按钮都用这个值，见 docs/agents/zotero-host-constraints.md「section 的 paneID 被 Zotero 命名空间化」。
  */
 export function sectionPaneKey(): string | false {
   return paneKey;
 }
 
 /**
- * 上下文面板里本插件的 section。宿主会把 section 的 paneID 命名空间化成
+ * 上下文面板里本插件的 section。Zotero 会把 section 的 paneID 命名空间化成
  * `<pluginID>-<paneID>`，所以用插件自己打上的 `zah-section` class 找，不拼 paneID，
- * 见 docs/agents/zotero-host-constraints.md「section 的 paneID 被宿主命名空间化」。
+ * 见 docs/agents/zotero-host-constraints.md「section 的 paneID 被 Zotero 命名空间化」。
  */
 export function sectionHost(
   itemDetails: ParentNode | null | undefined,
@@ -51,7 +51,7 @@ function isPdfAttachment(
   return !!item && item.isAttachment() && item.isPDFAttachment();
 }
 
-/** 一次 itemChange / render 所需的上下文，宿主访问由调用方注入，保持纯函数可测。 */
+/** 一次 itemChange / render 所需的信息，Zotero 访问由调用方注入，保持纯函数可测。 */
 export interface ReaderSectionContext {
   tabType: string;
   isMainWindow: boolean;
@@ -70,7 +70,7 @@ export interface SectionResolution {
   attachment: SectionItem | null;
 }
 
-/** 附件身份的反查依据见 docs/agents/zotero-host-constraints.md「Zotero 10 item pane 传父条目」。 */
+/** PDF 附件身份的反查依据见 docs/agents/zotero-host-constraints.md「Zotero 10 item pane 传父条目」。 */
 export function resolveSectionAttachment(
   context: ReaderSectionContext,
 ): SectionResolution {
@@ -123,10 +123,10 @@ function parentMetadata(item: Zotero.Item): {
 }
 
 /**
- * section 使用 no-collapse 去掉 twisty 与折叠态；宿主宽度与展开状态由
+ * section 使用 no-collapse 去掉 twisty 与折叠态；宽度与展开状态由
  * `ZoteroContextPane` 管理，插件不写任何布局 pref。
  *
- * 值必须是真值：宿主判断 `!this.getAttribute("no-collapse")`，空字符串仍是可折叠。
+ * 值必须是真值：Zotero 判断 `!this.getAttribute("no-collapse")`，空字符串仍是可折叠。
  */
 function applyNoCollapse(body: HTMLElement): void {
   const host = body.closest("item-pane-custom-section");
@@ -140,24 +140,24 @@ function applyNoCollapse(body: HTMLElement): void {
   }
   section.setAttribute("no-collapse", "true");
   section.setAttribute("open", "");
-  // 宿主的 twisty 只在 render() 里同步 hidden，属性变了不会自己重绘。
+  // Zotero 的 twisty 只在 render() 里同步 hidden，属性变了不会自己重绘。
   section.querySelector<HTMLElement>(".twisty")?.setAttribute("hidden", "");
 }
 
 async function register(): Promise<void> {
   const template = await Zotero.File.getResourceAsync(
-    `chrome://${addon.data.config.addonRef}/content/panel/panel.xhtml`,
+    `chrome://${addon.data.config.addonRef}/content/sidebar/sidebar.xhtml`,
   );
   paneKey = Zotero.ItemPaneManager.registerSection({
     paneID: PANE_ID,
     pluginID: addon.data.config.addonID,
     header: {
-      l10nID: getLocaleID("aipanel-head-text"),
+      l10nID: getLocaleID("aisidebar-head-text"),
       l10nArgs: JSON.stringify({ title: "新对话" }),
       icon: `chrome://${addon.data.config.addonRef}/content/icons/favicon@0.5x.png`,
     },
     sidenav: {
-      l10nID: getLocaleID("aipanel-sidenav-tooltip"),
+      l10nID: getLocaleID("aisidebar-sidenav-tooltip"),
       icon: `chrome://${addon.data.config.addonRef}/content/icons/favicon.png`,
     },
     bodyXHTML: String(template),
@@ -165,9 +165,9 @@ async function register(): Promise<void> {
       {
         type: "newConversation",
         icon: "chrome://zotero/skin/16/universal/plus.svg",
-        l10nID: getLocaleID("aipanel-new-conversation"),
+        l10nID: getLocaleID("aisidebar-new-conversation"),
         onClick: ({ body }) => {
-          panelFor(body)?.startNewConversation();
+          sidebarFor(body)?.startNewConversation();
         },
       },
     ],
@@ -194,7 +194,7 @@ async function register(): Promise<void> {
         return;
       }
       const metadata = parentMetadata(item);
-      void mountPanel({
+      void mountSidebar({
         body,
         attachmentKey: attachment.key,
         libraryID: attachment.libraryID,

@@ -135,8 +135,8 @@ export function renderAnswerHtml(
 }
 
 /**
- * 以宿主窗口为根建 DOMPurify 实例，作为回答 HTML 的第二道净化。
- * 宿主拿不到可用的 DOM 时返回恒等净化，第一道净化仍然生效。
+ * 以 Zotero 主窗口为根建 DOMPurify 实例，作为回答 HTML 的第二道净化。
+ * Zotero 拿不到可用的 DOM 时返回恒等净化，第一道净化仍然生效。
  */
 export function createHtmlSanitizer(win: Window): SanitizeHtml {
   const purify = createDOMPurify(win as unknown as PurifyWindow);

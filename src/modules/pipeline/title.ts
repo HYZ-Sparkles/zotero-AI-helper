@@ -66,7 +66,7 @@ function withTimeout(ms: number) {
   };
 }
 
-/** 独立的非流式标题请求；思考不参与结果，失败、超时与空正文都是 error。 */
+/** 独立的非流式标题请求；思考过程不参与结果，失败、超时与空正文都是 error。 */
 export async function requestTitle(input: TitleRequest): Promise<TitleOutcome> {
   const timeout = withTimeout(input.timeoutMs ?? TITLE_TIMEOUT_MS);
   try {

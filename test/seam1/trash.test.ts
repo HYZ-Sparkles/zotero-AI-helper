@@ -25,19 +25,19 @@ function question(
   id: string,
   options: { imageHashes?: string[]; fullTextHash?: string } = {},
 ): QuestionTurn {
-  const context: QuestionTurn["context"] = {
+  const material: QuestionTurn["material"] = {
     imageHashes: options.imageHashes ?? [],
     carryFullText: !!options.fullTextHash,
   };
   if (options.fullTextHash) {
-    context.fullTextHash = options.fullTextHash;
+    material.fullTextHash = options.fullTextHash;
   }
   return {
     kind: "question",
     id,
     text: "什么是注意力机制？",
     createdAt: NOW,
-    context,
+    material,
     profileId: defaultProfile.id,
     modelId: defaultModel.id,
   };

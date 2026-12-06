@@ -1,4 +1,4 @@
-// Seam 2a：同一 body 上两次挂载（宿主可能连续触发 onRender）不能互相清空 DOM。
+// Seam 2a：同一 body 上两次挂载（Zotero 可能连续触发 onRender）不能互相清空 DOM。
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import {
   createModel,
@@ -14,13 +14,17 @@ import {
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
-import type { PanelContext, PanelHandle } from "../../src/modules/ui/panel";
-import { mountPanel } from "../../src/modules/ui/panel";
+import type {
+  SidebarContext,
+  SidebarHandle,
+} from "../../src/modules/ui/sidebar";
+import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 let profileId = "";
 let modelId = "";
 
-describe("面板并发挂载（Seam 2a）", function () {
+describe("侧边栏并发挂载（Seam 2a）", function () {
   this.timeout(30000);
 
   let win: any;
@@ -31,10 +35,7 @@ describe("面板并发挂载（Seam 2a）", function () {
 
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
-    const host = doc.createElement("div");
-    host.className = "zah-panel";
-    host.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const host = createSidebarHost(doc);
     const wrap = doc.createElement("div");
     wrap.className = "zah-thread-wrap";
     const thread = doc.createElement("div");
@@ -45,11 +46,11 @@ describe("面板并发挂载（Seam 2a）", function () {
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
     host.append(wrap, composer);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
     return host;
   }
 
-  function contextOf(target: HTMLElement, key: string): PanelContext {
+  function contextOf(target: HTMLElement, key: string): SidebarContext {
     return {
       body: target,
       attachmentKey: key,
@@ -101,18 +102,18 @@ describe("面板并发挂载（Seam 2a）", function () {
     body?.remove();
     body = null;
     const styles = win.document.querySelectorAll("link[data-zah-style]");
-    for (const style of Array.from(styles)) {
+    for (const style of Array.from<Element>(styles)) {
       style.remove();
     }
   });
 
-  it("并发挂载只留一份输入区，卸载旧 handle 不影响当前面板", async function () {
+  it("并发挂载只留一份输入区，卸载旧 handle 不影响当前侧边栏", async function () {
     const key = `ZAHMOUNT${Date.now().toString(36).toUpperCase()}`;
     body = mountBody();
 
-    const [first, second]: PanelHandle[] = await Promise.all([
-      mountPanel(contextOf(body, key)),
-      mountPanel(contextOf(body, key)),
+    const [first, second]: SidebarHandle[] = await Promise.all([
+      mountSidebar(contextOf(body, key)),
+      mountSidebar(contextOf(body, key)),
     ]);
 
     expect(
@@ -124,7 +125,7 @@ describe("面板并发挂载（Seam 2a）", function () {
     first.dispose();
     expect(
       body.querySelector(".zah-textarea"),
-      "旧 handle 卸载把当前面板清空了",
+      "旧 handle 卸载把当前侧边栏清空了",
     ).to.exist;
 
     second.dispose();

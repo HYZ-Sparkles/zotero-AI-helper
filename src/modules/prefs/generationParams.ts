@@ -1,15 +1,15 @@
 import type { GenerationParamKey, GenerationParams } from "../profiles/schema";
 import { GENERATION_PARAM_KEYS } from "../profiles/schema";
 
-/** 模型详情里一项生成参数的草稿：勾选后才校验数值并进入请求体。 */
-export interface GenerationParamDraft {
+/** 模型详情里一项生成参数的未保存修改：勾选后才校验数值并进入请求体。 */
+export interface UnsavedGenerationParamEdit {
   enabled: boolean;
   value: string;
 }
 
-export type GenerationParamsDraft = Record<
+export type UnsavedGenerationParamsEdit = Record<
   GenerationParamKey,
-  GenerationParamDraft
+  UnsavedGenerationParamEdit
 >;
 
 export type GenerationParamErrors = Partial<Record<GenerationParamKey, string>>;
@@ -69,10 +69,12 @@ export function generationParamSummary(
   );
 }
 
-/** 草稿摘要按勾选数算：还没填数值也先让用户看到自己勾了几项。 */
-export function generationDraftSummary(draft: GenerationParamsDraft): string {
+/** 未保存修改的摘要按勾选数算：还没填数值也先让用户看到自己勾了几项。 */
+export function generationEditSummary(
+  edit: UnsavedGenerationParamsEdit,
+): string {
   return summaryOf(
-    GENERATION_PARAM_KEYS.filter((key) => draft[key]?.enabled).length,
+    GENERATION_PARAM_KEYS.filter((key) => edit[key]?.enabled).length,
   );
 }
 
@@ -93,17 +95,17 @@ function parseValue(key: GenerationParamKey, text: string): number | undefined {
 }
 
 /** 保存模型的唯一入口：只收启用且通过范围校验的项，错误留在对应项。 */
-export function generationParamsFromDraft(draft: GenerationParamsDraft): {
+export function generationParamsFromEdit(edit: UnsavedGenerationParamsEdit): {
   params: GenerationParams;
   errors: GenerationParamErrors;
 } {
   const params: GenerationParams = {};
   const errors: GenerationParamErrors = {};
   for (const key of GENERATION_PARAM_KEYS) {
-    if (!draft[key]?.enabled) {
+    if (!edit[key]?.enabled) {
       continue;
     }
-    const value = parseValue(key, draft[key].value);
+    const value = parseValue(key, edit[key].value);
     if (value === undefined) {
       errors[key] = RULES[key].error;
     } else {
@@ -113,29 +115,29 @@ export function generationParamsFromDraft(draft: GenerationParamsDraft): {
   return { params, errors };
 }
 
-export function generationDraftFromParams(
+export function generationEditFromParams(
   params: GenerationParams | undefined,
-): GenerationParamsDraft {
-  const draft = {} as GenerationParamsDraft;
+): UnsavedGenerationParamsEdit {
+  const edit = {} as UnsavedGenerationParamsEdit;
   for (const key of GENERATION_PARAM_KEYS) {
     const value = params?.[key];
-    draft[key] =
+    edit[key] =
       typeof value === "number"
         ? { enabled: true, value: String(value) }
         : { enabled: false, value: "" };
   }
-  return draft;
+  return edit;
 }
 
 /** 未启用项里的文本不参与比较：它不会被发送，也就不算改动。 */
-export function generationDraftIsDirty(
-  draft: GenerationParamsDraft,
+export function generationEditIsDirty(
+  edit: UnsavedGenerationParamsEdit,
   params: GenerationParams | undefined,
 ): boolean {
   for (const key of GENERATION_PARAM_KEYS) {
     const saved = params?.[key];
     const enabled = typeof saved === "number";
-    const item = draft[key];
+    const item = edit[key];
     if (item.enabled !== enabled) {
       return true;
     }

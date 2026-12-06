@@ -1,10 +1,9 @@
-// Seam 2a：真实 Zotero 主窗口里的草稿选中文字 chip、材料条与提问上下文。
-// 收起面板后展开、输入框聚焦、真实划选、流式中划选与重启恢复见文末「需手工」与
-// docs/agents/seam2-runbook.md。
+// Seam 2a：真实 Zotero 主窗口里的输入草稿选中文字 chip、材料条与提问材料。
+// 收起侧边栏后展开、输入框聚焦、真实划选、流式中划选与重启恢复靠 `npm start` 人工检验。
 import {
   createSelectionMaterial,
-  selectionQuestionContext,
-} from "../../src/modules/context/materials";
+  selectionQuestionMaterial,
+} from "../../src/modules/materials/materials";
 import {
   emptyDraft,
   withSelection,
@@ -13,31 +12,32 @@ import {
 } from "../../src/modules/draft/draft";
 import { createComposer } from "../../src/modules/ui/composer";
 import {
-  mountPanel,
-  panelFor,
-  type PanelHandle,
-} from "../../src/modules/ui/panel";
+  mountSidebar,
+  sidebarFor,
+  type SidebarHandle,
+} from "../../src/modules/ui/sidebar";
 import { createThread } from "../../src/modules/ui/thread";
-import type { PanelState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
+import { createSidebarHost } from "./sidebarHost";
 
 const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
 const PAGE_3_TEXT = "第三页正文：注意力机制最早由机器翻译任务引入。";
 
-function material(text = SELECTED_TEXT, pageLabels = [3]): Selection {
-  const created = createSelectionMaterial(text, pageLabels, {
+function material(text = SELECTED_TEXT, pageNumbers = [3]): Selection {
+  const created = createSelectionMaterial(text, pageNumbers, {
     3: PAGE_3_TEXT,
     4: "第四页正文：随后扩展到视觉任务。",
   });
   if (!created) {
-    throw new Error("选段材料构造失败");
+    throw new Error("选中文字材料构造失败");
   }
   return created;
 }
 
 function panelState(
-  selection: { text: string; pageLabels: number[] } | null,
+  selection: { text: string; pageNumbers: number[] } | null,
   draft: Draft = emptyDraft(),
-): PanelState {
+): SidebarState {
   return {
     conversation: {
       id: "conversation-selection",
@@ -95,7 +95,7 @@ interface Probe {
   thread: HTMLElement;
   composer: HTMLElement;
   removals: () => number;
-  render(state: PanelState): void;
+  render(state: SidebarState): void;
   remove(): void;
 }
 
@@ -104,8 +104,7 @@ function mountProbe(win: any): Probe {
   const body = doc.createElement("div");
   body.setAttribute("data-type", "body");
 
-  const host = doc.createElement("div");
-  host.className = "zah-panel";
+  const host = createSidebarHost(doc, { unstyled: true });
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
@@ -114,7 +113,7 @@ function mountProbe(win: any): Probe {
   composer.setAttribute("data-zah", "composer");
   host.append(thread, composer);
   body.append(host);
-  doc.documentElement.append(body);
+  doc.documentElement!.append(body);
 
   const renderThread = createThread(thread);
   let removals = 0;
@@ -132,7 +131,7 @@ function mountProbe(win: any): Probe {
     thread,
     composer,
     removals: () => removals,
-    render(state: PanelState) {
+    render(state: SidebarState) {
       renderThread(state);
       renderComposer(state);
     },
@@ -142,13 +141,10 @@ function mountProbe(win: any): Probe {
   };
 }
 
-/** 真实面板要挂在一个 data-zah 容器里；放在离屏区域避免影响其它用例。 */
+/** 真实侧边栏要挂在一个 data-zah 容器里；放在离屏区域避免影响其它用例。 */
 function mountBody(win: any): HTMLElement {
   const doc: Document = win.document;
-  const host = doc.createElement("div");
-  host.className = "zah-panel";
-  host.style.cssText =
-    "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+  const host = createSidebarHost(doc);
   const wrap = doc.createElement("div");
   wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");
@@ -159,7 +155,7 @@ function mountBody(win: any): HTMLElement {
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
   host.append(wrap, composer);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
   return host;
 }
 
@@ -179,7 +175,7 @@ function draftWith(selection: Selection | null): Draft {
   return withSelection(emptyDraft(), selection);
 }
 
-describe("划选「问 AI」的草稿材料", function () {
+describe("划选「问 AI」的输入草稿材料", function () {
   this.timeout(30000);
 
   let win: any;
@@ -195,7 +191,7 @@ describe("划选「问 AI」的草稿材料", function () {
     probe.remove();
   });
 
-  it("草稿选段显示页码 chip，移除后变回通用提问", function () {
+  it("输入草稿选中文字显示页码 chip，移除后变回通用提问", function () {
     probe.render(panelState(null, draftWith(material())));
     expect(chipRow(probe).hidden).to.equal(false);
     expect(chipLabel(probe)).to.contain("选中文字 · 第 3 页");
@@ -214,7 +210,7 @@ describe("划选「问 AI」的草稿材料", function () {
     expect(chipRow(probe).hidden).to.equal(true);
   });
 
-  it("一条草稿只有一段选段，新选段替换旧选段", function () {
+  it("一条输入草稿只有一段选中文字，新的替换旧的", function () {
     probe.render(panelState(null, draftWith(material())));
     probe.render(
       panelState(null, draftWith(material("随后扩展到视觉任务。", [4]))),
@@ -226,7 +222,7 @@ describe("划选「问 AI」的草稿材料", function () {
     expect(chipLabel(probe)).to.contain("第 4 页");
   });
 
-  it("发送后草稿清空，chip 消失", function () {
+  it("发送后输入草稿清空，chip 消失", function () {
     probe.render(panelState(null, draftWith(material())));
     expect(chipRow(probe).hidden).to.equal(false);
 
@@ -235,23 +231,23 @@ describe("划选「问 AI」的草稿材料", function () {
     expect(chipRow(probe).hidden).to.equal(true);
   });
 
-  it("提问上下文只固定选段与页码，页全文不随提问存档", function () {
-    const context = selectionQuestionContext(material(), false);
+  it("提问材料只固定选中文字与页码，页文本不随提问存档", function () {
+    const questionMaterial = selectionQuestionMaterial(material(), false);
 
-    expect(context.selection).to.deep.equal({
+    expect(questionMaterial.selection).to.deep.equal({
       text: SELECTED_TEXT,
-      pageLabels: [3],
+      pageNumbers: [3],
     });
-    expect(Object.keys(context.selection ?? {})).to.deep.equal([
+    expect(Object.keys(questionMaterial.selection ?? {})).to.deep.equal([
       "text",
-      "pageLabels",
+      "pageNumbers",
     ]);
-    expect(context.carryFullText).to.equal(false);
+    expect(questionMaterial.carryFullText).to.equal(false);
   });
 
-  it("线程里的材料条展开后才显示选中原文", function () {
+  it("对话区里的材料条展开后才显示选中原文", function () {
     probe.render(
-      panelState({ text: SELECTED_TEXT, pageLabels: [3] }, emptyDraft()),
+      panelState({ text: SELECTED_TEXT, pageNumbers: [3] }, emptyDraft()),
     );
 
     const toggle = probe.thread.querySelector<HTMLElement>(
@@ -271,13 +267,13 @@ describe("划选「问 AI」的草稿材料", function () {
     expect(text?.textContent).to.equal(SELECTED_TEXT);
   });
 
-  it("没有选段的提问不显示材料条", function () {
+  it("没有选中文字的提问不显示材料条", function () {
     probe.render(panelState(null));
 
     expect(probe.thread.querySelector(".zah-materials")).to.equal(null);
   });
 
-  it("划选入口把选中文字放进已挂载面板的草稿，清空后 chip 消失", async function () {
+  it("划选入口把选中文字放进已挂载侧边栏的输入草稿，清空后 chip 消失", async function () {
     const hadAddonGlobal = Object.prototype.hasOwnProperty.call(
       globalThis,
       "addon",
@@ -290,9 +286,9 @@ describe("划选「问 AI」的草稿材料", function () {
       });
     }
     const mounted = mountBody(win);
-    let handle: PanelHandle | null = null;
+    let handle: SidebarHandle | null = null;
     try {
-      handle = await mountPanel({
+      handle = await mountSidebar({
         body: mounted,
         attachmentKey: `ZAHSEL${Date.now().toString(36).toUpperCase()}`,
         libraryID: 1,
@@ -301,8 +297,8 @@ describe("划选「问 AI」的草稿材料", function () {
         setHeaderTitle() {},
       });
 
-      const panel = panelFor(mounted);
-      expect(panel, "挂载后取不到面板入口").to.exist;
+      const panel = sidebarFor(mounted);
+      expect(panel, "挂载后取不到侧边栏入口").to.exist;
 
       panel!.setDraftSelection(material());
 
@@ -319,7 +315,7 @@ describe("划选「问 AI」的草稿材料", function () {
     } finally {
       handle?.dispose();
       mounted.remove();
-      for (const style of Array.from(
+      for (const style of Array.from<Element>(
         win.document.querySelectorAll("link[data-zah-style]"),
       )) {
         style.remove();
@@ -328,25 +324,5 @@ describe("划选「问 AI」的草稿材料", function () {
         Reflect.deleteProperty(globalThis, "addon");
       }
     }
-  });
-
-  // 真实划选、宿主面板收起状态、焦点与重启无法在一个 suite 内制造，
-  // 步骤与证据位置见 docs/agents/seam2-runbook.md。
-  describe("需手工验收（Seam 2b）", function () {
-    it("点击「问 AI」后收起的右侧栏展开、AI Helper 激活、输入框聚焦且不自动发送", function () {
-      this.skip();
-    });
-
-    it("chip 显示的页码与划选页一致，跨页选段显示所有涉及页", function () {
-      this.skip();
-    });
-
-    it("流式回答中再次划选只替换未发送草稿，不打断当前回答", function () {
-      this.skip();
-    });
-
-    it("重启 Zotero 后历史提问的选段材料条与请求材料一致", function () {
-      this.skip();
-    });
   });
 });

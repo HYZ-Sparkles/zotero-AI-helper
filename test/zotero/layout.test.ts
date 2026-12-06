@@ -1,9 +1,10 @@
 // Seam 2a：在真实 Zotero 主窗口里量 320 / 372 / 620 三档布局、跟随与键盘行为。
-// 视觉、动效、reduced-motion 与 header 换行需手工核对，见 docs/agents/seam2-runbook.md。
+// 视觉、动效、reduced-motion 与 header 换行靠 `npm start` 人工检验。
 import { createComposer } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";
-import type { PanelState } from "../../src/modules/ui/state";
+import type { SidebarState } from "../../src/modules/ui/state";
+import { createSidebarHost } from "./sidebarHost";
 
 const WIDTHS = [320, 372, 620];
 
@@ -18,11 +19,11 @@ const STYLE_SHEETS = [
 
 const FILLER = Array.from(
   { length: 18 },
-  (_, index) => `第 ${index + 1} 段补充说明，用于把线程撑到可滚动的长度。`,
+  (_, index) => `第 ${index + 1} 段补充说明，用于把对话区撑到可滚动的长度。`,
 ).join("\n\n");
 
 const ANSWER = [
-  "论文用 `h = 8` 个并行头，每头维度 $d_k = 64$。",
+  "文献用 `h = 8` 个并行头，每头维度 $d_k = 64$。",
   "",
   "### 计算量",
   "",
@@ -55,11 +56,11 @@ interface Probe {
   thread: HTMLElement;
   composer: HTMLElement;
   sends: () => number;
-  render(state: PanelState): void;
+  render(state: SidebarState): void;
   remove(): void;
 }
 
-function panelState(draft: string, streaming = false): PanelState {
+function panelState(draft: string, streaming = false): SidebarState {
   const typed = withText(emptyDraft(), draft);
   return {
     conversation: {
@@ -82,7 +83,7 @@ function panelState(draft: string, streaming = false): PanelState {
         content: ANSWER,
         status: "ok",
         errorText: null,
-        reasoning: { text: "先看论文的公式定义。", state: "done" },
+        reasoning: { text: "先看文献的公式定义。", state: "done" },
       },
     ],
     composer: {
@@ -115,8 +116,7 @@ function panelState(draft: string, streaming = false): PanelState {
 
 function mountProbe(win: any, width: number): Probe {
   const doc: Document = win.document;
-  const host = doc.createElement("div");
-  host.className = "zah-panel";
+  const host = createSidebarHost(doc, { unstyled: true });
   host.style.cssText = `position:fixed;top:0;left:-${width + 200}px;width:${width}px;height:600px;display:flex;flex-direction:column;`;
 
   const wrap = doc.createElement("div");
@@ -131,7 +131,7 @@ function mountProbe(win: any, width: number): Probe {
   composer.setAttribute("data-zah", "composer");
 
   host.append(wrap, composer);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
 
   let sends = 0;
   const renderThread = createThread(thread);
@@ -148,7 +148,7 @@ function mountProbe(win: any, width: number): Probe {
     thread,
     composer,
     sends: () => sends,
-    render(state: PanelState) {
+    render(state: SidebarState) {
       renderThread(state);
       renderComposer(state);
     },
@@ -166,13 +166,13 @@ function ensureStyles(doc: Document): Promise<void> {
     }
     const link = doc.createElement("link");
     link.rel = "stylesheet";
-    link.href = `chrome://${addonRef}/content/panel/${sheet}`;
+    link.href = `chrome://${addonRef}/content/sidebar/${sheet}`;
     link.setAttribute("data-zah-layout", sheet);
     const loaded = new Promise<void>((resolve) => {
       link.addEventListener("load", () => resolve(), { once: true });
       link.addEventListener("error", () => resolve(), { once: true });
     });
-    doc.documentElement.append(link);
+    doc.documentElement!.append(link);
     return loaded;
   });
   return Promise.all(loads).then(() => undefined);
@@ -231,7 +231,9 @@ describe("侧边栏布局与键盘", function () {
       try {
         probe.render(panelState(""));
         const threadRect = rectOf(probe.thread);
-        const overflowing = Array.from(probe.thread.querySelectorAll("*"))
+        const overflowing = Array.from<Element>(
+          probe.thread.querySelectorAll("*"),
+        )
           .filter(
             (node) =>
               rectOf(node).right > threadRect.right + 1 ||
@@ -245,7 +247,7 @@ describe("侧边栏布局与键盘", function () {
             scrollWidth: node.scrollWidth,
             clientWidth: node.clientWidth,
           }));
-        const layoutMeasure = `线程横向溢出 ${JSON.stringify({
+        const layoutMeasure = `对话区横向溢出 ${JSON.stringify({
           width,
           threadScrollWidth: probe.thread.scrollWidth,
           threadClientWidth: probe.thread.clientWidth,
@@ -253,7 +255,7 @@ describe("侧边栏布局与键盘", function () {
           overflowing,
         })}`;
 
-        expect(probe.host.scrollWidth, "面板横向溢出").to.be.at.most(
+        expect(probe.host.scrollWidth, "侧边栏横向溢出").to.be.at.most(
           probe.host.clientWidth + 1,
         );
         expect(probe.thread.scrollWidth, layoutMeasure).to.be.at.most(
@@ -264,11 +266,12 @@ describe("侧边栏布局与键盘", function () {
           "pre, table, .zah-md-scroll, .katex-display",
         );
         expect(scrollers.length, "示例回答未渲染出排版元素").to.be.at.least(4);
-        for (const element of Array.from(scrollers)) {
+        for (const element of Array.from<Element>(scrollers)) {
           const rect = rectOf(element);
-          expect(rect.right, `${element.tagName} 超出线程右边界`).to.be.at.most(
-            threadRect.right + 1,
-          );
+          expect(
+            rect.right,
+            `${element.tagName} 超出对话区右边界`,
+          ).to.be.at.most(threadRect.right + 1);
         }
 
         const status = probe.composer.querySelector(".zah-status");
@@ -299,7 +302,7 @@ describe("侧边栏布局与键盘", function () {
         ).to.equal("未配置模型，点击配置");
         // 空态文案是操作指引：允许折行，否则窄栏会变成「未配置模型，点击…」。
         expect(
-          getComputedStyle(button).whiteSpace,
+          win.getComputedStyle(button).whiteSpace,
           `${width}px 空态按钮仍禁止折行，长文案会被省略号截断`,
         ).to.equal("normal");
         expect(
@@ -319,7 +322,7 @@ describe("侧边栏布局与键盘", function () {
   it("textarea 随输入增高到上限后自身滚动", function () {
     const probe = mountProbe(win, 372);
     try {
-      probe.render(panelState("一行草稿"));
+      probe.render(panelState("一行输入草稿"));
       const textarea = probe.composer.querySelector(
         "textarea",
       ) as HTMLTextAreaElement;

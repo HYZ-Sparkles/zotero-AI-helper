@@ -1,5 +1,5 @@
 // Q1 验收：AI Helper section 的滚动链隔离与高度撑满；合成 WheelEvent 不触发浏览器
-// 默认滚动链，宿主 scrollTop 断言仅作回归保护，真实滚轮手感见 seam2-runbook。
+// 默认滚动链，Zotero 的 scrollTop 断言仅作回归保护，真实滚轮手感靠 `npm start` 人工检验。
 import { createThread } from "../../src/modules/ui/thread";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
@@ -31,7 +31,7 @@ function containment(win: any, node: HTMLElement): string {
 }
 
 async function loadBaseCss(doc: Document): Promise<HTMLLinkElement> {
-  const href = `chrome://${pluginAddonRef()}/content/panel/base.css`;
+  const href = `chrome://${pluginAddonRef()}/content/sidebar/base.css`;
   const link = doc.createElement("link") as HTMLLinkElement;
   link.rel = "stylesheet";
   link.href = href;
@@ -43,7 +43,7 @@ async function loadBaseCss(doc: Document): Promise<HTMLLinkElement> {
       () => reject(new Error(`base.css 加载失败：${href}`)),
       { once: true },
     );
-    doc.documentElement.append(link);
+    doc.documentElement!.append(link);
   });
   expect(link.sheet, "base.css 未在主窗口生效").to.exist;
   await Zotero.Promise.delay(100);
@@ -73,11 +73,11 @@ function mountProbe(win: any, enableFix: boolean): Probe {
     "item-pane-custom-section",
     enableFix ? "zah-section" : "zah-section-control",
   );
-  section.setAttribute("data-pane", "aipanel");
+  section.setAttribute("data-pane", "aisidebar");
   const collapsible = el(doc, "collapsible-section");
   const body = el(doc, "div");
   body.setAttribute("data-type", "body");
-  const panel = el(doc, "div", "zah-panel");
+  const panel = el(doc, "div", "zah-sidebar");
   const wrap = el(doc, "div", "zah-thread-wrap");
   const thread = el(doc, "div", "zah-thread");
   thread.setAttribute("data-zah", "thread");
@@ -86,7 +86,7 @@ function mountProbe(win: any, enableFix: boolean): Probe {
 
   for (let i = 0; i < 60; i += 1) {
     const line = el(doc, "p");
-    line.textContent = `第 ${i + 1} 段，用于撑出线程自身的滚动高度。`;
+    line.textContent = `第 ${i + 1} 段，用于撑出对话区自身的滚动高度。`;
     line.style.cssText = "margin:0 0 12px;line-height:20px;";
     thread.append(line);
   }
@@ -102,7 +102,7 @@ function mountProbe(win: any, enableFix: boolean): Probe {
   sibling.textContent = "其他插件 / Info / Notes section 探针";
 
   pane.append(section, sibling);
-  doc.documentElement.append(pane);
+  doc.documentElement!.append(pane);
   return {
     pane,
     sibling,
@@ -152,15 +152,16 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
       expect(containment(win, fixed!.section), "section 未隔离滚动链").to.equal(
         "contain",
       );
-      expect(parseFloat(style.height), "section 未撑满宿主高度").to.be.above(
-        500,
-      );
+      expect(
+        parseFloat(style.height),
+        "section 未撑满 Zotero 视口高度",
+      ).to.be.above(500);
     });
 
-    it("AI Helper section 撑满宿主视口，兄弟 section 不在视口内", function () {
+    it("AI Helper section 撑满 Zotero 视口，兄弟 section 不在视口内", function () {
       const sectionHeight = fixed!.section.getBoundingClientRect().height;
       const paneHeight = fixed!.pane.clientHeight;
-      expect(paneHeight, "宿主容器高度量测失败").to.be.above(500);
+      expect(paneHeight, "Zotero 容器高度量测失败").to.be.above(500);
       expect(
         Math.abs(sectionHeight - paneHeight),
         "AI Helper section 未撑满当前视口",
@@ -171,13 +172,13 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
       ).to.be.at.least(fixed!.pane.getBoundingClientRect().bottom - 1);
     });
 
-    it("线程自身可滚动，且滚动链上各处都有 overscroll-behavior:contain", function () {
+    it("对话区自身可滚动，且滚动链上各处都有 overscroll-behavior:contain", function () {
       expect(
         fixed!.thread.scrollHeight,
-        "线程没有可滚动内容，滚轮会外溢到宿主",
+        "对话区没有可滚动内容，滚轮会外溢到 Zotero",
       ).to.be.above(fixed!.thread.clientHeight);
       const nodes = [
-        fixed!.section.querySelector(".zah-panel"),
+        fixed!.section.querySelector(".zah-sidebar"),
         fixed!.section.querySelector(".zah-thread-wrap"),
         fixed!.section.querySelector(".zah-thread"),
         fixed!.section.querySelector(".zah-composer"),
@@ -191,14 +192,14 @@ describe("侧边栏滚动隔离与监听器注销（Seam 2a）", function () {
       }
     });
 
-    it("在 AI Helper 内向上翻动后，宿主 contextPane 的 scrollTop 不变", function () {
+    it("在 AI Helper 内向上翻动后，Zotero contextPane 的 scrollTop 不变", function () {
       fixed!.pane.scrollTop = 0;
       fixed!.thread.scrollTop = 0;
       fixed!.thread.dispatchEvent(
         new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
       );
       fixed!.thread.dispatchEvent(new win.Event("scroll"));
-      expect(fixed!.pane.scrollTop, "滚动外溢到宿主容器").to.equal(0);
+      expect(fixed!.pane.scrollTop, "滚动外溢到 Zotero").to.equal(0);
       expect(
         fixed!.sibling.getBoundingClientRect().top,
         "上翻后兄弟 section 进入视口",

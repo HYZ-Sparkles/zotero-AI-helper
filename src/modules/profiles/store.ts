@@ -45,7 +45,7 @@ export async function writeProfiles(document: ProfilesDocument): Promise<void> {
 }
 
 /**
- * 已挂载的侧边栏无法监听 profiles.json：偏好面板每次写盘后推一个 pref 修订号，
+ * 已挂载的侧边栏无法监听配置文档：偏好面板每次写盘后推一个写盘修订号，
  * 侧边栏据它重读配置，配置保存后不必重新挂载就能看到新模型。
  */
 export function readProfilesRevision(): number {
@@ -57,7 +57,7 @@ function bumpProfilesRevision(): void {
   setPref("profilesRevision", readProfilesRevision() + 1);
 }
 
-/** 全局上次使用配置只存这一处标量，不进 profiles 文档。 */
+/** 全局上次使用配置只存这一处标量，不进配置文档。 */
 export function readLastProfileId(): string {
   const value = getPref("lastProfileId");
   return typeof value === "string" ? value : "";

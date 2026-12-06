@@ -1,7 +1,7 @@
 # 调研笔记：AI 时代的代码注释规范
 
-> 调研对象：2024–2026 AI 辅助编程语境下的工程实践者（Matt Pocock、Lauren Tan "poteto"/PStack、Armin Ronacher、Addy Osmani、Mitchell Hashimoto、Thorsten Ball），Anthropic / OpenAI / Cursor 官方文档与系统提示词；Ousterhout 作经典基线，2025–2026 论文作实证反方。
-> 方法：只用一手来源（本人博客、本人仓库 SKILL.md / AGENTS.md / CLAUDE.md、官方提示词与文档、论文页）。二手转述仅用于定位；X 原帖本环境不可抓取，已标注。英文短引为原话，「推断」单独标注。
+> 调研对象：2024–2026 AI 辅助编程语境下的工程实践者（Matt Pocock、Lauren Tan "poteto"/PStack、Armin Ronacher、Addy Osmani、Mitchell Hashimoto、Thorsten Ball），Anthropic / OpenAI / Cursor 官方文档与系统提示词；Ousterhout 作经典基线，2025–2026 文献作实证反方。
+> 方法：只用一手来源（本人博客、本人仓库 SKILL.md / AGENTS.md / CLAUDE.md、官方提示词与文档、文献页）。二手转述仅用于定位；X 原帖本环境不可抓取，已标注。英文短引为原话，「推断」单独标注。
 > 日期范围：2025-06-12（Ronacher）至 2026-11-18（Pocock 视频页更新）；仓库按本次抓取 `main`。
 
 ## 结论
@@ -18,7 +18,7 @@
 
 ### 1. Lauren Tan（poteto）/ PStack
 
-- **身份与仓库（high）**：[pstack README](https://github.com/cursor/plugins/blob/main/pstack/README.md) 原话："i'm [poteto](https://x.com/poteto)... i've worked with millions of lines of code at Meta, Netflix, and Cursor. i'm also on the react core team where i help build and maintain react compiler." 仓库 `github.com/cursor/plugins/tree/main/pstack`，MIT，拼作 **pstack**。入口 `/poteto-mode`，另有 `/no-comments` `/correct` `/why` `/how` `/unslop` 等、24 条 principle、22 个 playbook、2 个子代理。见 [skills 目录](https://github.com/cursor/plugins/tree/main/pstack/skills)、[08-principles.md](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/08-principles.md)。父会话给的 `@sugarpirate_` 未在一手来源出现，见「矛盾」。
+- **身份与仓库（high）**：[pstack README](https://github.com/cursor/plugins/blob/main/pstack/README.md) 原话："i'm [poteto](https://x.com/poteto)... i've worked with millions of lines of code at Meta, Netflix, and Cursor. i'm also on the react core team where i help build and maintain react compiler." 仓库 `github.com/cursor/plugins/tree/main/pstack`，MIT，拼作 **pstack**。入口 `/poteto-mode`，另有 `/no-comments` `/correct` `/why` `/how` `/unslop` 等、24 条 principle、22 个 playbook、2 个子代理。见 [skills 目录](https://github.com/cursor/plugins/tree/main/pstack/skills)、[08-principles.md](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/08-principles.md)。父 session 给的 `@sugarpirate_` 未在一手来源出现，见「矛盾」。
 - **"2500 PRs"（medium）**：二手一致指向 X 帖 `https://x.com/poteto/status/2102050467505430555`（**2026-09-21**），标题 "Here's How I Shipped 2,500 PRs Last Month to Production"；演讲口述约 2,000。本环境 x.com 不可抓取，**未能直核原帖**。按指示记为「用户转述，部分核实」，不作确定事实。
 - **`comment-sicko`（high）**：[agents/comment-sicko.md](https://github.com/cursor/plugins/blob/main/pstack/agents/comment-sicko.md)："I hate comments... Narration, banners, commented-out corpses, workaround sermons. I want them all." 例外仅："Legal or license headers. / Non-obvious behavior forced by an external dependency, platform, vendor, or protocol we cannot reshape. Surprises in our own code are meat. Kill them and mark the exact symbol `MUST KILL` for rename, extract, type, or rearchitecture that makes the behavior obvious without prose. / `// prettier-ignore`. Lint suppressions survive only when their rule is faulty, pedantic, or style-only. / Doc comments that define a public API contract. / Issue or RFC links that explain a constraint code cannot express." 判定："When I am not sure a keep clause applies, the comment dies."；"`IMPORTANT`, `do not remove`, `too risky`, `fine for now`, and long justifications are scent, not conviction."
 - **`/no-comments`（high）**：[SKILL.md](https://github.com/cursor/plugins/blob/main/pstack/skills/no-comments/SKILL.md)："Spawn Comment Sicko, fix accepted findings, and offer encodings for claimed constraints." 步骤 5："Constraint comments say `do not remove`, `do not change wording`, or `talk to X before changing`... Offer the cheapest in-scope type, runtime, test, or CI lint... If approved, encode then delete." 步骤 4："Remove every named workaround."
@@ -82,7 +82,7 @@ _A Philosophy of Software Design_（2018/2021）：第 12 章 "Why Write Comment
 | Thorsten Ball（一手未取）       | 未核实                              | 未核实                                                                                 | 仅二手：what-not-how、证据导向         |
 | Anthropic / Cursor docs（当前） | 无直接规则                          | 写 CLAUDE.md 中「code is misleading」处                                                | 短指令、路径作用域、hooks/linter       |
 | Ousterhout（2018/2021）         | 写不显然的信息、先写注释            | 不适用                                                                                 | 注释即设计                             |
-| 论文（2025-12 至 2026-10）      | 内容正确的注释有益                  | 过时/错主题有害；**非所有注释有害**                                                    | 不适用                                 |
+| 文献（2025-12 至 2026-10）      | 内容正确的注释有益                  | 过时/错主题有害；**非所有注释有害**                                                    | 不适用                                 |
 
 ---
 
@@ -118,7 +118,7 @@ CSDN / 掘金 / 腾讯云 / GitCode 上的 pstack 解读、PJFP / explainx / Hab
 
 1. **注释默认稀有**：只在代码不自解释处写简短注释，禁复述型；每条须能回答「删掉它读者会误解什么」。（Codex starter prompt；PStack `comment-sicko`）
 2. **「为什么」不写行内注释**：现状/术语进代码与 `GLOSSARY.md`，决策进 `docs/adr/`，行内只留无法表达的外部约束并附 issue/RFC 链接。（Pocock；PStack `why` 与例外清单）
-3. **workaround 必须解释为何不能改结构，否则禁止注释兜底**：把「解释 workaround 的注释」当重构信号。（Pocock "fig leaf"；PStack `/no-comments` 步骤 4）
+3. **workaround 必须解释为何不能改结构，否则不许用注释回退**：把「解释 workaround 的注释」当重构信号。（Pocock "fig leaf"；PStack `/no-comments` 步骤 4）
 4. **禁止注释掉的代码入库**：用删除 + git 历史。（PStack "commented-out corpses"；arXiv:2512.20334）
 5. **约定不散落注释**：机械约束进 lint/类型/测试/CI；判断性规则进 `AGENTS.md` / `CLAUDE.md` / `.cursor/rules`，只写 agent 读代码得不到的信息。（PStack `/correct`；Anthropic；Cursor；Hashimoto）
 6. **同一文本规则被违反两次就升级为确定性机制**：改 hook/lint，错误信息指出正确写法。（Anthropic "belongs in a hook"；PStack "Nothing fails when an agent skips them"）

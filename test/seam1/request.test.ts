@@ -113,7 +113,7 @@ describe("通用提问的请求装配", () => {
 });
 
 describe("流式回答", () => {
-  it("断块、UTF-8 边界、思考字段锁定与 usage-only 尾 chunk", async () => {
+  it("断块、UTF-8 边界、思考过程字段锁定与 usage-only 尾 chunk", async () => {
     const sseText = [
       sseData(reasoningChunk({ reasoning_content: "先读题。" })),
       sseData(

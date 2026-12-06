@@ -1,6 +1,7 @@
 // Seam 2a：真实 Zotero 里的对话持久化（重启前后的读回、损坏隔离、永久删除清理）。
-// 重启本身与真实附件切换/重建见 docs/agents/seam2-runbook.md 的「需手工」清单。
+// 重启本身与真实 PDF 附件切换/重建用 `npm start` 人工检验。
 import { cleanupDeletedAttachmentConversations } from "../../src/modules/conversation/attachmentKey";
+import { CONVERSATION_SCHEMA_VERSION } from "../../src/modules/conversation/schema";
 import type {
   AnswerTurn,
   Conversation,
@@ -79,7 +80,7 @@ async function removeIfPresent(path: string): Promise<void> {
   await IOUtils.remove(path, { ignoreAbsent: true });
 }
 
-describe("对话按附件 key 持久化", function () {
+describe("对话按 PDF 附件 key 持久化", function () {
   afterEach(async function () {
     for (const key of createdKeys.splice(0)) {
       await removeIfPresent(conversationFilePath(key));
@@ -95,14 +96,14 @@ describe("对话按附件 key 持久化", function () {
     }
   });
 
-  it("重新读取同一附件的文件恢复全部对话、当前指针与终态状态", async function () {
+  it("重新读取同一 PDF 附件的文件恢复全部对话、当前指针与终态状态", async function () {
     const key = testKey();
     const question: QuestionTurn = {
       kind: "question",
       id: "question-1",
       text: "什么是注意力机制？",
       createdAt: 1_700_000_000_000,
-      context: { imageHashes: ["hash-1"], carryFullText: true },
+      material: { imageHashes: ["hash-1"], carryFullText: true },
       profileId: "profile-1",
       modelId: "model-1",
     };
@@ -138,17 +139,17 @@ describe("对话按附件 key 持久化", function () {
     await writeConversationDocument(key, document);
 
     const raw = await rawRead(conversationFilePath(key));
-    expect(raw).to.contain('"schemaVersion": 1');
-    expect(JSON.parse(raw).schemaVersion).to.equal(1);
+    expect(raw).to.contain(`"schemaVersion": ${CONVERSATION_SCHEMA_VERSION}`);
+    expect(JSON.parse(raw).schemaVersion).to.equal(CONVERSATION_SCHEMA_VERSION);
 
     const reloaded = await loadConversationDocument(key);
-    const active = reloaded.document.conversations.find(
+    const active = reloaded.document!.conversations.find(
       (conversation: Conversation) =>
-        conversation.id === reloaded.document.activeConversationId,
-    );
+        conversation.id === reloaded.document!.activeConversationId,
+    )!;
 
     expect(reloaded.status).to.equal("loaded");
-    expect(reloaded.document.conversations).to.have.lengthOf(2);
+    expect(reloaded.document!.conversations).to.have.lengthOf(2);
     expect(active.carryFullText).to.equal(true);
     expect(active.modelByProfile).to.deep.equal({
       "profile-1": "model-1",
@@ -157,7 +158,7 @@ describe("对话按附件 key 持久化", function () {
     expect(active.turns).to.deep.equal([question, answer]);
   });
 
-  it("不同附件的文件互相隔离，未落盘的附件从空对话开始", async function () {
+  it("不同 PDF 附件的文件互相隔离，未落盘的 PDF 附件从空对话开始", async function () {
     const firstKey = testKey();
     const secondKey = testKey();
     await writeConversationDocument(firstKey, {
@@ -179,8 +180,8 @@ describe("对话按附件 key 持久化", function () {
     const second = await loadConversationDocument(secondKey);
     const absent = await loadConversationDocument(testKey());
 
-    expect(first.document.conversations[0].title).to.equal("第一份");
-    expect(second.document.conversations[0].title).to.equal("第二份");
+    expect(first.document!.conversations[0].title).to.equal("第一份");
+    expect(second.document!.conversations[0].title).to.equal("第二份");
     expect(absent.status).to.equal("absent");
     expect(absent.document).to.equal(null);
   });
@@ -215,7 +216,7 @@ describe("对话按附件 key 持久化", function () {
     expect(await rawRead(copies[0])).to.equal(future);
   });
 
-  it("永久删除附件时清理其对话数据与无引用图片", async function () {
+  it("永久删除 PDF 附件时清理其对话数据与无引用图片", async function () {
     const libraryID = Zotero.Libraries.userLibraryID;
     const surviving = new Zotero.Item("book");
     surviving.libraryID = libraryID;
@@ -233,9 +234,9 @@ describe("对话按附件 key 持久化", function () {
     const keptQuestion: QuestionTurn = {
       kind: "question",
       id: "question-kept",
-      text: "仍在的附件",
+      text: "仍在的 PDF 附件",
       createdAt: 1,
-      context: { imageHashes: [keptHash], carryFullText: false },
+      material: { imageHashes: [keptHash], carryFullText: false },
       profileId: "profile-1",
       modelId: "model-1",
     };
@@ -256,7 +257,7 @@ describe("对话按附件 key 持久化", function () {
             {
               ...keptQuestion,
               id: "question-gone",
-              context: { imageHashes: [goneHash], carryFullText: false },
+              material: { imageHashes: [goneHash], carryFullText: false },
             },
           ],
         }),

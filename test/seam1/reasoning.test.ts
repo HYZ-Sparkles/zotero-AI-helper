@@ -31,7 +31,7 @@ const priorConversation = emptyConversation({
       id: "question-prior",
       text: "上一轮的提问。",
       createdAt: 1_700_000_000_000,
-      context: { imageHashes: [], carryFullText: false },
+      material: { imageHashes: [], carryFullText: false },
       profileId: "profile-1",
       modelId: "model-1",
     },
@@ -43,8 +43,8 @@ function reasoningContentOf(result: Awaited<ReturnType<typeof runAsk>>) {
   return (result.answer as { reasoning?: string }).reasoning;
 }
 
-describe("思考字段归一化", () => {
-  it("reasoning_content 累积进思考，不混入正文", async () => {
+describe("思考过程字段归一化", () => {
+  it("reasoning_content 累积进思考过程，不混入正文", async () => {
     const { transport } = recordTransport(() =>
       scriptedSSE([
         sseData(reasoningChunk({ reasoning_content: "先看提问" })),
@@ -81,7 +81,7 @@ describe("思考字段归一化", () => {
       scriptedSSE([
         sseData(reasoningChunk({ reasoning_content: "只这一份" })),
         sseData(reasoningChunk({ reasoning: "另一份不应出现" })),
-        sseData(reasoningChunk({ reasoning_content: "思考。" })),
+        sseData(reasoningChunk({ reasoning_content: "思考过程。" })),
         sseData(answerChunk(ANSWER)),
         DONE,
       ]),
@@ -89,7 +89,7 @@ describe("思考字段归一化", () => {
 
     const result = await runAsk({ transport, question: QUESTION });
 
-    expect(reasoningContentOf(result)).toBe("只这一份思考。");
+    expect(reasoningContentOf(result)).toBe("只这一份思考过程。");
     expect(result.answer.content).toBe(ANSWER);
   });
 
@@ -123,7 +123,7 @@ describe("思考字段归一化", () => {
     expect(reasoningContentOf(result)).toBe("由 reasoning 提供");
   });
 
-  it("模型没有返回思考时不产生空思考内容", async () => {
+  it("模型没有返回思考过程时不产生空的思考过程内容", async () => {
     const { transport } = recordTransport(() =>
       scriptedSSE([sseData(answerChunk(ANSWER)), DONE]),
     );
@@ -135,8 +135,8 @@ describe("思考字段归一化", () => {
   });
 });
 
-describe("思考不回放", () => {
-  it("后续请求的 assistant 历史只带正文，不带思考", async () => {
+describe("思考过程不回放", () => {
+  it("后续请求的 assistant 历史只带正文，不带思考过程", async () => {
     const { transport, requests } = recordTransport(() =>
       scriptedSSE([sseData(answerChunk(ANSWER)), DONE]),
     );
@@ -155,7 +155,7 @@ describe("思考不回放", () => {
     expect(JSON.stringify(messages)).not.toContain("上一轮的思考过程");
   });
 
-  it("关闭显示思考时请求不变，思考仍随回答保存", async () => {
+  it("关闭显示思考过程时请求不变，思考过程仍随回答保存", async () => {
     const { transport, requests } = recordTransport(() =>
       scriptedSSE([
         sseData(reasoningChunk({ reasoning_content: REASONING })),

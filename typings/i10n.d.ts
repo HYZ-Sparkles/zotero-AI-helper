@@ -3,12 +3,10 @@
 /* eslint-disable */
 // @ts-nocheck
 export type FluentMessageId =
-  | 'aipanel-head-text'
-  | 'aipanel-new-conversation'
-  | 'aipanel-sidenav-tooltip'
+  | 'aisidebar-head-text'
+  | 'aisidebar-new-conversation'
+  | 'aisidebar-sidenav-tooltip'
   | 'pref-help'
   | 'prefs-title'
   | 'startup-begin'
-  | 'startup-finish'
-  | 'tabpanel-lib-tab-label'
-  | 'tabpanel-reader-tab-label';
+  | 'startup-finish';

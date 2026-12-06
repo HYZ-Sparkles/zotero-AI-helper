@@ -15,7 +15,7 @@
   }
 }
 
-#zah-connection-slot {
+#zah-profile-slot {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -30,7 +30,7 @@
 
 /* 作者样式里的 display 会盖掉 UA 的 [hidden]：详情态切只读必须真的不渲染。 */
 .zah-pref-field[hidden],
-.zah-connection-field[hidden] {
+.zah-profile-field[hidden] {
   display: none;
 }
 
@@ -239,7 +239,7 @@
   display: none;
 }
 
-.zah-connection-field {
+.zah-profile-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -250,7 +250,7 @@
   color: #5c5956;
 }
 
-.zah-connection-field > .zah-pref-actions {
+.zah-profile-field > .zah-pref-actions {
   gap: 6px;
 }
 
@@ -281,7 +281,7 @@
 
 /* 字段内除标签以外的行（错误、提示、行内动作）落到控件列，与控件同轴。 */
 .zah-pref-field > :not(.zah-pref-label),
-.zah-connection-field > :not(.zah-pref-label) {
+.zah-profile-field > :not(.zah-pref-label) {
   margin-inline-start: calc(var(--zah-label-col) + var(--zah-label-gap));
 }
 
@@ -296,12 +296,12 @@
   padding-top: 0;
 }
 
-.zah-connection-field .zah-pref-input {
+.zah-profile-field .zah-pref-input {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.zah-connection-field .zah-pref-input[hidden] {
+.zah-profile-field .zah-pref-input[hidden] {
   display: none;
 }
 
@@ -671,7 +671,7 @@
     box-shadow var(--zah-pref-dur) var(--zah-pref-ease);
 }
 
-/* 原生下拉打开时按 select 的计算样式逐帧同步选项，过渡 background/color 会让选项反复重建、悬停灰高亮闪动。见 docs/agents/seam2/endpoint-select-hover.md。 */
+/* 原生下拉打开时按 select 的计算样式逐帧同步选项，过渡 background/color 会让选项反复重建、悬停灰高亮闪动。 */
 .zah-pref-select {
   transition:
     border-color var(--zah-pref-dur) var(--zah-pref-ease),
@@ -751,7 +751,7 @@
   color: #2b2a29;
 }
 
-.zah-config-summary {
+.zah-profile-summary {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -761,17 +761,17 @@
   background: #faf9f8;
 }
 
-.zah-config-summary[hidden] {
+.zah-profile-summary[hidden] {
   display: none;
 }
 
-.zah-config-summary-rows {
+.zah-profile-summary-rows {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
 
-.zah-config-summary-row {
+.zah-profile-summary-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -779,19 +779,19 @@
   font-size: 12px;
 }
 
-.zah-config-summary-label {
+.zah-profile-summary-label {
   flex: 0 0 auto;
   color: #5c5956;
 }
 
-.zah-config-summary-value {
+.zah-profile-summary-value {
   flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   color: #2b2a29;
 }
 
-.zah-config-summary-mono {
+.zah-profile-summary-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -853,7 +853,7 @@
   }
 
   .zah-pref-field > :not(.zah-pref-label),
-  .zah-connection-field > :not(.zah-pref-label),
+  .zah-profile-field > :not(.zah-pref-label),
   .zah-model-add > .zah-model-toolbar,
   .zah-model-add > .zah-model-footer {
     margin-inline-start: 0;

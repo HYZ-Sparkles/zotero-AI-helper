@@ -1,7 +1,7 @@
 import { createIcon } from "./icons";
 import type { ImageChip } from "./state";
 
-/** 历史图片在当前模型下发不出去时的一行提示；全部可发送时返回 null。 */
+/** 先前的图片在当前模型下发不出去时的一行提示；全部可发送时返回 null。 */
 export function unsentHint(chips: ImageChip[]): string | null {
   const unsent = chips.filter((chip) => !chip.sent).length;
   if (!unsent) {
@@ -12,13 +12,13 @@ export function unsentHint(chips: ImageChip[]): string | null {
 
 export interface ImageChipsOptions {
   thumbnail(hash: string): Promise<string | null>;
-  /** 只有输入区草稿可以删；线程里的历史图片不传本回调。 */
+  /** 只有输入草稿可以删；对话区里先前的图片不传本回调。 */
   onRemove?(hash: string): void;
 }
 
 /**
  * 图片 chip 行 = f(chips)：缩略图 40px 方形，非多模态模型下的图片加
- * 「未发送」遮罩。输入区与线程材料条共用，缩略图按 hash 缓存成 data URL。
+ * 「未发送」遮罩。输入区与对话区的材料条共用，缩略图按 hash 缓存成 data URL。
  */
 export function createImageChips(
   root: HTMLElement,

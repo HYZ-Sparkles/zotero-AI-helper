@@ -2,14 +2,14 @@ export type TitleSource = "temp" | "manual" | "ai";
 
 export type AnswerStatus = "ok" | "stopped" | "error";
 
-export interface SelectionContext {
+export interface SelectionMaterial {
   text: string;
-  /** PDF 页标签，从 1 开始，跨页选择包含所有涉及页。 */
-  pageLabels: number[];
+  /** 页码，从 1 开始，跨页选中文字包含所有所在页。 */
+  pageNumbers: number[];
 }
 
-export interface QuestionContext {
-  selection?: SelectionContext;
+export interface QuestionMaterial {
+  selection?: SelectionMaterial;
   imageHashes: string[];
   carryFullText: boolean;
   fullTextHash?: string;
@@ -28,7 +28,7 @@ export interface QuestionTurn {
   id: string;
   text: string;
   createdAt: number;
-  context: QuestionContext;
+  material: QuestionMaterial;
   profileId: string;
   modelId: string;
 }

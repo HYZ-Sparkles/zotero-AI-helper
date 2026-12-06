@@ -1,7 +1,7 @@
 import type { ProfilesDocument } from "../profiles/schema";
 import { defaultModelOf, findProfile, modelsOf } from "../profiles/schema";
 
-/** 请求绑定「供应商配置身份 + 保存修订号」：只有同身份同修订号的响应才能更新视图。 */
+/** 请求绑定「供应商配置身份 + 保存修订号」：只有同身份同保存修订号的响应才能更新视图。 */
 export interface SavedRevision {
   profileId: string;
   revision: number;
@@ -9,7 +9,7 @@ export interface SavedRevision {
 
 /**
  * 每个供应商配置的保存修订号：每次成功保存 +1，异步响应回来时按它判断是否过期。
- * 修订号只活在本次面板会话里——重新加载后不再有在飞的请求。
+ * 保存修订号只活在偏好面板本次打开期间——重新加载后不再有在飞的请求。
  */
 export class SavedRevisions {
   private readonly values = new Map<string, number>();

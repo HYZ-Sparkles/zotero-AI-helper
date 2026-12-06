@@ -38,14 +38,14 @@ import { mountModelWorkspace } from "./modelWorkspace";
 import type { ModelWorkspaceHandle } from "./modelWorkspace";
 import { SavedRevisions } from "./savedConfig";
 import {
-  CUSTOM_ENDPOINT,
-  ENDPOINT_PRESETS,
-  type EndpointPreset,
-  endpointLabel,
-  presetForBaseURL,
-} from "./endpoints";
+  BUILT_IN_PROVIDERS,
+  CUSTOM_PROVIDER,
+  type BuiltInProvider,
+  builtInProviderForBaseURL,
+  builtInProviderLabel,
+} from "./builtInProviders";
 
-const CONNECTION_SLOT_ID = "zah-connection-slot";
+const PROFILE_SLOT_ID = "zah-profile-slot";
 const NEW_PROFILE_OPTION = "__new__";
 const SAVED_FLASH_MS = 2000;
 
@@ -61,7 +61,7 @@ function selectField(
   labelText: string,
   control: HTMLElement,
 ): HTMLElement {
-  const wrapper = htmlElement(doc, "div", "zah-connection-field");
+  const wrapper = htmlElement(doc, "div", "zah-profile-field");
   const label = htmlElement(doc, "label", "zah-pref-label zah-select-label");
   const text = htmlElement(doc, "span");
   text.textContent = labelText;
@@ -82,126 +82,131 @@ function invalid(target: HTMLElement): void {
 }
 
 /**
- * 供应商配置表单草稿：`kind === "new"` 时只存在于内存，首个通过校验的保存才落盘。
- * 名称只有用户手动改过（`nameTouched`）才不被预设覆盖；地址改动由 `addressEdited` 同步预设标记。
+ * 供应商配置表单的未保存修改：`kind === "new"` 时只存在于内存，首个通过校验的保存才落盘。
+ * 名称只有用户手动改过（`nameTouched`）才不被内置服务商覆盖；地址改动由 `addressEdited` 同步内置服务商。
  */
-export interface ProfileDraft {
+export interface UnsavedProfileEdit {
   kind: "new" | "edit";
   name: string;
   nameTouched: boolean;
   baseURL: string;
-  /** 当前地址对应的预设根地址；空串表示自定义。 */
-  presetBaseURL: string;
+  /** 当前地址对应的内置服务商根地址；空串表示自定义。 */
+  builtInProviderBaseURL: string;
   /** 仅在更换密钥时承载输入；编辑态留空表示保留旧密钥。 */
   apiKey: string;
   keyEditing: boolean;
 }
 
-export type ProfileDraftErrors = Partial<Record<"baseURL" | "apiKey", string>>;
+export type UnsavedProfileEditErrors = Partial<
+  Record<"baseURL" | "apiKey", string>
+>;
 
 /** 空名称落到「未命名配置」，侧边栏才不会出现无名分组。 */
 export function profileNameOrDefault(name: string): string {
   return name.trim() || UNNAMED_PROFILE;
 }
 
-export function newProfileDraft(): ProfileDraft {
+export function newProfileEdit(): UnsavedProfileEdit {
   return {
     kind: "new",
     name: "",
     nameTouched: false,
     baseURL: "",
-    presetBaseURL: "",
+    builtInProviderBaseURL: "",
     apiKey: "",
     keyEditing: true,
   };
 }
 
-export function editDraftFromForm(profile: Profile): ProfileDraft {
+export function profileEditFromSaved(profile: Profile): UnsavedProfileEdit {
   return {
     kind: "edit",
     name: profile.name,
     nameTouched: false,
     baseURL: profile.baseURL,
-    presetBaseURL: presetForBaseURL(profile.baseURL)?.baseURL ?? "",
+    builtInProviderBaseURL:
+      builtInProviderForBaseURL(profile.baseURL)?.baseURL ?? "",
     apiKey: "",
     keyEditing: false,
   };
 }
 
-export function profileDraftIsDirty(
-  draft: ProfileDraft,
+export function profileEditIsDirty(
+  edit: UnsavedProfileEdit,
   saved: Profile | undefined,
 ): boolean {
-  if (draft.kind === "new") {
-    return !!(draft.name.trim() || draft.baseURL.trim() || draft.apiKey.trim());
+  if (edit.kind === "new") {
+    return !!(edit.name.trim() || edit.baseURL.trim() || edit.apiKey.trim());
   }
   if (!saved) {
     return false;
   }
   return (
-    draft.name !== saved.name ||
-    draft.baseURL !== saved.baseURL ||
-    (draft.keyEditing && draft.apiKey.trim() !== "")
+    edit.name !== saved.name ||
+    edit.baseURL !== saved.baseURL ||
+    (edit.keyEditing && edit.apiKey.trim() !== "")
   );
 }
 
-export function validateProfileDraft(draft: ProfileDraft): ProfileDraftErrors {
-  const errors: ProfileDraftErrors = {};
-  const baseURL = draft.baseURL.trim();
+export function validateProfileEdit(
+  edit: UnsavedProfileEdit,
+): UnsavedProfileEditErrors {
+  const errors: UnsavedProfileEditErrors = {};
+  const baseURL = edit.baseURL.trim();
   if (!baseURL) {
     errors.baseURL = "请填写接口地址";
   } else if (!/^https?:\/\//.test(baseURL)) {
     errors.baseURL = "接口地址必须以 http:// 或 https:// 开头";
   }
-  if (draft.kind === "new") {
-    if (!draft.apiKey.trim()) {
+  if (edit.kind === "new") {
+    if (!edit.apiKey.trim()) {
       errors.apiKey = "请填写密钥";
     }
-  } else if (draft.keyEditing && !draft.apiKey.trim()) {
+  } else if (edit.keyEditing && !edit.apiKey.trim()) {
     errors.apiKey = "请粘贴新密钥，或点「取消更换」保留已保存的密钥";
   }
   return errors;
 }
 
-export function applyPresetToDraft(
-  draft: ProfileDraft,
-  preset: EndpointPreset,
-): ProfileDraft {
+export function applyBuiltInProvider(
+  edit: UnsavedProfileEdit,
+  provider: BuiltInProvider,
+): UnsavedProfileEdit {
   return {
-    ...draft,
-    baseURL: preset.baseURL,
-    presetBaseURL: preset.baseURL,
-    name: draft.nameTouched ? draft.name : preset.suggestedName,
+    ...edit,
+    baseURL: provider.baseURL,
+    builtInProviderBaseURL: provider.baseURL,
+    name: edit.nameTouched ? edit.name : provider.suggestedName,
   };
 }
 
-/** 手改地址后预设标记跟随实际地址：恰好匹配某个预设就选它，否则为自定义。 */
+/** 手改地址后内置服务商标记跟随实际地址：恰好匹配某个内置服务商就选它，否则为自定义。 */
 export function addressEdited(
-  draft: ProfileDraft,
+  edit: UnsavedProfileEdit,
   baseURL: string,
-): ProfileDraft {
-  const preset = presetForBaseURL(baseURL);
+): UnsavedProfileEdit {
+  const provider = builtInProviderForBaseURL(baseURL);
   return {
-    ...draft,
+    ...edit,
     baseURL,
-    presetBaseURL: preset?.baseURL ?? "",
+    builtInProviderBaseURL: provider?.baseURL ?? "",
   };
 }
 
 /** 只有地址或密钥变化才自动拉取模型；名称与接口公共参数保存不触发。 */
-export function draftConnectionChanged(
-  draft: ProfileDraft,
+export function editProfileChanged(
+  edit: UnsavedProfileEdit,
   saved: Profile | undefined,
 ): boolean {
-  if (draft.kind === "new") {
+  if (edit.kind === "new") {
     return true;
   }
   if (!saved) {
     return false;
   }
   return (
-    draft.baseURL.trim() !== saved.baseURL ||
-    (draft.keyEditing && draft.apiKey.trim() !== "")
+    edit.baseURL.trim() !== saved.baseURL ||
+    (edit.keyEditing && edit.apiKey.trim() !== "")
   );
 }
 
@@ -213,18 +218,18 @@ export interface ProfilesEditorOptions {
 
 /**
  * 偏好面板的供应商配置编辑器：单页行式表单，只有新建或存在未保存修改时才显示保存栏。
- * 新建先只进内存草稿，首个通过校验的保存才落盘；取消恢复到上次已保存的工作区。
+ * 新建先只在内存里留一份未保存修改，首个通过校验的保存才落盘；取消恢复到上次已保存的工作区。
  */
 export function mountProfilesEditor(
   win: Window,
   options: ProfilesEditorOptions = {},
 ): void {
   const doc = win.document;
-  const connectionRoot = doc.getElementById(CONNECTION_SLOT_ID);
-  if (!connectionRoot) {
+  const profileSlotRoot = doc.getElementById(PROFILE_SLOT_ID);
+  if (!profileSlotRoot) {
     return;
   }
-  connectionRoot.replaceChildren();
+  profileSlotRoot.replaceChildren();
 
   const notice = htmlElement(doc, "div", "zah-pref-notice");
   notice.setAttribute("role", "status");
@@ -247,21 +252,21 @@ export function mountProfilesEditor(
   const nameInput = textInput(doc, { placeholder: "例如 Magpie" });
   const nameField = field(doc, "名称", nameInput);
 
-  const endpointSelect = htmlElement(doc, "select", "zah-pref-select");
-  endpointSelect.append(
-    ...ENDPOINT_PRESETS.map((preset) =>
-      option(doc, preset.baseURL, endpointLabel(preset)),
+  const providerSelect = htmlElement(doc, "select", "zah-pref-select");
+  providerSelect.append(
+    ...BUILT_IN_PROVIDERS.map((provider) =>
+      option(doc, provider.baseURL, builtInProviderLabel(provider)),
     ),
-    option(doc, CUSTOM_ENDPOINT, "自定义"),
+    option(doc, CUSTOM_PROVIDER, "自定义"),
   );
-  const endpointInput = textInput(doc, {
+  const baseURLInput = textInput(doc, {
     placeholder: "https://api.example.com/v1",
   });
-  const endpointError = fieldError(doc);
-  const endpointHint = htmlElement(doc, "div", "zah-pref-hint");
-  const presetField = selectField(doc, "接口预设", endpointSelect);
-  const addressField = field(doc, "接口地址", endpointInput);
-  addressField.append(endpointError, endpointHint);
+  const baseURLError = fieldError(doc);
+  const baseURLHint = htmlElement(doc, "div", "zah-pref-hint");
+  const providerField = selectField(doc, "服务商", providerSelect);
+  const addressField = field(doc, "接口地址", baseURLInput);
+  addressField.append(baseURLError, baseURLHint);
 
   const keyMask = htmlElement(doc, "span", "zah-key-mask");
   keyMask.textContent = "••••••••";
@@ -303,20 +308,20 @@ export function mountProfilesEditor(
   saveBar.append(saveHint, cancelButton, saveButton);
 
   // 模型详情打开时配置表单只留这份只读摘要：接入参数不会被模型编辑悄悄改掉。
-  const summary = htmlElement(doc, "div", "zah-config-summary");
+  const summary = htmlElement(doc, "div", "zah-profile-summary");
   summary.hidden = true;
-  const summaryRows = htmlElement(doc, "div", "zah-config-summary-rows");
+  const summaryRows = htmlElement(doc, "div", "zah-profile-summary-rows");
   summary.append(summaryRows);
   const summaryRow = (labelText: string, valueClass?: string) => {
-    const row = htmlElement(doc, "div", "zah-config-summary-row");
-    const label = htmlElement(doc, "span", "zah-config-summary-label");
+    const row = htmlElement(doc, "div", "zah-profile-summary-row");
+    const label = htmlElement(doc, "span", "zah-profile-summary-label");
     label.textContent = labelText;
     const value = htmlElement(
       doc,
       "span",
       valueClass
-        ? `zah-config-summary-value ${valueClass}`
-        : "zah-config-summary-value",
+        ? `zah-profile-summary-value ${valueClass}`
+        : "zah-profile-summary-value",
     );
     row.append(label, value);
     return { row, value };
@@ -326,16 +331,16 @@ export function mountProfilesEditor(
   const configFields = [
     profileField,
     nameField,
-    presetField,
+    providerField,
     addressField,
     keyField,
   ];
 
-  connectionRoot.append(
+  profileSlotRoot.append(
     notice,
     profileField,
     nameField,
-    presetField,
+    providerField,
     addressField,
     keyField,
     summary,
@@ -344,8 +349,8 @@ export function mountProfilesEditor(
   );
   let current: ProfilesDocument = emptyProfilesDocument();
   let profileId = "";
-  /** 唯一的未保存内容：null 表示当前没有草稿（已保存且未改动）。 */
-  let draft: ProfileDraft | null = null;
+  /** 唯一的未保存内容：null 表示当前没有未保存修改（表单与已保存值一致）。 */
+  let edit: UnsavedProfileEdit | null = null;
   let creating = false;
   let savedFlashTimer: number | undefined;
   let workspace: ModelWorkspaceHandle | null = null;
@@ -369,10 +374,10 @@ export function mountProfilesEditor(
   };
 
   const clearErrors = () => {
-    for (const slot of [endpointError, keyError]) {
+    for (const slot of [baseURLError, keyError]) {
       showError(slot, undefined);
     }
-    for (const control of [nameInput, endpointInput, keyInput]) {
+    for (const control of [nameInput, baseURLInput, keyInput]) {
       delete control.dataset.invalid;
     }
     if (status.dataset.kind === "danger") {
@@ -383,11 +388,11 @@ export function mountProfilesEditor(
   const selectedProfile = (): Profile | undefined =>
     current.profiles.find((profile) => profile.id === profileId);
 
-  /** 只有供应商配置草稿：进模型详情前要处理的正是它。 */
+  /** 只有供应商配置的未保存修改：进模型详情前要处理的正是它。 */
   const profileDirty = (): boolean =>
-    !!draft && profileDraftIsDirty(draft, selectedProfile());
+    !!edit && profileEditIsDirty(edit, selectedProfile());
 
-  /** 同一时刻只允许一份未保存内容：配置草稿或模型详情草稿。 */
+  /** 同一时刻只允许一份未保存内容：供应商配置的或模型详情的未保存修改。 */
   const isDirty = (): boolean =>
     profileDirty() || workspace?.detailDirty() === true;
 
@@ -437,7 +442,7 @@ export function mountProfilesEditor(
     summaryRows.replaceChildren();
     const name = summaryRow("名称");
     name.value.textContent = profileNameOrDefault(profile?.name ?? "");
-    const address = summaryRow("接口地址", "zah-config-summary-mono");
+    const address = summaryRow("接口地址", "zah-profile-summary-mono");
     address.value.textContent = profile?.baseURL ?? "";
     const key = summaryRow("密钥");
     const mask = htmlElement(doc, "span", "zah-key-mask");
@@ -449,7 +454,7 @@ export function mountProfilesEditor(
   };
 
   const refreshSaveBar = () => {
-    // 保存栏只表达配置自身的草稿：模型详情的未保存内容由详情自己的保存栏表达。
+    // 保存栏只表达配置自身的未保存修改：模型详情的未保存修改由详情自己的保存栏表达。
     const dirty = profileDirty();
     // 新建态即使还没填任何内容也显示保存栏：首个通过校验的保存才落盘。
     saveBar.hidden = !dirty && !creating && savedFlashTimer === undefined;
@@ -469,18 +474,18 @@ export function mountProfilesEditor(
     workspace?.refresh();
   };
 
-  const updateEndpointHint = () => {
-    const base = (draft?.baseURL ?? "").trim().replace(/\/+$/, "");
-    endpointHint.textContent = base ? `GET ${base}/models` : "";
+  const updateBaseURLHint = () => {
+    const base = (edit?.baseURL ?? "").trim().replace(/\/+$/, "");
+    baseURLHint.textContent = base ? `GET ${base}/models` : "";
   };
 
-  const updateEndpointSelect = () => {
-    endpointSelect.value = draft?.presetBaseURL || CUSTOM_ENDPOINT;
+  const updateProviderSelect = () => {
+    providerSelect.value = edit?.builtInProviderBaseURL || CUSTOM_PROVIDER;
   };
 
   /** 已保存密钥只显示掩码；更换时输入框为空，不回显旧密钥。 */
   const refreshKeyField = () => {
-    const editing = !!draft?.keyEditing;
+    const editing = !!edit?.keyEditing;
     keyMaskRow.hidden = editing;
     keyEditRow.hidden = !editing;
     keyInput.hidden = !editing;
@@ -490,57 +495,57 @@ export function mountProfilesEditor(
       keyInput.type = "password";
       keyToggle.textContent = "显示";
     }
-    keyCancel.hidden = draft?.kind !== "edit" || !editing;
-    keyInput.placeholder = draft?.kind === "edit" ? "粘贴新的密钥" : "粘贴密钥";
+    keyCancel.hidden = edit?.kind !== "edit" || !editing;
+    keyInput.placeholder = edit?.kind === "edit" ? "粘贴新的密钥" : "粘贴密钥";
   };
 
   const render = () => {
     refreshProfileOptions();
     refreshActions();
     refreshSaveBar();
-    updateEndpointHint();
-    updateEndpointSelect();
+    updateBaseURLHint();
+    updateProviderSelect();
     refreshKeyField();
     void keyStatusFor(selectedProfile());
     workspace?.refresh();
   };
 
-  /** 把表单值写回草稿；输入事件后调用，再按脏状态刷新保存栏。 */
-  const syncDraftFromInputs = () => {
-    if (!draft) {
+  /** 把表单值写回未保存修改；输入事件后调用，再按脏状态刷新保存栏。 */
+  const syncEditFromInputs = () => {
+    if (!edit) {
       return;
     }
-    draft = {
-      ...draft,
+    edit = {
+      ...edit,
       name: nameInput.value,
-      baseURL: endpointInput.value,
+      baseURL: baseURLInput.value,
       apiKey: keyInput.value,
     };
   };
 
   const afterInput = () => {
-    syncDraftFromInputs();
+    syncEditFromInputs();
     refreshDirtyState();
   };
 
-  const fillFormFromDraft = () => {
-    if (!draft) {
+  const fillFormFromEdit = () => {
+    if (!edit) {
       return;
     }
-    nameInput.value = draft.name;
-    endpointInput.value = draft.baseURL;
-    keyInput.value = draft.apiKey;
+    nameInput.value = edit.name;
+    baseURLInput.value = edit.baseURL;
+    keyInput.value = edit.apiKey;
   };
 
-  /** 进入某个已保存配置的工作区：表单回到已保存值，没有未保存草稿。 */
+  /** 进入某个已保存配置的工作区：表单回到已保存值，没有未保存修改。 */
   const openSavedProfile = (id: string, rebuildProfileOptions = true) => {
     profileId = id;
     const saved = selectedProfile();
     // 没有可编辑的配置时直接落到普通新建表单（首次安装与删除最后一个配置共用）。
     creating = !saved;
-    draft = saved ? editDraftFromForm(saved) : newProfileDraft();
+    edit = saved ? profileEditFromSaved(saved) : newProfileEdit();
     clearErrors();
-    fillFormFromDraft();
+    fillFormFromEdit();
     if (rebuildProfileOptions) {
       refreshProfileOptions();
     } else {
@@ -549,8 +554,8 @@ export function mountProfilesEditor(
     }
     refreshActions();
     refreshSaveBar();
-    updateEndpointHint();
-    updateEndpointSelect();
+    updateBaseURLHint();
+    updateProviderSelect();
     refreshKeyField();
     void keyStatusFor(selectedProfile());
     workspace?.refresh();
@@ -609,19 +614,19 @@ export function mountProfilesEditor(
     }, SAVED_FLASH_MS);
   };
 
-  /** 保存配置草稿：校验、加密密钥、落盘；true 表示已落盘。 */
-  const saveProfileDraft = async (): Promise<boolean> => {
-    if (!draft) {
+  /** 保存供应商配置的未保存修改：校验、加密密钥、落盘；true 表示已落盘。 */
+  const saveProfileEdit = async (): Promise<boolean> => {
+    if (!edit) {
       return false;
     }
-    syncDraftFromInputs();
+    syncEditFromInputs();
     const saved = creating ? undefined : selectedProfile();
-    const errors = validateProfileDraft(draft);
+    const errors = validateProfileEdit(edit);
     if (Object.keys(errors).length) {
-      showError(endpointError, errors.baseURL);
+      showError(baseURLError, errors.baseURL);
       showError(keyError, errors.apiKey);
       if (errors.baseURL) {
-        invalid(endpointInput);
+        invalid(baseURLInput);
       }
       if (errors.apiKey) {
         invalid(keyInput);
@@ -632,22 +637,22 @@ export function mountProfilesEditor(
 
     let keyCipher = saved?.keyCipher ?? "";
     let plaintextFallback = false;
-    const keyText = draft.keyEditing ? draft.apiKey.trim() : "";
+    const keyText = edit.keyEditing ? edit.apiKey.trim() : "";
     if (keyText) {
       const encrypted = await encryptKey(keyText);
       keyCipher = encrypted.keyCipher;
       plaintextFallback = !encrypted.encrypted;
     }
 
-    const name = profileNameOrDefault(draft.name);
-    const baseURL = draft.baseURL.trim();
+    const name = profileNameOrDefault(edit.name);
+    const baseURL = edit.baseURL.trim();
     // 接口公共参数已无编辑入口：保存时原样保留历史文档里的值，不静默丢弃。
     const nextProfile: Profile = saved
       ? { ...saved, name, baseURL, keyCipher }
       : createProfile({ name, baseURL, keyCipher });
     const next = upsertProfile(current, nextProfile);
 
-    const shouldFetch = draftConnectionChanged(draft, saved);
+    const shouldFetch = editProfileChanged(edit, saved);
     if (!(await persist(next, nextProfile.id))) {
       return false;
     }
@@ -680,7 +685,7 @@ export function mountProfilesEditor(
       return true;
     }
     const editingDetail = workspace?.detailDirty() === true;
-    const choice = await openPrefsDialog(doc, connectionRoot, {
+    const choice = await openPrefsDialog(doc, profileSlotRoot, {
       title: "还有未保存的更改",
       body: [
         editingDetail
@@ -705,7 +710,7 @@ export function mountProfilesEditor(
       return false;
     }
     if (!editingDetail) {
-      return await saveProfileDraft();
+      return await saveProfileEdit();
     }
     return (await workspace?.saveDetail()) === true;
   };
@@ -726,9 +731,9 @@ export function mountProfilesEditor(
   /** 进入新建态。 */
   const startCreate = () => {
     creating = true;
-    draft = newProfileDraft();
+    edit = newProfileEdit();
     clearErrors();
-    fillFormFromDraft();
+    fillFormFromEdit();
     render();
     report("", "ok");
     nameInput.focus();
@@ -767,62 +772,62 @@ export function mountProfilesEditor(
     switchToProfile(value);
   });
 
-  endpointSelect.addEventListener("change", () => {
-    if (!draft) {
+  providerSelect.addEventListener("change", () => {
+    if (!edit) {
       return;
     }
-    const value = endpointSelect.value;
-    if (value !== CUSTOM_ENDPOINT) {
-      const preset = presetForBaseURL(value);
-      if (preset) {
-        draft = applyPresetToDraft(draft, preset);
-        nameInput.value = draft.name;
-        endpointInput.value = draft.baseURL;
+    const value = providerSelect.value;
+    if (value !== CUSTOM_PROVIDER) {
+      const provider = builtInProviderForBaseURL(value);
+      if (provider) {
+        edit = applyBuiltInProvider(edit, provider);
+        nameInput.value = edit.name;
+        baseURLInput.value = edit.baseURL;
       }
     } else {
-      draft = { ...draft, presetBaseURL: "" };
+      edit = { ...edit, builtInProviderBaseURL: "" };
     }
-    showError(endpointError, undefined);
-    updateEndpointHint();
+    showError(baseURLError, undefined);
+    updateBaseURLHint();
     afterInput();
     workspace?.clearFetchError();
   });
 
-  endpointInput.addEventListener("input", () => {
-    if (!draft) {
+  baseURLInput.addEventListener("input", () => {
+    if (!edit) {
       return;
     }
-    draft = addressEdited(draft, endpointInput.value);
-    showError(endpointError, undefined);
-    updateEndpointHint();
-    updateEndpointSelect();
+    edit = addressEdited(edit, baseURLInput.value);
+    showError(baseURLError, undefined);
+    updateBaseURLHint();
+    updateProviderSelect();
     afterInput();
     workspace?.clearFetchError();
   });
 
   nameInput.addEventListener("input", () => {
-    if (!draft) {
+    if (!edit) {
       return;
     }
-    draft = { ...draft, name: nameInput.value, nameTouched: true };
+    edit = { ...edit, name: nameInput.value, nameTouched: true };
     afterInput();
   });
 
   keyReplace.addEventListener("click", () => {
-    if (!draft) {
+    if (!edit) {
       return;
     }
-    draft = { ...draft, keyEditing: true, apiKey: "" };
+    edit = { ...edit, keyEditing: true, apiKey: "" };
     refreshKeyField();
     refreshSaveBar();
     keyInput.focus();
   });
 
   keyCancel.addEventListener("click", () => {
-    if (!draft || draft.kind !== "edit") {
+    if (!edit || edit.kind !== "edit") {
       return;
     }
-    draft = { ...draft, keyEditing: false, apiKey: "" };
+    edit = { ...edit, keyEditing: false, apiKey: "" };
     showError(keyError, undefined);
     refreshKeyField();
     refreshSaveBar();
@@ -873,7 +878,7 @@ export function mountProfilesEditor(
         : "已有对话会保留，但新建有效配置前不能继续提问。",
     );
     lines.push("删除后无法撤销。");
-    const choice = await openPrefsDialog(doc, connectionRoot, {
+    const choice = await openPrefsDialog(doc, profileSlotRoot, {
       title: `删除供应商配置「${profileNameOrDefault(profile.name)}」？`,
       body: lines,
       choices: [
@@ -899,21 +904,21 @@ export function mountProfilesEditor(
 
   profileDelete.addEventListener("click", () => void requestDeleteProfile());
 
-  saveButton.addEventListener("click", () => void saveProfileDraft());
+  saveButton.addEventListener("click", () => void saveProfileEdit());
 
   workspace = mountModelWorkspace(win, {
     profileId: () => profileId,
     creating: () => creating,
     document: () => current,
     dirty: isDirty,
-    profileDraftDirty: profileDirty,
-    resolveProfileDraft: resolveUnsavedBefore,
+    profileEditDirty: profileDirty,
+    resolveProfileEdit: resolveUnsavedBefore,
     revisions,
     onDocumentChanged: (document, changedProfileId) => {
       current = document;
       revisions.bump(changedProfileId);
-      if (draft) {
-        // 模型操作只改模型列表，表单里的草稿值原样保留。
+      if (edit) {
+        // 模型操作只改模型列表，表单里未保存的值原样保留。
         render();
       } else {
         openSavedProfile(profileId);

@@ -1,9 +1,9 @@
 import { createIcon } from "./icons";
-import { pageLabelText } from "../context/materials";
+import { pageLabelText } from "../materials/materials";
 import { createImageChips } from "./imageChips";
 import { createHtmlSanitizer, renderAnswerHtml } from "./markdown";
 import type {
-  PanelState,
+  SidebarState,
   ReasoningView,
   SelectionChip,
   TurnView,
@@ -44,8 +44,8 @@ function distanceToBottom(element: HTMLElement): number {
 }
 
 /**
- * 面板所在的 Zotero 主窗口是 XHTML 文档，HTML 片段的空元素标签在这里不是良构
- * XML，因此先在临时 HTML 文档里解析、再把节点导入面板文档。
+ * 侧边栏所在的 Zotero 主窗口是 XHTML 文档，HTML 片段的空元素标签在这里不是良构
+ * XML，因此先在临时 HTML 文档里解析、再把节点导入侧边栏文档。
  */
 function replaceWithHtml(doc: Document, target: Element, html: string): void {
   const view = doc.defaultView as unknown as HtmlParserWindow | null;
@@ -82,7 +82,7 @@ function renderSelectionMaterial(
   toggle.setAttribute("aria-expanded", "false");
   const label = doc.createElement("span");
   label.className = "zah-materials-label";
-  const pages = pageLabelText(selection.pageLabels);
+  const pages = pageLabelText(selection.pageNumbers);
   label.textContent = pages ? `选中文字 · ${pages}` : "选中文字";
   toggle.append(createIcon(doc, "chevron-down"), label);
   const text = doc.createElement("div");
@@ -137,7 +137,7 @@ interface ReasoningOverrides {
 }
 
 /**
- * 思考条流式中默认展开、正常完成后自动收起；用户手动点过的展开状态优先。
+ * 思考过程条流式中默认展开、正常完成后自动收起；用户手动点过的展开状态优先。
  * 被停止的一轮保留用户的观看状态（默认仍展开），只有正常完成才自动收起。
  */
 function renderReasoning(
@@ -261,7 +261,7 @@ function renderEmpty(doc: Document): Element {
   const hint = doc.createElement("div");
   hint.className = "zah-empty-hint";
   hint.textContent =
-    "划选文字后点「问 AI」可附带选中段落；打开「携带全文」可问全文";
+    "划选文字后点「问 AI」可附带选中文字；打开「携带全文」可问全文";
   empty.append(title, hint);
   return empty;
 }
@@ -279,15 +279,15 @@ function openExternalLink(doc: Document, event: Event): void {
 }
 
 /**
- * 线程渲染 = f(state)。跟随状态只由用户滚动改写：滚轮 / 拖滚动条 / 触控之后
+ * 对话区渲染 = f(state)。跟随状态只由用户滚动改写：滚轮 / 拖滚动条 / 触控之后
  * 的滚动事件才算用户操作，程序渲染与「回到最新」的平滑回底都不改动它。
  */
 export interface ThreadOptions {
-  /** 历史提问的图片缩略图（data URL）；不传时只显示占位方块。 */
+  /** 先前的提问的图片缩略图（data URL）；不传时只显示占位方块。 */
   imageThumbnail?(hash: string): Promise<string | null>;
 }
 
-export type ThreadRenderer = ((state: PanelState) => void) & {
+export type ThreadRenderer = ((state: SidebarState) => void) & {
   dispose: () => void;
 };
 
@@ -366,7 +366,7 @@ export function createThread(
   root.addEventListener("scroll", onScroll);
   root.addEventListener("click", onClick);
 
-  const render = (state: PanelState) => {
+  const render = (state: SidebarState) => {
     if (
       state.conversation.id !== lastConversationId ||
       state.turns.length !== lastTurnCount
@@ -377,9 +377,9 @@ export function createThread(
       manualReasoning.clear();
     }
     if (state.composer.streaming && !lastStreaming) {
-      const pending = state.turns[state.turns.length - 1];
-      if (pending) {
-        manualReasoning.delete(pending.id);
+      const streaming = state.turns[state.turns.length - 1];
+      if (streaming) {
+        manualReasoning.delete(streaming.id);
       }
     }
     lastStreaming = state.composer.streaming;

@@ -1,5 +1,5 @@
 // Seam 2a：/retry 撤回三种终态、材料回填后重发、不自动发送与首轮标题联动。
-// 真实 Enter 键、输入区 chip 与内联提示只能手工核对，见 docs/agents/seam2-runbook.md 的「需手动」表。
+// 真实 Enter 键、输入区 chip 与内联提示只能靠 `npm start` 人工检验。
 import {
   applyAiTitle,
   ask,
@@ -35,11 +35,12 @@ import {
   writeProfiles,
 } from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
-import { selectionQuestionContext } from "../../src/modules/context/materials";
+import { selectionQuestionMaterial } from "../../src/modules/materials/materials";
 import type { Selection } from "../../src/modules/draft/draft";
-import { parseComposerCommand } from "../../src/modules/ui/composer";
-import type { PanelHandle } from "../../src/modules/ui/panel";
-import { mountPanel } from "../../src/modules/ui/panel";
+import { parseSlashCommand } from "../../src/modules/ui/composer";
+import type { SidebarHandle } from "../../src/modules/ui/sidebar";
+import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 const createdKeys: string[] = [];
@@ -108,7 +109,7 @@ function question(text: string): QuestionTurn {
     id: `question-${text}`,
     text,
     createdAt: 1_700_000_000_000,
-    context: { imageHashes: [], carryFullText: false },
+    material: { imageHashes: [], carryFullText: false },
     profileId: profile.id,
     modelId: model.id,
   };
@@ -120,8 +121,8 @@ function answer(content: string): AnswerTurn {
 
 function sseResponse(content: string): Response {
   const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
+  const stream = new ReadableStream({
+    start(controller: ReadableStreamDefaultController) {
       controller.enqueue(
         encoder.encode(
           `data: ${JSON.stringify({
@@ -143,8 +144,8 @@ function sseResponse(content: string): Response {
 function slowResponse(signal: AbortSignal | undefined): Response {
   const encoder = new TextEncoder();
   const abort = () => new DOMException("aborted", "AbortError");
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
+  const stream = new ReadableStream({
+    start(controller: ReadableStreamDefaultController) {
       controller.enqueue(
         encoder.encode(
           `data: ${JSON.stringify({
@@ -226,7 +227,7 @@ function send(input: {
     ...(input.selection
       ? {
           pageTexts: input.selection.pageTexts,
-          context: selectionQuestionContext(input.selection, false),
+          material: selectionQuestionMaterial(input.selection, false),
         }
       : {}),
     ...(input.signal ? { signal: input.signal } : {}),
@@ -256,7 +257,7 @@ function fakePdfDocument(pages: Record<number, string>) {
   };
 }
 
-/** 让主窗口当前 Reader tab 指向假 `pdfDocument`；宿主不允许覆盖 `Zotero_Tabs` 时返回 null。 */
+/** 让主窗口当前阅读器指向假 `pdfDocument`；Zotero 不允许覆盖 `Zotero_Tabs` 时返回 null。 */
 function stubReaderTab(win: any, pdfDocument: unknown): (() => void) | null {
   const tabID = "zah-retry-reader-tab";
   const originalTabs = Object.getOwnPropertyDescriptor(win, "Zotero_Tabs");
@@ -289,10 +290,7 @@ function stubReaderTab(win: any, pdfDocument: unknown): (() => void) | null {
 
 function mountBody(win: any): HTMLElement {
   const doc: Document = win.document;
-  const host = doc.createElement("div");
-  host.className = "zah-panel";
-  host.style.cssText =
-    "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+  const host = createSidebarHost(doc);
   const wrap = doc.createElement("div");
   wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");
@@ -303,7 +301,7 @@ function mountBody(win: any): HTMLElement {
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
   host.append(wrap, composer);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
   return host;
 }
 
@@ -317,7 +315,7 @@ async function until(predicate: () => boolean, message: string): Promise<void> {
   throw new Error(message);
 }
 
-/** 等面板发出提问请求，取回那条请求的 user 消息正文。 */
+/** 等侧边栏发出提问请求，取回那条请求的 user 角色正文。 */
 async function untilLastUserMessage(bodies: any[]): Promise<string> {
   const sent: any[] = [];
   await until(() => {
@@ -327,7 +325,7 @@ async function untilLastUserMessage(bodies: any[]): Promise<string> {
       ...bodies.filter((body) => body.stream !== false),
     );
     return sent.length > 0;
-  }, "面板没有发出提问请求");
+  }, "侧边栏没有发出提问请求");
   const messages = sent[sent.length - 1].messages;
   return String(messages[messages.length - 1].content);
 }
@@ -436,8 +434,8 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     });
     expect(retracted.retracted).to.equal(true);
     expect(requests).to.equal(0);
-    expect(parseComposerCommand("/retry")).to.deep.equal({ kind: "retry" });
-    expect(parseComposerCommand(retracted.draft!.text)).to.deep.equal({
+    expect(parseSlashCommand("/retry")).to.deep.equal({ kind: "retry" });
+    expect(parseSlashCommand(retracted.draft!.text)).to.deep.equal({
       kind: "text",
     });
 
@@ -521,16 +519,16 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     expect(retracted.conversation.titleSource).to.equal("manual");
   });
 
-  it("/retry 回填草稿时按所在页重取页全文", async function () {
+  it("/retry 回填输入草稿时按所在页重取页文本", async function () {
     const key = testKey();
     const seeded = emptyConversation({
       turns: [
         {
           ...question("第二问"),
-          context: {
+          material: {
             imageHashes: [],
             carryFullText: false,
-            selection: { text: SELECTED_TEXT, pageLabels: [3] },
+            selection: { text: SELECTED_TEXT, pageNumbers: [3] },
           },
         },
         answer("半截回答"),
@@ -561,7 +559,7 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       this.skip();
     }
     const body = mountBody(win);
-    let handle: PanelHandle | null = null;
+    let handle: SidebarHandle | null = null;
     try {
       const profile = createProfile({
         name: "Seam2 撤回页全文",
@@ -579,7 +577,7 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       writeLastProfileId(profile.id);
 
       const run = routedTransport("忽略");
-      handle = await mountPanel({
+      handle = await mountSidebar({
         body,
         attachmentKey: key,
         libraryID: Zotero.Libraries.userLibraryID,
@@ -597,10 +595,13 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       textarea!.dispatchEvent(new win.Event("input", { bubbles: true }));
       sendButton!.click();
 
-      await until(() => textarea!.value === "第二问", "草稿没有回填撤回的提问");
+      await until(
+        () => textarea!.value === "第二问",
+        "输入草稿没有回填撤回的提问",
+      );
       expect(
         body.querySelector(".zah-selection-chip-label")?.textContent,
-        "回填草稿丢了选中文字 chip",
+        "回填输入草稿丢了选中文字 chip",
       ).to.contain("选中文字 · 第 3 页");
 
       sendButton!.click();

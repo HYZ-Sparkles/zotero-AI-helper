@@ -1,3 +1,4 @@
+import { ReadableStream } from "node:stream/web";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DONE,
@@ -13,7 +14,7 @@ import {
 
 const QUESTION = "什么是注意力机制？";
 
-/** 先交付第一个事件，再在下一次读取时以流错误中断。 */
+/** 先交付第一个事件，再在下一次读取时以流错误断开。 */
 function brokenSSE(firstEvent: string, error: Error): Response {
   const encoder = new TextEncoder();
   let delivered = false;

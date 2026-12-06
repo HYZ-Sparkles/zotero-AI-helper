@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../src/modules/ui/panel", () => ({
-  mountPanel: vi.fn(() => Promise.resolve({ dispose: vi.fn() })),
-  panelFor: vi.fn(),
+vi.mock("../../src/modules/ui/sidebar", () => ({
+  mountSidebar: vi.fn(() => Promise.resolve({ dispose: vi.fn() })),
+  sidebarFor: vi.fn(),
 }));
 
 import readerSection, {
   resolveSectionAttachment,
 } from "../../src/modules/lifecycle/readerSection";
-import { mountPanel } from "../../src/modules/ui/panel";
+import { mountSidebar } from "../../src/modules/ui/sidebar";
 
 const PARENT_KEY = "PARENT8KEY";
 const PDF_KEY = "PDFATTACH8KEY";
@@ -128,8 +128,8 @@ afterEach(() => {
   hooks = null;
 });
 
-describe("Reader tab 的条目面板传父条目", () => {
-  it("按 Reader tab 指向的 PDF 附件启用 section 并用附件 key 存对话", () => {
+describe("阅读器的条目面板传父条目", () => {
+  it("按阅读器指向的 PDF 附件启用 section 并用 PDF 附件 key 存对话", () => {
     // 见 docs/agents/zotero-host-constraints.md「Zotero 10 item pane 传父条目」。
     return capture({
       readerItemID: PDF_ITEM_ID,
@@ -140,16 +140,16 @@ describe("Reader tab 的条目面板传父条目", () => {
       expect(setEnabled).toHaveBeenCalledWith(true);
 
       hooks!.onRender({ ...args, setL10nArgs: vi.fn() });
-      expect(mountPanel).toHaveBeenCalledWith(
+      expect(mountSidebar).toHaveBeenCalledWith(
         expect.objectContaining({ attachmentKey: PDF_KEY }),
       );
-      expect(mountPanel).not.toHaveBeenCalledWith(
+      expect(mountSidebar).not.toHaveBeenCalledWith(
         expect.objectContaining({ attachmentKey: PARENT_KEY }),
       );
     });
   });
 
-  it("非 reader tab 与非主窗口都不启用", async () => {
+  it("非阅读器与非主窗口都不启用", async () => {
     for (const options of [{ tabType: "library" }, { isMainWindow: false }]) {
       const { args } = await capture({
         readerItemID: PDF_ITEM_ID,
@@ -162,7 +162,7 @@ describe("Reader tab 的条目面板传父条目", () => {
     }
   });
 
-  it("解析不到 Reader 附件时接受传入条目本身就是 PDF 附件", () => {
+  it("解析不到阅读器的 PDF 附件时接受传入条目本身就是 PDF 附件", () => {
     const attachment = pdfAttachmentItem();
     const resolution = resolveSectionAttachment({
       tabType: "reader",
@@ -176,7 +176,7 @@ describe("Reader tab 的条目面板传父条目", () => {
     expect(resolution.attachment?.key).toBe(PDF_KEY);
   });
 
-  it("Reader tab 解析出的条目不是 PDF 附件时不启用", () => {
+  it("阅读器解析出的条目不是 PDF 附件时不启用", () => {
     const resolution = resolveSectionAttachment({
       tabType: "reader",
       isMainWindow: true,

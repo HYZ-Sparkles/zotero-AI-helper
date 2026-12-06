@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { annotationPageLabels } from "../../src/modules/context/materials";
-import { getPageText } from "../../src/modules/context/pageText";
+import { annotationPageNumbers } from "../../src/modules/materials/materials";
+import { getPageText } from "../../src/modules/materials/pageText";
 import {
   answerChunk,
   DONE,
@@ -21,19 +21,19 @@ function answered(content = "这段讲的是加权求和。") {
 
 function withSelection(
   text: string,
-  pageLabels: number[],
+  pageNumbers: number[],
   carryFullText = false,
 ) {
-  return { selection: { text, pageLabels }, imageHashes: [], carryFullText };
+  return { selection: { text, pageNumbers }, imageHashes: [], carryFullText };
 }
 
 describe("选中文字的请求材料", () => {
-  it("单页选段携带选段、页码与所在页全文", async () => {
+  it("单页选中文字携带选中文字、页码与所在页的页文本", async () => {
     const recorded = recordTransport(answered());
     await runAsk({
       transport: recorded.transport,
       question: "这段说的什么？",
-      context: withSelection(SELECTED_TEXT, [3]),
+      material: withSelection(SELECTED_TEXT, [3]),
       pageTexts: { 3: PAGE_3_TEXT },
     });
 
@@ -50,12 +50,12 @@ describe("选中文字的请求材料", () => {
     expect(user.content).toContain("这段说的什么？");
   });
 
-  it("跨页选段携带所有涉及页全文且按页码顺序", async () => {
+  it("跨页选中文字携带所有所在页的页文本且按页码顺序", async () => {
     const recorded = recordTransport(answered());
     await runAsk({
       transport: recorded.transport,
       question: "跨页这段在讲什么？",
-      context: withSelection(SELECTED_TEXT, [3, 4]),
+      material: withSelection(SELECTED_TEXT, [3, 4]),
       pageTexts: { 3: PAGE_3_TEXT, 4: PAGE_4_TEXT },
     });
 
@@ -68,12 +68,12 @@ describe("选中文字的请求材料", () => {
     );
   });
 
-  it("携带全文开启时只附选段与页码，不重复页全文", async () => {
+  it("携带全文开启时只附选中文字与页码，不重复页文本", async () => {
     const recorded = recordTransport(answered());
     await runAsk({
       transport: recorded.transport,
       question: "全文里怎么说？",
-      context: withSelection(SELECTED_TEXT, [3], true),
+      material: withSelection(SELECTED_TEXT, [3], true),
       pageTexts: { 3: PAGE_3_TEXT },
     });
 
@@ -85,13 +85,13 @@ describe("选中文字的请求材料", () => {
     expect(user.content).not.toContain(PAGE_3_TEXT);
   });
 
-  it("历史提问的选段与页码在后续请求中原样回放", async () => {
+  it("先前的提问的选中文字与页码在后续请求中原样回放", async () => {
     const earlier = {
       kind: "question" as const,
       id: "turn-question-1",
       text: "这段说的什么？",
       createdAt: 1,
-      context: withSelection(SELECTED_TEXT, [3]),
+      material: withSelection(SELECTED_TEXT, [3]),
       profileId: "profile-1",
       modelId: "model-1",
     };
@@ -107,7 +107,7 @@ describe("选中文字的请求材料", () => {
       transport: recorded.transport,
       conversation: emptyConversation({ turns: [earlier, answer] }),
       question: "那它有什么局限？",
-      context: withSelection("随后扩展到视觉任务。", [4]),
+      material: withSelection("随后扩展到视觉任务。", [4]),
       pageTexts: { 4: PAGE_4_TEXT },
     });
 
@@ -125,22 +125,22 @@ describe("选中文字的请求材料", () => {
     expect(current.content).toContain(PAGE_4_TEXT);
   });
 
-  it("选段与页码随提问固定，页全文不进入存档的提问上下文", async () => {
+  it("选中文字与页码随提问固定，页文本不进入存档的提问材料", async () => {
     const recorded = recordTransport(answered());
     const { question } = await runAsk({
       transport: recorded.transport,
-      context: withSelection(SELECTED_TEXT, [3]),
+      material: withSelection(SELECTED_TEXT, [3]),
       pageTexts: { 3: PAGE_3_TEXT },
     });
 
-    expect(question.context.selection).toEqual({
+    expect(question.material.selection).toEqual({
       text: SELECTED_TEXT,
-      pageLabels: [3],
+      pageNumbers: [3],
     });
-    expect(JSON.stringify(question.context)).not.toContain(PAGE_3_TEXT);
+    expect(JSON.stringify(question.material)).not.toContain(PAGE_3_TEXT);
   });
 
-  it("没有选段时提问内容保持原样", async () => {
+  it("没有选中文字时提问内容保持原样", async () => {
     const recorded = recordTransport(answered());
     await runAsk({
       transport: recorded.transport,
@@ -152,22 +152,22 @@ describe("选中文字的请求材料", () => {
   });
 });
 
-describe("划选 annotation 的涉及页", () => {
-  it("单页选段的页码从 1 开始", () => {
-    expect(annotationPageLabels({ position: { pageIndex: 2 } })).toEqual([3]);
+describe("划选 annotation 的所在页", () => {
+  it("单页选中文字的页码从 1 开始", () => {
+    expect(annotationPageNumbers({ position: { pageIndex: 2 } })).toEqual([3]);
   });
 
-  it("跨页选段包含 nextPageRects 说明的第二页", () => {
+  it("跨页选中文字包含 nextPageRects 说明的第二页", () => {
     expect(
-      annotationPageLabels({
+      annotationPageNumbers({
         position: { pageIndex: 2, nextPageRects: [[0, 0, 10, 10]] },
       }),
     ).toEqual([3, 4]);
   });
 
-  it("缺少 position 时退回可解析的页标签", () => {
-    expect(annotationPageLabels({ pageLabel: "12" })).toEqual([12]);
-    expect(annotationPageLabels({ pageLabel: "iv" })).toEqual([]);
+  it("缺少 position 时退回可解析的 pageLabel", () => {
+    expect(annotationPageNumbers({ pageLabel: "12" })).toEqual([12]);
+    expect(annotationPageNumbers({ pageLabel: "iv" })).toEqual([]);
   });
 });
 

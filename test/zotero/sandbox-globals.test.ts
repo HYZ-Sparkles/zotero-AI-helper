@@ -21,8 +21,9 @@ import {
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
-import type { PanelHandle } from "../../src/modules/ui/panel";
-import { mountPanel } from "../../src/modules/ui/panel";
+import type { SidebarHandle } from "../../src/modules/ui/sidebar";
+import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { createSidebarHost } from "./sidebarHost";
 
 /** 关闭端口：连接立刻被拒，发送路径不必依赖任何本地服务。 */
 const DEAD_BASE_URL = "http://127.0.0.1:9/v1";
@@ -76,16 +77,13 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
   let key = "";
   let original: ProfilesDocument;
   let originalLastProfileId = "";
-  let handle: PanelHandle | null = null;
+  let handle: SidebarHandle | null = null;
   let body: HTMLElement | null = null;
   let hadAddonGlobal = false;
 
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
-    const host = doc.createElement("div");
-    host.className = "zah-panel";
-    host.style.cssText =
-      "position:fixed;top:0;left:-2000px;width:372px;height:600px;";
+    const host = createSidebarHost(doc);
     const wrap = doc.createElement("div");
     wrap.className = "zah-thread-wrap";
     const thread = doc.createElement("div");
@@ -96,7 +94,7 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
     host.append(wrap, composer);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
     return host;
   }
 
@@ -149,12 +147,12 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
       key = "";
     }
     const styles = win.document.querySelectorAll("link[data-zah-style]");
-    for (const style of Array.from(styles)) {
+    for (const style of Array.from<Element>(styles)) {
       style.remove();
     }
   });
 
-  it("发送不再依赖全局 AbortController，请求失败也能落到线程里", async function () {
+  it("发送不再依赖全局 AbortController，请求失败也能落到对话区里", async function () {
     key = `ZAHABORT${Date.now().toString(36).toUpperCase()}`;
 
     const scope = globalThis as { AbortController?: unknown };
@@ -166,7 +164,7 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
     };
     try {
       body = mountBody();
-      handle = await mountPanel({
+      handle = await mountSidebar({
         body,
         attachmentKey: key,
         libraryID: 1,
@@ -182,22 +180,24 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
 
       const sendButton = body.querySelector<HTMLButtonElement>(".zah-send");
       expect(sendButton, "输入区缺少发送按钮").to.exist;
-      expect(sendButton!.disabled, "有草稿后发送按钮仍禁用").to.equal(false);
+      expect(sendButton!.disabled, "有输入草稿后发送按钮仍禁用").to.equal(
+        false,
+      );
       sendButton!.click();
 
       const question = await waitFor(
         () => body!.querySelector(".zah-question"),
         15000,
-        "提问进入线程",
+        "提问进入对话区",
       );
-      expect(question.textContent, "提问正文没有进入线程").to.contain(
+      expect(question.textContent, "提问正文没有进入对话区").to.contain(
         "沙箱全局探针",
       );
 
       const errorRow = await waitFor(
         () => body!.querySelector(".zah-error"),
         15000,
-        "失败落到线程里",
+        "失败落到对话区里",
       );
       expect(errorRow.textContent, "失败行没有给出可读摘要").to.contain(
         "回答失败",
