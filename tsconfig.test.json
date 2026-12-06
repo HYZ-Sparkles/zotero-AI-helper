@@ -4,6 +4,12 @@
     "allowJs": true,
     "types": ["zotero-types/entries/sandbox", "mocha", "chai"]
   },
-  "include": ["src", "typings", "test/seam1", "scripts/check-terms"],
+  "include": [
+    "src",
+    "typings",
+    "test/seam1",
+    "test/zotero",
+    "scripts/check-terms"
+  ],
   "exclude": ["build", "addon"]
 }
