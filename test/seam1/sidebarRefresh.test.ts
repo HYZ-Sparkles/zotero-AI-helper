@@ -15,19 +15,10 @@ import {
 import { writeProfiles } from "../../src/modules/profiles/store";
 import { installHostStorage } from "../../src/modules/storage/hostStorage";
 import { deriveSidebarState, renderKey } from "../../src/modules/ui/state";
+import { until } from "./harness";
 import { createMemoryHostStorage } from "./hostStorage";
 
 const ATTACHMENT_KEY = "{{SECRET_xd6crbxn}}";
-
-async function until(predicate: () => boolean, message: string): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (predicate()) {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1));
-  }
-  throw new Error(message);
-}
 
 function openHandle(): Promise<AttachmentConversations> {
   return openAttachmentConversations({

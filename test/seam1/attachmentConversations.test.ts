@@ -2,6 +2,7 @@ import { ReadableStream } from "node:stream/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   openAttachmentConversations,
+  resetSidebarsAfterClearAll,
   type AttachmentConversations,
   type ChangeMark,
 } from "../../src/modules/conversation/attachmentConversations";
@@ -9,6 +10,7 @@ import type {
   AnswerTurn,
   ConversationDocument,
 } from "../../src/modules/conversation/schema";
+import * as conversationService from "../../src/modules/conversation/service";
 import {
   emptyConversationDocument,
   loadConversationDocument,
@@ -39,6 +41,7 @@ import {
   recordTransport,
   scriptedSSE,
   sseData,
+  until,
 } from "./harness";
 import { createMemoryHostStorage } from "./hostStorage";
 
@@ -270,19 +273,6 @@ function openHandle(
   });
 }
 
-async function until(
-  predicate: () => boolean | Promise<boolean>,
-  message: string,
-): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (await predicate()) {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1));
-  }
-  throw new Error(message);
-}
-
 /** 放行剩余全部：先剩余正文，再 DONE。 */
 function finish(run: { release: () => void }): void {
   run.release();
@@ -426,6 +416,25 @@ describe("一份 PDF 附件的对话 handle", () => {
       status: "ok",
       content: "半截回答接着说完。",
     });
+  });
+
+  it("发送成功路径：首轮的 AI 标题落地并写盘", async () => {
+    const run = controlledTransport();
+    const handle = await openHandle({ transport: run.transport });
+    handle.setDraftText("什么是注意力机制？");
+    await handle.ask();
+
+    await until(
+      () => handle.state().conversation.title === "注意力机制入门",
+      "AI 标题没有落地",
+      { attempts: 100 },
+    );
+    expect(handle.state().conversation.titleSource).toBe("ai");
+    const stored = storedConversation(
+      (await loadConversationDocument(ATTACHMENT_KEY)).document,
+    );
+    expect(stored?.title, "AI 标题没有写盘").toBe("注意力机制入门");
+    expect(stored?.titleSource).toBe("ai");
   });
 
   it("流式中的回答与完成后是同一条 id，视图状态的流式与否由末轮推出", async () => {
@@ -661,6 +670,45 @@ describe("一份 PDF 附件的对话 handle", () => {
     expect(stored?.conversations.map((item) => item.id)).toEqual([first]);
   });
 
+  it("清空全部对话后已打开的 handle 回到空对话，之后的写盘不写回已清空的对话", async () => {
+    const run = controlledTransport();
+    const handle = await openHandle({ transport: run.transport });
+    handle.setDraftText("被清空的一问");
+    await handle.ask();
+    const cleared = handle.state().conversation.id;
+    await handle.rename(cleared, "被清空的对话");
+    expect(
+      (
+        await loadConversationDocument(ATTACHMENT_KEY)
+      ).document?.conversations.map((item) => item.id),
+      "清空前没有落盘",
+    ).toEqual([cleared]);
+
+    resetSidebarsAfterClearAll();
+
+    expect(
+      handle.state().conversation.id,
+      "handle 还停在已清空的对话",
+    ).not.toBe(cleared);
+    expect(handle.state().conversation.turns, "清空后对话里还有轮次").toEqual(
+      [],
+    );
+    expect(handle.state().conversation.title, "标题没有回落").toBe("新对话");
+
+    handle.setDraftText("清空后的新一问");
+    await handle.ask();
+
+    const stored = (await loadConversationDocument(ATTACHMENT_KEY)).document;
+    expect(
+      stored?.conversations.map((item) => item.id),
+      "已清空的对话被写回",
+    ).toEqual([handle.state().conversation.id]);
+    expect(stored?.conversations[0]?.turns[0]).toMatchObject({
+      kind: "question",
+      text: "清空后的新一问",
+    });
+  });
+
   it("携带全文的引用在发送时登记，流式中改名触发的写盘里已计入", async () => {
     const run = controlledTransport();
     const handle = await openHandle({ transport: run.transport });
@@ -750,8 +798,8 @@ describe("一份 PDF 附件的对话 handle", () => {
     ).toBeUndefined();
     expect(
       await hostStorage().exists(imageFilePath(image.hash)),
-      "引用归零的图片文件没有删掉",
-    ).toBe(false);
+      "退回输入草稿的图片文件被删了，重发时会被静默跳过",
+    ).toBe(true);
   });
 
   it("网络错误同样不成一轮，提问退回输入草稿", async () => {
@@ -772,6 +820,37 @@ describe("一份 PDF 附件的对话 handle", () => {
       text: "请求未完成：网络请求失败",
       kind: "danger",
     });
+  });
+
+  it("askModel 抛错且一个字都没收到时不成一轮，提问退回输入草稿", async () => {
+    const handle = await openHandle();
+    const failing = vi
+      .spyOn(conversationService, "ask")
+      .mockRejectedValue(new Error("装配失败"));
+    try {
+      handle.setDraftText("抛错的问题");
+      await handle.ask();
+    } finally {
+      failing.mockRestore();
+    }
+
+    expect(
+      handle.state().conversation.turns,
+      "askModel 抛错在对话里留下了一轮",
+    ).toEqual([]);
+    expect(handle.state().draft.text, "提问没有退回输入草稿").toBe(
+      "抛错的问题",
+    );
+    expect(handle.state().notice).toEqual({
+      text: "请求未能发出：请求失败",
+      kind: "danger",
+    });
+
+    const stored = (await loadConversationDocument(ATTACHMENT_KEY)).document;
+    expect(
+      stored?.conversations ?? [],
+      "落盘里留下了一条没有 errorText 的空 stopped 轮",
+    ).toEqual([]);
   });
 
   it("danger 通知在 dismissNotice 之前一直存在", async () => {
@@ -868,7 +947,7 @@ describe("一份 PDF 附件的对话 handle", () => {
     expect(handle.state().notice, "切换对话后 danger 通知还在").toBeNull();
   });
 
-  it("/retry 撤回带图片与全文的末轮：引用回落、归零图片文件被删", async () => {
+  it("/retry 撤回带图片与全文的末轮：引用回落、图片退回输入草稿、文件保留", async () => {
     const image = await saveImage({
       mimeType: "image/png",
       width: 4,
@@ -939,7 +1018,7 @@ describe("一份 PDF 附件的对话 handle", () => {
     ).toBeUndefined();
     expect(
       await hostStorage().exists(imageFilePath(image.hash)),
-      "引用归零的图片文件没有删掉",
-    ).toBe(false);
+      "退回输入草稿的图片文件被删了，重发时会被静默跳过",
+    ).toBe(true);
   });
 });

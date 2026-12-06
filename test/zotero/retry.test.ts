@@ -21,7 +21,7 @@ import {
 } from "../../src/modules/conversation/store";
 import type { Model, Profile } from "../../src/modules/profiles/schema";
 import type { Transport } from "../../src/modules/pipeline/transport";
-import { parseSlashCommand } from "../../src/modules/ui/composer";
+import { parseSlashCommand } from "../../src/modules/conversation/attachmentConversations";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 const createdKeys: string[] = [];

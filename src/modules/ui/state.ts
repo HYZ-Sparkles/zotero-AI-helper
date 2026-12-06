@@ -252,8 +252,8 @@ export function deriveSidebarState(
 }
 
 /**
- * 侧边栏重新渲染的全部输入：就是 `deriveSidebarState` 的输出本身。
- * 手抄的依赖集漏过字段，改成「输出变了才重渲染」后不会再漂移。
+ * 侧边栏重新渲染的全部输入：就是 `deriveSidebarState` 的输出本身，
+ * 输出变了才重渲染。
  */
 export function renderKey(input: AttachmentConversationsState): string {
   return JSON.stringify(deriveSidebarState(input));

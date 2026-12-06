@@ -35,9 +35,6 @@ export function draftImageChips(
   }));
 }
 
-export { parseSlashCommand } from "../conversation/attachmentConversations";
-export type { SlashCommand } from "../conversation/attachmentConversations";
-
 function usageText(usage: UsageStatus): string {
   if (!usage.hasUsage) {
     return "";

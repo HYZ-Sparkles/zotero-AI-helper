@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import http from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
 
 const COMPLETION_MARK = "Test run completed";
 const INSTALL_MARK = "as a temporary add-on";
@@ -57,12 +58,12 @@ function formatMtime(mtime) {
 /**
  * 侧边栏发送成功路径要用真 `fetch` 打真 HTTP：脚本化 transport 返回的 promise
  * 在插件侧不会兑现（跨 compartment 的 resolve 无反应），只有服务端真发 SSE 才测得到。
- * 测试文件里写死了同一个端口，改这里要同步改 `test/zotero/thread.test.ts`。
+ * 端口与测试侧共用 `scripts/answerServerPort.mjs` 里的那一份。
  */
-const ANSWER_PORT = 8977;
 const ANSWER_TEXT = "注意力机制是一种加权求和方法。";
 const TITLE_TEXT = "注意力机制入门";
-// `/broken/` 路径分两次推正文，随后直接销毁连接（不发 `[DONE]`），模拟流中途断开。
+// `/broken/` 路径分两次推正文，随后直接销毁连接（不发 `[DONE]`），模拟流中途断开；
+// 带 assistant 消息的请求（断流之后的下一次提问）改为把那些消息原样回放后正常收尾。
 const BROKEN_CHUNKS = ["断流前的", "半截回答"];
 const BROKEN_CHUNK_DELAY_MS = 150;
 const BROKEN_DESTROY_DELAY_MS = 600;
@@ -70,6 +71,25 @@ const BROKEN_DESTROY_DELAY_MS = 600;
 /** 断流用例要能核对「下一轮发的是半截正文」，请求体打到 stdout 供人查看。 */
 function logBrokenRequest(parsed) {
   console.log(`e2e: /broken/ 请求 messages=${JSON.stringify(parsed.messages)}`);
+}
+
+function sseAnswerChunk(content) {
+  return `data: ${JSON.stringify({
+    choices: [{ index: 0, delta: { content }, finish_reason: null }],
+  })}\n\n`;
+}
+
+/** 断流之后的下一次提问带回了 assistant 消息，说明客户端把半截回答当历史发回来了。 */
+function replayedAssistantMessages(parsed) {
+  const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+  return messages.filter((message) => message?.role === "assistant");
+}
+
+/** 把回放的 assistant 消息原样当正文返回，用例据此断言半截内容真的发回来了。 */
+function writeReplay(response, assistantMessages) {
+  response.write(sseAnswerChunk(JSON.stringify(assistantMessages)));
+  response.write("data: [DONE]\n\n");
+  response.end();
 }
 
 // `/fail/` 一律回 429 与 OpenAI 形状的错误体：零内容失败的一轮不该留在对话里。
@@ -132,20 +152,15 @@ function startAnswerServer(onError) {
       });
       if (request.url.includes("/broken/")) {
         logBrokenRequest(parsed);
+        const replayed = replayedAssistantMessages(parsed);
+        if (replayed.length) {
+          writeReplay(response, replayed);
+          return;
+        }
         BROKEN_CHUNKS.forEach((content, index) => {
           setTimeout(
             () => {
-              response.write(
-                `data: ${JSON.stringify({
-                  choices: [
-                    {
-                      index: 0,
-                      delta: { content },
-                      finish_reason: null,
-                    },
-                  ],
-                })}\n\n`,
-              );
+              response.write(sseAnswerChunk(content));
             },
             BROKEN_CHUNK_DELAY_MS * (index + 1),
           );
@@ -156,24 +171,14 @@ function startAnswerServer(onError) {
       }
       // 先挂 400ms，让「提问先上屏」与「回答到齐」在 DOM 上分得开。
       setTimeout(() => {
-        response.write(
-          `data: ${JSON.stringify({
-            choices: [
-              {
-                index: 0,
-                delta: { content: ANSWER_TEXT },
-                finish_reason: null,
-              },
-            ],
-          })}\n\n`,
-        );
+        response.write(sseAnswerChunk(ANSWER_TEXT));
         response.write("data: [DONE]\n\n");
         response.end();
       }, 400);
     });
   });
   server.on("error", onError);
-  server.listen(ANSWER_PORT, "127.0.0.1");
+  server.listen(ANSWER_SERVER_PORT, "127.0.0.1");
   return server;
 }
 
@@ -200,7 +205,7 @@ let pollTimer;
 
 const answerServer = startAnswerServer((error) => {
   fail([
-    `e2e: 本地应答服务无法监听 127.0.0.1:${ANSWER_PORT}：${error.message}`,
+    `e2e: 本地应答服务无法监听 127.0.0.1:${ANSWER_SERVER_PORT}：${error.message}`,
   ]);
 });
 
