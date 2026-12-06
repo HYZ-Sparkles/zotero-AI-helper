@@ -91,10 +91,6 @@ export interface ViewInput {
   streaming: boolean;
   notice: Notice | null;
   unknownCommand?: string | null;
-  /** 流式期间尚未落回对话的正文与思考过程。 */
-  streamingAnswer?: { content: string; reasoning: string };
-  /** 流式期间已发出、尚未落回对话的提问；排在 streamingAnswer 之前。 */
-  streamingQuestion?: QuestionTurn | null;
   /** 已落盘的图片条目，用于显示字节数。 */
   images?: Record<string, ImageEntry>;
 }
@@ -123,6 +119,13 @@ function questionView(
   };
 }
 
+function reasoningState(status: AnswerStatus): ReasoningView["state"] {
+  if (status === "streaming") {
+    return "streaming";
+  }
+  return status === "stopped" ? "stopped" : "done";
+}
+
 function turnView(
   turn: Turn,
   multimodal: boolean,
@@ -138,10 +141,7 @@ function turnView(
     status: turn.status,
     errorText: turn.errorText ?? null,
     reasoning: turn.reasoning
-      ? {
-          text: turn.reasoning,
-          state: turn.status === "stopped" ? "stopped" : "done",
-        }
+      ? { text: turn.reasoning, state: reasoningState(turn.status) }
       : null,
   };
 }
@@ -225,21 +225,6 @@ export function deriveSidebarState(input: ViewInput): SidebarState {
   const turns = conversation.turns.map((turn) =>
     turnView(turn, multimodal, input.images),
   );
-  if (input.streaming && input.streamingAnswer) {
-    if (input.streamingQuestion) {
-      turns.push(turnView(input.streamingQuestion, multimodal, input.images));
-    }
-    turns.push({
-      kind: "answer",
-      id: "streaming-answer",
-      content: input.streamingAnswer.content,
-      status: "ok",
-      errorText: null,
-      reasoning: input.streamingAnswer.reasoning
-        ? { text: input.streamingAnswer.reasoning, state: "streaming" }
-        : null,
-    });
-  }
   const current = modelChoice(profiles, conversation);
   const needsProfileSetup = current === null;
   return {

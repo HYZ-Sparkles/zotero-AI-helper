@@ -40,21 +40,25 @@ import {
 } from "../profiles/store";
 import { attachmentDebugMetadata } from "./attachmentKey";
 import type {
+  AnswerTurn,
   Conversation,
   ConversationDocument,
   ImageEntry,
-  QuestionTurn,
 } from "./schema";
 import {
   addImageRefs,
   applyAiTitle,
+  applyAnswerProgress,
   ask as askModel,
+  beginTurn,
   newConversation as startNewConversation,
+  projectForPersist,
   rename as applyRename,
   retractLastTurn,
   setCarryFullText as applyCarryFullText,
   switchActive,
   trashConversation,
+  type AskProgress,
 } from "./service";
 import {
   createConversationRecord,
@@ -98,17 +102,14 @@ export interface AttachmentConversationsOptions {
 }
 
 export interface AttachmentConversationsState {
+  /** 文档里活动指针指向的那一条；流式中的回答也在它里面。 */
   conversation: Conversation;
   profiles: ProfilesDocument;
   draft: Draft;
   streaming: boolean;
   notice: Notice | null;
   unknownCommand: string | null;
-  /** 流式期间尚未落回对话的正文与思考过程。 */
-  streamingAnswer: { content: string; reasoning: string };
-  /** 流式期间已发出、尚未落回对话的提问；排在 streamingAnswer 之前。 */
-  streamingQuestion: QuestionTurn | null;
-  /** 已落盘的图片条目，与输入草稿、流式中的条目合并后的索引。 */
+  /** 已落盘的图片条目，与输入草稿里的条目合并后的索引。 */
   images: Record<string, ImageEntry>;
 }
 
@@ -193,15 +194,31 @@ function lastProfileIdPref(): string {
   }
 }
 
-function activeConversationOf(
+/** 活动指针必须指向文档里的一条；空文档或指针悬空时补一条空对话，它不落盘。 */
+function ensureActiveConversation(
   document: ConversationDocument,
   profileId: string,
   modelId: string,
-): Conversation {
+): ConversationDocument {
   const active = document.conversations.find(
     (conversation) => conversation.id === document.activeConversationId,
   );
-  return active ?? createConversationRecord({ profileId, modelId });
+  if (active) {
+    return document;
+  }
+  const created = createConversationRecord({ profileId, modelId });
+  return {
+    ...document,
+    activeConversationId: created.id,
+    conversations: [...document.conversations, created],
+  };
+}
+
+/** 流式中一轮的定位信息：delta 与终态都按这组 id 落回它自己的对话。 */
+interface InFlightTurn {
+  conversationId: string;
+  answerId: string;
+  controller: AbortController;
 }
 
 /**
@@ -221,29 +238,23 @@ export async function openAttachmentConversations(
 
   let profiles = await readProfiles();
   const resolved = resolveModel(profiles);
-  let document =
+  let document = ensureActiveConversation(
     storedDocument.activeConversationId &&
-    storedDocument.conversations.length > 0
+      storedDocument.conversations.length > 0
       ? switchActive({
           document: storedDocument,
           profiles,
           conversationId: storedDocument.activeConversationId,
           lastProfileId: lastProfileIdPref(),
         })
-      : storedDocument;
-  let conversation = activeConversationOf(
-    document,
+      : storedDocument,
     resolved?.profile.id ?? "",
     resolved?.model.id ?? "",
   );
   let draft = emptyDraft();
-  let streaming = false;
-  let streamingAnswer = { content: "", reasoning: "" };
-  let streamingQuestion: QuestionTurn | null = null;
-  let streamingImages: ImageEntry[] = [];
+  let inFlight: InFlightTurn | null = null;
   let notice: Notice | null = null;
   let unknownCommand: string | null = null;
-  let controller: AbortController | null = null;
   let saveFailureNotified = false;
   let askTask: Promise<void> | null = null;
   let profilesRevision = readProfilesRevision();
@@ -265,30 +276,53 @@ export async function openAttachmentConversations(
     emit(["notice"]);
   }
 
+  /** 当前对话是文档的派生视图：活动指针指向的那一条。 */
+  function activeConversation(): Conversation {
+    const active = document.conversations.find(
+      (item) => item.id === document.activeConversationId,
+    );
+    if (!active) {
+      throw new Error("活动指针没有指向任何对话");
+    }
+    return active;
+  }
+
+  /** 任何对话变化立即写回文档，不留与文档并列的第二份。 */
+  function replaceConversation(next: Conversation): void {
+    const known = document.conversations.some((item) => item.id === next.id);
+    document = {
+      ...document,
+      conversations: known
+        ? document.conversations.map((item) =>
+            item.id === next.id ? next : item,
+          )
+        : [...document.conversations, next],
+    };
+  }
+
+  function conversationById(conversationId: string): Conversation | null {
+    return (
+      document.conversations.find((item) => item.id === conversationId) ?? null
+    );
+  }
+
   function imageIndex(): { images: Record<string, ImageEntry> } {
     return {
       images: {
         ...(document.images ?? {}),
-        ...Object.fromEntries(
-          [...draft.images, ...streamingImages].map((entry) => [
-            entry.hash,
-            entry,
-          ]),
-        ),
+        ...Object.fromEntries(draft.images.map((entry) => [entry.hash, entry])),
       },
     };
   }
 
   function state(): AttachmentConversationsState {
     return {
-      conversation,
+      conversation: activeConversation(),
       profiles,
       draft,
-      streaming,
+      streaming: inFlight !== null,
       notice,
       unknownCommand,
-      streamingAnswer,
-      streamingQuestion,
       images: imageIndex().images,
     };
   }
@@ -302,7 +336,7 @@ export async function openAttachmentConversations(
           id: item.id,
           title: item.title,
           updatedAt: item.updatedAt,
-          current: item.id === conversation.id,
+          current: item.id === document.activeConversationId,
           trashable: true,
         })),
       trashCount: document.conversations.filter((item) => item.deletedAt)
@@ -311,20 +345,14 @@ export async function openAttachmentConversations(
     };
   }
 
+  /**
+   * 落盘只在触发时写：合并调试元数据后按落盘投影写当前文档，
+   * 流式中的回答投影成 `stopped`，空对话不进落盘的对话列表（全文与图片缓存照旧写入）。
+   */
   async function persist(): Promise<void> {
-    const conversations = document.conversations
-      .filter((item) => item.id !== conversation.id)
-      .concat(conversation)
-      .filter((item) => item.turns.length > 0);
-    const next: ConversationDocument = {
-      ...document,
-      ...debugMetadata,
-      activeConversationId: conversation.id,
-      conversations,
-    };
-    document = next;
+    const projected = projectForPersist({ ...document, ...debugMetadata });
     try {
-      await writeConversationDocument(options.attachmentKey, next);
+      await writeConversationDocument(options.attachmentKey, projected);
     } catch (error) {
       logError(error);
       if (!saveFailureNotified) {
@@ -334,17 +362,10 @@ export async function openAttachmentConversations(
     }
   }
 
-  /** 写回文档、按文档的活动指针重取当前对话、重渲染并落盘。 */
+  /** 写回文档、重渲染并落盘；流式中的一轮不受影响，它按自己的 id 落回。 */
   async function commitDocument(next: ConversationDocument): Promise<void> {
     document = next;
-    conversation =
-      next.conversations.find(
-        (item) => item.id === next.activeConversationId,
-      ) ?? conversation;
     unknownCommand = null;
-    streamingAnswer = { content: "", reasoning: "" };
-    streamingQuestion = null;
-    streamingImages = [];
     emit(["conversation"]);
     await persist();
   }
@@ -354,7 +375,7 @@ export async function openAttachmentConversations(
    * 扫描版或无文本层返回 null，由调用方拒绝打开开关。
    */
   async function resolveFullText(): Promise<FullTextMaterial | null> {
-    const cached = conversationFullText(document, conversation);
+    const cached = conversationFullText(document, activeConversation());
     if (cached) {
       return cached;
     }
@@ -375,12 +396,11 @@ export async function openAttachmentConversations(
     }
     const applied = applyCarryFullText({
       document,
-      conversation,
+      conversation: activeConversation(),
       carryFullText: next,
       ...(fullText ? { fullText } : {}),
     });
     document = applied.document;
-    conversation = applied.conversation;
     emit(["conversation"]);
     await persist();
   }
@@ -389,14 +409,15 @@ export async function openAttachmentConversations(
     profileId: string;
     modelId: string;
   }): Promise<void> {
-    conversation = {
+    const conversation = activeConversation();
+    replaceConversation({
       ...conversation,
       currentProfileId: selection.profileId,
       modelByProfile: {
         ...conversation.modelByProfile,
         [selection.profileId]: selection.modelId,
       },
-    };
+    });
     writeLastProfileId(selection.profileId);
     emit(["conversation"]);
     await persist();
@@ -418,14 +439,11 @@ export async function openAttachmentConversations(
   }
 
   async function newConversation(): Promise<void> {
-    if (streaming && controller) {
-      controller.abort();
-      await askTask;
-    }
+    await stopInFlight();
     const starting = resolveModel(profiles);
     const result = startNewConversation({
       document,
-      conversation,
+      conversation: activeConversation(),
       profileId: starting?.profile.id ?? "",
       modelId: starting?.model.id ?? "",
     });
@@ -433,12 +451,8 @@ export async function openAttachmentConversations(
       return;
     }
     document = result.document;
-    conversation = result.conversation;
     draft = emptyDraft();
     unknownCommand = null;
-    streamingAnswer = { content: "", reasoning: "" };
-    streamingQuestion = null;
-    streamingImages = [];
     emit(["conversation"]);
   }
 
@@ -447,11 +461,8 @@ export async function openAttachmentConversations(
    * 没有可撤回的一轮时内联提示，不发请求也不改对话。
    */
   async function retry(): Promise<void> {
-    if (streaming && controller) {
-      controller.abort();
-      await askTask;
-    }
-    const retracted = retractLastTurn({ conversation });
+    await stopInFlight();
+    const retracted = retractLastTurn({ conversation: activeConversation() });
     if (!retracted.draft) {
       setNotice("没有可撤回的一轮", "info");
       return;
@@ -459,7 +470,7 @@ export async function openAttachmentConversations(
     const images = retracted.draft.imageHashes
       .map((hash) => document.images?.[hash])
       .filter((entry): entry is ImageEntry => Boolean(entry));
-    conversation = retracted.conversation;
+    replaceConversation(retracted.conversation);
     const selection = retracted.draft.selection;
     draft = fromRetracted(
       retracted.draft,
@@ -469,9 +480,6 @@ export async function openAttachmentConversations(
         : {},
     );
     unknownCommand = null;
-    streamingAnswer = { content: "", reasoning: "" };
-    streamingQuestion = null;
-    streamingImages = [];
     emit(["conversation"]);
     await persist();
   }
@@ -498,6 +506,9 @@ export async function openAttachmentConversations(
   }
 
   async function trash(conversationId: string): Promise<void> {
+    if (inFlight?.conversationId === conversationId) {
+      await stopInFlight();
+    }
     const starting = resolveModel(profiles);
     const next = trashConversation({
       document,
@@ -527,16 +538,13 @@ export async function openAttachmentConversations(
   /** 清空全部对话后回到空对话；空对话首条提问前不落盘，所以这里不写盘。 */
   function resetAfterClearAll(): void {
     const starting = resolveModel(profiles);
-    document = emptyConversationDocument(options.libraryID);
-    conversation = createConversationRecord({
-      profileId: starting?.profile.id ?? "",
-      modelId: starting?.model.id ?? "",
-    });
+    document = ensureActiveConversation(
+      emptyConversationDocument(options.libraryID),
+      starting?.profile.id ?? "",
+      starting?.model.id ?? "",
+    );
     draft = emptyDraft();
     unknownCommand = null;
-    streamingAnswer = { content: "", reasoning: "" };
-    streamingQuestion = null;
-    streamingImages = [];
     emit(["conversation"]);
   }
 
@@ -546,6 +554,7 @@ export async function openAttachmentConversations(
       setNotice("图片未能读取，详情见日志", "danger");
       return;
     }
+    const conversation = activeConversation();
     const multimodal =
       resolveModel(
         profiles,
@@ -592,7 +601,16 @@ export async function openAttachmentConversations(
   }
 
   function stop(): void {
-    controller?.abort();
+    inFlight?.controller.abort();
+  }
+
+  /** 流式中先停止并等它落盘，再做转移，与 `/new`、`/retry` 一致。 */
+  async function stopInFlight(): Promise<void> {
+    if (!inFlight) {
+      return;
+    }
+    inFlight.controller.abort();
+    await askTask;
   }
 
   async function runSend(): Promise<void> {
@@ -616,13 +634,14 @@ export async function openAttachmentConversations(
       void retry();
       return;
     }
-    if (streaming) {
+    if (inFlight) {
       return;
     }
     const text = draft.text.trim();
     if (!text) {
       return;
     }
+    const conversation = activeConversation();
     const resolvedModel = resolveModel(
       profiles,
       conversation.currentProfileId,
@@ -645,8 +664,8 @@ export async function openAttachmentConversations(
       return;
     }
 
-    const imageHashes = draft.images.map((entry) => entry.hash);
     const imageEntries = draft.images;
+    const imageHashes = imageEntries.map((entry) => entry.hash);
     const priorTurnImageHashes = conversation.turns.flatMap((turn) =>
       turn.kind === "question" ? turn.material.imageHashes : [],
     );
@@ -662,13 +681,37 @@ export async function openAttachmentConversations(
       return;
     }
 
-    const sending = createAbortController(options.window());
-    controller = sending;
-    streaming = true;
-    streamingAnswer = { content: "", reasoning: "" };
-    streamingQuestion = null;
     const selection = draft.selection;
-    streamingImages = imageEntries;
+    const begun = beginTurn({
+      conversation,
+      text,
+      material: {
+        ...(selection
+          ? selectionQuestionMaterial(selection, conversation.carryFullText)
+          : {}),
+        imageHashes,
+        carryFullText: conversation.carryFullText,
+        ...(fullText ? { fullTextHash: fullText.hash } : {}),
+      },
+      profile: resolvedModel.profile,
+      model: resolvedModel.model,
+    });
+    replaceConversation(begun.conversation);
+    const fullTextHash = begun.question.material.fullTextHash;
+    if (fullTextHash) {
+      document = registerFullTextReference(document, fullTextHash);
+    }
+    if (imageEntries.length) {
+      document = addImageRefs({ document, entries: imageEntries }).document;
+    }
+
+    const sending = createAbortController(options.window());
+    const turn: InFlightTurn = {
+      conversationId: begun.conversation.id,
+      answerId: begun.answer.id,
+      controller: sending,
+    };
+    inFlight = turn;
     draft = emptyDraft();
     unknownCommand = null;
     notice = null;
@@ -676,11 +719,10 @@ export async function openAttachmentConversations(
 
     try {
       const result = await askModel({
-        conversation,
+        conversation: begun.conversation,
         profile: resolvedModel.profile,
         model: resolvedModel.model,
         apiKey,
-        question: text,
         pageTexts: selection?.pageTexts,
         transport: options.transport,
         attachment: {
@@ -688,63 +730,63 @@ export async function openAttachmentConversations(
           abstract: options.abstract,
           ...(fullText ? { fullText: fullText.text } : {}),
         },
-        material: {
-          ...(selection
-            ? selectionQuestionMaterial(selection, conversation.carryFullText)
-            : {}),
-          imageHashes,
-          carryFullText: conversation.carryFullText,
-          ...(fullText ? { fullTextHash: fullText.hash } : {}),
-        },
         images,
         signal: sending.signal,
-        onQuestion: (question) => {
-          streamingQuestion = question;
-          emit(["conversation"]);
-        },
         onUpdate: (progress) => {
-          streamingAnswer = {
-            content: progress.content,
-            reasoning: progress.reasoning,
-          };
-          emit(["conversation"]);
+          applyProgressTo(turn, progress);
         },
       });
-      conversation = result.conversation;
+      settleInDocument(turn, result.answer);
       if (result.titleTask) {
         void result.titleTask.then((content) =>
-          settleAiTitle(result.conversation.id, content),
+          settleAiTitle(turn.conversationId, content),
         );
-      }
-      const fullTextHash = result.question.material.fullTextHash;
-      if (fullTextHash) {
-        document = registerFullTextReference(document, fullTextHash);
-      }
-      if (imageEntries.length) {
-        const added = addImageRefs({ document, entries: imageEntries });
-        document = added.document;
       }
     } catch {
       setNotice("请求未能发出，详情见日志", "danger");
     } finally {
-      streaming = false;
-      controller = null;
-      streamingAnswer = { content: "", reasoning: "" };
-      streamingQuestion = null;
-      streamingImages = [];
-      if (conversation.turns.length) {
-        await persist();
-      }
+      inFlight = null;
+      await persist();
       emit(["conversation"]);
     }
+  }
+
+  /** 流式 delta 按在飞一轮的 id 定位：切到别的对话时回答仍落回它自己的对话。 */
+  function applyProgressTo(turn: InFlightTurn, progress: AskProgress): void {
+    const target = conversationById(turn.conversationId);
+    if (!target) {
+      return;
+    }
+    replaceConversation(
+      applyAnswerProgress({
+        conversation: target,
+        conversationId: turn.conversationId,
+        answerId: turn.answerId,
+        progress,
+      }),
+    );
+    emit(["conversation"]);
+  }
+
+  /** 终态同样按 id 落回：流式中的改名 / 改模型以文档为准，不被这一轮覆盖。 */
+  function settleInDocument(turn: InFlightTurn, answer: AnswerTurn): void {
+    const target = conversationById(turn.conversationId);
+    if (!target) {
+      return;
+    }
+    replaceConversation({
+      ...target,
+      turns: target.turns.map((item) =>
+        item.id === turn.answerId ? answer : item,
+      ),
+    });
   }
 
   /** 请求阶段之外的异常也要落成一次可见的失败，否则输入区静默无响应。 */
   function ask(): Promise<void> {
     const task = runSend().catch((error) => {
       logError(error);
-      streaming = false;
-      controller = null;
+      inFlight = null;
       setNotice("请求未能发出，详情见日志", "danger");
       emit(["conversation"]);
     });
@@ -794,7 +836,7 @@ export async function openAttachmentConversations(
     },
     dispose() {
       disposed = true;
-      controller?.abort();
+      inFlight?.controller.abort();
       listeners.clear();
       sidebarResets.delete(resetAfterClearAll);
     },
