@@ -28,11 +28,8 @@ import {
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
-import {
-  mountSidebar,
-  resetSidebarsAfterClearAll,
-  type SidebarHandle,
-} from "../../src/modules/ui/sidebar";
+import { resetSidebarsAfterClearAll } from "../../src/modules/conversation/attachmentConversations";
+import { mountSidebar, type SidebarHandle } from "../../src/modules/ui/sidebar";
 import { createSidebarHost } from "./sidebarHost";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
