@@ -208,6 +208,11 @@ function lastTurnStreaming(turns: Turn[]): boolean {
   return last?.kind === "answer" && last.status === "streaming";
 }
 
+/** danger 级通知要读，不自动消失；其余级别由侧边栏 4 秒后清掉。 */
+export function noticeAutoDismisses(kind: NoticeKind): boolean {
+  return kind !== "danger";
+}
+
 /** 视图状态的唯一入口：侧边栏骨架只按本函数的输出渲染。 */
 export function deriveSidebarState(
   input: AttachmentConversationsState,

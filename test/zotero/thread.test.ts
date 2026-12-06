@@ -1,5 +1,5 @@
-// Seam 2a：真实 Zotero 里的对话区材料条与没说完的一轮的页脚文案。
-// 真实划选、真实失败请求与 /retry 的现场操作用 `npm start` 人工检验。
+// Seam 2a：真实 Zotero 里的对话区材料条、没说完的一轮的页脚文案与零内容失败的退回。
+// 真实划选与 /retry 的现场操作用 `npm start` 人工检验。
 import type {
   AnswerTurn,
   Conversation,
@@ -260,6 +260,17 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
      */
     const ANSWER_BASE_URL = "http://127.0.0.1:8977/v1";
 
+    function sendQuestion(text: string): void {
+      const textarea =
+        body!.querySelector<HTMLTextAreaElement>(".zah-textarea");
+      expect(textarea, "输入区缺少 textarea").to.exist;
+      textarea!.value = text;
+      textarea!.dispatchEvent(new win.Event("input", { bubbles: true }));
+      const sendButton = body!.querySelector<HTMLButtonElement>(".zah-send");
+      expect(sendButton, "输入区缺少发送按钮").to.exist;
+      sendButton!.click();
+    }
+
     function mountBody(doc: Document): HTMLElement {
       const host = createSidebarHost(doc);
       const wrap = doc.createElement("div");
@@ -459,17 +470,6 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         });
       }
 
-      function sendQuestion(text: string): void {
-        const textarea =
-          body!.querySelector<HTMLTextAreaElement>(".zah-textarea");
-        expect(textarea, "输入区缺少 textarea").to.exist;
-        textarea!.value = text;
-        textarea!.dispatchEvent(new win.Event("input", { bubbles: true }));
-        const sendButton = body!.querySelector<HTMLButtonElement>(".zah-send");
-        expect(sendButton, "输入区缺少发送按钮").to.exist;
-        sendButton!.click();
-      }
-
       it("半截回答留在屏上、页脚说明连接断开，重开仍在", async function () {
         key = testKey();
         body = mountBody(win.document as Document);
@@ -538,6 +538,85 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
           body.querySelector(".zah-stopped")?.textContent,
           "重开后页脚文案不对",
         ).to.contain("连接断开，回答未完成：");
+      });
+    });
+
+    describe("一个字都没收到的失败（Seam 2a）", function () {
+      this.timeout(40000);
+
+      /** `/fail/` 一律回 429 与 OpenAI 形状的错误体，摘要归一化为「请求过于频繁」。 */
+      const FAIL_BASE_URL = "http://127.0.0.1:8977/fail/v1";
+      const FAIL_SUMMARY = "请求过于频繁";
+
+      before(async function () {
+        const failProfile = createProfile({
+          name: "Seam2 限流",
+          baseURL: FAIL_BASE_URL,
+          keyCipher: "seam2-thread-fail",
+        });
+        const failModel = createModel({
+          modelName: "seam2-fail",
+          displayName: "Seam2 Fail",
+        });
+        let document = upsertProfile(emptyProfilesDocument(), failProfile);
+        document = upsertModel(document, failProfile.id, failModel);
+        document = setDefaultModel(document, failProfile.id, failModel.id);
+        await writeProfiles(document);
+        writeLastProfileId(failProfile.id);
+      });
+
+      function mountFail(): Promise<SidebarHandle> {
+        return mountSidebar({
+          body: body!,
+          attachmentKey: key,
+          libraryID: Zotero.Libraries.userLibraryID,
+          title: "注意力机制综述",
+          abstract: "本文综述注意力机制。",
+          setHeaderTitle() {},
+        });
+      }
+
+      it("提问退回输入区、红色通知停留、对话区与落盘都没有新轮", async function () {
+        key = testKey();
+        body = mountBody(win.document as Document);
+        handle = await mountFail();
+        sendQuestion("限流的问题");
+
+        await until(
+          () => body!.querySelector('.zah-notice[data-kind="danger"]') !== null,
+          "失败后没有 danger 通知",
+        );
+        const textarea =
+          body.querySelector<HTMLTextAreaElement>(".zah-textarea");
+        expect(textarea, "输入区缺少 textarea").to.exist;
+        expect(textarea!.value, "提问没有退回输入区").to.equal("限流的问题");
+        const notice = body.querySelector<HTMLElement>(
+          '.zah-notice[data-kind="danger"]',
+        );
+        expect(notice!.hidden, "danger 通知被隐藏了").to.be.false;
+        expect(notice!.textContent, "通知缺少归一化摘要").to.contain(
+          FAIL_SUMMARY,
+        );
+        expect(
+          body.querySelector(".zah-question"),
+          "对话区里多了一条出错的提问",
+        ).to.equal(null);
+
+        const stored = await loadConversationDocument(key);
+        const turns = (stored.document?.conversations ?? []).flatMap(
+          (conversation) => conversation.turns,
+        );
+        expect(turns, "落盘里多了一轮").to.have.length(0);
+
+        await Zotero.Promise.delay(5000);
+        const stillThere = body.querySelector<HTMLElement>(
+          '.zah-notice[data-kind="danger"]',
+        );
+        expect(stillThere, "danger 通知自己消失了").to.exist;
+        expect(stillThere!.hidden, "danger 通知 5 秒后被自动收起").to.be.false;
+
+        sendQuestion("限流的问题");
+        await until(() => textarea!.value === "", "再按发送没有清空输入区");
       });
     });
   });

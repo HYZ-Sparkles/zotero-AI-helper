@@ -72,6 +72,16 @@ function logBrokenRequest(parsed) {
   console.log(`e2e: /broken/ 请求 messages=${JSON.stringify(parsed.messages)}`);
 }
 
+// `/fail/` 一律回 429 与 OpenAI 形状的错误体：零内容失败的一轮不该留在对话里。
+// 先挂一会儿再回，让「发送后输入区被清空」在 DOM 上可观察。
+const FAIL_DELAY_MS = 300;
+const FAIL_BODY = { error: { message: "rate limited" } };
+
+/** 零内容失败用例要核对「提问退回输入区」，请求体打到 stdout 供人查看。 */
+function logFailRequest(parsed) {
+  console.log(`e2e: /fail/ 请求 messages=${JSON.stringify(parsed.messages)}`);
+}
+
 function startAnswerServer(onError) {
   const server = http.createServer((request, response) => {
     let body = "";
@@ -91,6 +101,14 @@ function startAnswerServer(onError) {
           parsed.stream,
         )} body=${body.length}`,
       );
+      if (request.url.includes("/fail/")) {
+        logFailRequest(parsed);
+        setTimeout(() => {
+          response.writeHead(429, { "content-type": "application/json" });
+          response.end(JSON.stringify(FAIL_BODY));
+        }, FAIL_DELAY_MS);
+        return;
+      }
       if (parsed.stream === false) {
         response.writeHead(200, { "content-type": "application/json" });
         response.end(

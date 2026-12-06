@@ -13,7 +13,7 @@ import {
   intakeImages,
   noticeText as composeNoticeText,
 } from "../images/process";
-import { loadImageRefs, saveImage } from "../images/store";
+import { loadImageRefs, removeImageFiles, saveImage } from "../images/store";
 import {
   cacheFullText,
   conversationFullText,
@@ -53,12 +53,13 @@ import {
   beginTurn,
   newConversation as startNewConversation,
   projectForPersist,
+  removeLastTurn,
   rename as applyRename,
-  retractLastTurn,
   setCarryFullText as applyCarryFullText,
   switchActive,
   trashConversation,
   type AskProgress,
+  type RemoveLastTurnResult,
 } from "./service";
 import {
   createConversationRecord,
@@ -218,6 +219,13 @@ interface InFlightTurn {
   conversationId: string;
   answerId: string;
   controller: AbortController;
+}
+
+/** 一个字都没收到的失败：正文与思考过程都为空，且不是用户停止（用户停止没有 `errorText`）。 */
+function receivedNothing(answer: AnswerTurn): boolean {
+  return (
+    answer.errorText !== undefined && answer.content === "" && !answer.reasoning
+  );
 }
 
 /**
@@ -438,6 +446,7 @@ export async function openAttachmentConversations(
 
   async function newConversation(): Promise<void> {
     await stopInFlight();
+    dismissNotice();
     const starting = resolveModel(profiles);
     const result = startNewConversation({
       document,
@@ -455,34 +464,91 @@ export async function openAttachmentConversations(
   }
 
   /**
-   * `/retry`：撤回最后一轮并把可见材料回填输入区，只回填、不自动发送；
-   * 没有可撤回的一轮时内联提示，不发请求也不改对话。
+   * 移除末轮后把材料退回输入草稿：图片条目取自释放前的文档，选中文字按所在页重取页文本。
    */
-  async function retry(): Promise<void> {
-    await stopInFlight();
-    const retracted = retractLastTurn({ conversation: activeConversation() });
-    if (!retracted.draft) {
-      setNotice("没有可撤回的一轮", "info");
+  async function refillDraft(
+    removed: RemoveLastTurnResult,
+    previous: ConversationDocument,
+  ): Promise<void> {
+    if (!removed.draft) {
       return;
     }
-    const images = retracted.draft.imageHashes
-      .map((hash) => document.images?.[hash])
+    const images = removed.draft.imageHashes
+      .map((hash) => previous.images?.[hash])
       .filter((entry): entry is ImageEntry => Boolean(entry));
-    replaceConversation(retracted.conversation);
-    const selection = retracted.draft.selection;
+    const selection = removed.draft.selection;
     draft = fromRetracted(
-      retracted.draft,
+      removed.draft,
       images,
       selection
         ? await getPageText(options.pdfDocument(), selection.pageNumbers)
         : {},
     );
+    document = removed.document;
+    replaceConversation(removed.conversation);
     unknownCommand = null;
+  }
+
+  /** 引用归零的图片文件删掉；删不掉只进日志，对话状态不回滚。 */
+  async function removeOrphanedImages(hashes: string[]): Promise<void> {
+    if (!hashes.length) {
+      return;
+    }
+    try {
+      await removeImageFiles(hashes);
+    } catch (error) {
+      logError(error);
+    }
+  }
+
+  /**
+   * `/retry`：移除最后一轮并把可见材料回填输入区，只回填、不自动发送；
+   * 没有可移除的一轮时内联提示，不发请求也不改对话。
+   */
+  async function retry(): Promise<void> {
+    await stopInFlight();
+    const previous = document;
+    const removed = removeLastTurn({
+      document: previous,
+      conversation: activeConversation(),
+    });
+    if (!removed.draft) {
+      setNotice("没有可撤回的一轮", "info");
+      return;
+    }
+    await refillDraft(removed, previous);
     emit(["conversation"]);
     await persist();
+    await removeOrphanedImages(removed.orphanedImages);
+  }
+
+  /**
+   * 一个字都没收到的失败不成一轮：末轮移除、材料退回输入草稿、释放这次提问登记的引用。
+   * 落盘由 `runSend` 的 finally 统一做一次。
+   */
+  async function discardEmptyTurn(
+    turn: InFlightTurn,
+    errorText: string,
+  ): Promise<void> {
+    const target = conversationById(turn.conversationId);
+    if (!target) {
+      return;
+    }
+    const previous = document;
+    const removed = removeLastTurn({
+      document: previous,
+      conversation: target,
+    });
+    if (!removed.draft) {
+      return;
+    }
+    await refillDraft(removed, previous);
+    setNotice(`请求未完成：${errorText}`, "danger");
+    await removeOrphanedImages(removed.orphanedImages);
   }
 
   async function switchTo(conversationId: string): Promise<void> {
+    dismissNotice();
     const next = switchActive({
       document,
       profiles,
@@ -712,7 +778,7 @@ export async function openAttachmentConversations(
     inFlight = turn;
     draft = emptyDraft();
     unknownCommand = null;
-    notice = null;
+    dismissNotice();
     emit(["conversation"]);
 
     try {
@@ -734,11 +800,15 @@ export async function openAttachmentConversations(
           applyProgressTo(turn, progress);
         },
       });
-      settleInDocument(turn, result.answer);
-      if (result.titleTask) {
-        void result.titleTask.then((content) =>
-          settleAiTitle(turn.conversationId, content),
-        );
+      if (receivedNothing(result.answer)) {
+        await discardEmptyTurn(turn, result.answer.errorText ?? "");
+      } else {
+        settleInDocument(turn, result.answer);
+        if (result.titleTask) {
+          void result.titleTask.then((content) =>
+            settleAiTitle(turn.conversationId, content),
+          );
+        }
       }
     } catch {
       setNotice("请求未能发出，详情见日志", "danger");

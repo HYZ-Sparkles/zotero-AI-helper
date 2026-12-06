@@ -4,8 +4,8 @@ import {
   applyAiTitle,
   ask,
   beginTurn,
+  removeLastTurn,
   rename,
-  retractLastTurn,
 } from "../../src/modules/conversation/service";
 import type {
   AnswerTurn,
@@ -234,11 +234,12 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     });
     expect(first.answer.status).to.equal("ok");
 
-    const retractedOk = retractLastTurn({
+    const retractedOk = removeLastTurn({
+      document: documentOf(first.conversation),
       conversation: first.conversation,
       now: () => 1_700_000_200_000,
     });
-    expect(retractedOk.retracted).to.equal(true);
+    expect(retractedOk.draft, "没有可回填的提问").not.to.be.null;
     expect(retractedOk.conversation.turns).to.have.length(0);
     expect(retractedOk.draft?.text).to.equal("第一问");
     await writeConversationDocument(key, documentOf(retractedOk.conversation));
@@ -276,11 +277,12 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     expect(errored.answer.status).to.equal("stopped");
     expect(errored.answer.errorText).to.equal("服务端返回 400");
 
-    const retractedError = retractLastTurn({
+    const retractedError = removeLastTurn({
+      document: documentOf(errored.conversation),
       conversation: errored.conversation,
       now: () => 1_700_000_300_000,
     });
-    expect(retractedError.retracted).to.equal(true);
+    expect(retractedError.draft, "没有可回填的提问").not.to.be.null;
     expect(retractedError.draft?.text).to.equal("SEAM2-TRIGGER-HTTP400 问题");
     expect(
       retractedError.conversation.turns.map((turn) => turn.kind),
@@ -311,14 +313,16 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       return sseResponse("第二答");
     };
 
-    const retracted = retractLastTurn({
-      conversation: {
-        ...conversation,
-        turns: [...conversation.turns, question("第二问"), answer("半截回答")],
-      },
+    const extended = {
+      ...conversation,
+      turns: [...conversation.turns, question("第二问"), answer("半截回答")],
+    };
+    const retracted = removeLastTurn({
+      document: documentOf(extended),
+      conversation: extended,
       now: () => 1_700_000_400_000,
     });
-    expect(retracted.retracted).to.equal(true);
+    expect(retracted.draft, "没有可回填的提问").not.to.be.null;
     expect(requests).to.equal(0);
     expect(parseSlashCommand("/retry")).to.deep.equal({ kind: "retry" });
     expect(parseSlashCommand(retracted.draft!.text)).to.deep.equal({
@@ -350,7 +354,8 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     });
     expect(titled?.conversation.titleSource).to.equal("ai");
 
-    const retracted = retractLastTurn({
+    const retracted = removeLastTurn({
+      document: documentOf(titled!.conversation),
       conversation: titled!.conversation,
       now: () => 1_700_000_600_000,
     });
@@ -395,12 +400,13 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     });
     const manual = renamed.conversations[0]!;
 
-    const retracted = retractLastTurn({
+    const retracted = removeLastTurn({
+      document: renamed,
       conversation: manual,
       now: () => 1_700_000_900_000,
     });
 
-    expect(retracted.retracted).to.equal(true);
+    expect(retracted.draft, "没有可回填的提问").not.to.be.null;
     expect(retracted.conversation.title).to.equal("我的标题");
     expect(retracted.conversation.titleSource).to.equal("manual");
   });

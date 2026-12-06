@@ -1,9 +1,13 @@
 import {
   cacheFullText,
+  releaseFullTextReferences,
   type FullTextMaterial,
 } from "../materials/fullTextCache";
 import type { PageTexts } from "../materials/materials";
-import { registerImageReferences } from "../images/store";
+import {
+  registerImageReferences,
+  releaseImageReferences,
+} from "../images/store";
 import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
 import { findProfile } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
@@ -272,37 +276,55 @@ function projectConversation(conversation: Conversation): Conversation {
   };
 }
 
-export interface RetractLastTurnInput {
+export interface RemoveLastTurnInput {
+  document: ConversationDocument;
   conversation: Conversation;
   now?: () => number;
 }
 
-export interface RetractLastTurnResult {
-  /** 没有成对的提问与回答时为 false，对话原样返回。 */
-  retracted: boolean;
+export interface RemoveLastTurnResult {
+  /** 这次提问登记的图片与全文引用已释放；对话本身由调用方写回。 */
+  document: ConversationDocument;
+  /** 末两轮已移除；首轮被移除且标题不是手动来源时回到临时标题。 */
   conversation: Conversation;
+  /** 被移除那一轮的提问文本、选中文字与图片 hash；没有可移除的一轮时为 null。 */
   draft: RetryDraft | null;
+  /** 引用归零、需要删文件的图片 hash。 */
+  orphanedImages: string[];
 }
 
 /**
- * `/retry`：原子撤回最后一轮的提问与回答，把对话区里可见的材料交回输入区，
- * 只回填不重发。首轮被撤回且标题不是手动来源时恢复临时标题，
- * 新的首轮正常完成后可以再次生成。
+ * 移除末轮：`/retry` 的撤回与「一个字都没收到的失败」共用这一个转移。
+ * 末两轮必须是这一轮的提问与回答；移除时释放这次提问登记的图片与全文引用，
+ * 把对话区里可见的材料交回输入区，只回填不重发。首轮被移除且标题不是手动来源时
+ * 恢复临时标题，新的首轮正常完成后可以再次生成。
  */
-export function retractLastTurn(
-  input: RetractLastTurnInput,
-): RetractLastTurnResult {
+export function removeLastTurn(
+  input: RemoveLastTurnInput,
+): RemoveLastTurnResult {
   const conversation = input.conversation;
   const answer = conversation.turns[conversation.turns.length - 1];
   const question = conversation.turns[conversation.turns.length - 2];
   if (question?.kind !== "question" || answer?.kind !== "answer") {
-    return { retracted: false, conversation, draft: null };
+    return {
+      document: input.document,
+      conversation,
+      draft: null,
+      orphanedImages: [],
+    };
   }
   const turns = conversation.turns.slice(0, -2);
   const backToTemp =
     turns.length === 0 && conversation.titleSource !== "manual";
+  const images = releaseImageReferences(
+    input.document,
+    question.material.imageHashes,
+  );
+  const fullTextHash = question.material.fullTextHash;
   return {
-    retracted: true,
+    document: fullTextHash
+      ? releaseFullTextReferences(images.document, [fullTextHash])
+      : images.document,
     conversation: {
       ...conversation,
       title: backToTemp ? tempTitle(question.text) : conversation.title,
@@ -311,6 +333,7 @@ export function retractLastTurn(
       turns,
     },
     draft: retryDraft(question),
+    orphanedImages: images.orphaned,
   };
 }
 
