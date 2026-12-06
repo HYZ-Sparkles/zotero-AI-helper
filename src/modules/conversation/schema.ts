@@ -84,7 +84,7 @@ export interface ConversationDocument {
   images?: Record<string, ImageEntry>;
 }
 
-export const CONVERSATION_SCHEMA_VERSION = 2;
+export const CONVERSATION_SCHEMA_VERSION = 1;
 
 export function tempTitle(text: string): string {
   const trimmed = text.trim();
