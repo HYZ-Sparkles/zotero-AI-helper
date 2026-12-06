@@ -1,7 +1,10 @@
 // Seam 2a：Zotero 把 section 的 paneID 命名空间化，标题节点是 `.head .title`。
 // 两处取错都会让入口静默失效：标题点击打不开对话列表，划选「问 AI」找不到 section 主体。
 // 依据见 docs/agents/zotero-host-constraints.md「section 的 paneID 被 Zotero 命名空间化」。
-import { sectionHost } from "../../src/modules/lifecycle/readerSection";
+import {
+  applyNoCollapse,
+  sectionHost,
+} from "../../src/modules/lifecycle/readerSection";
 
 const PDF_BASE64 =
   "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0OSA+PgpzdHJlYW0KQlQgL0YxIDE4IFRmIDMwIDEwMCBUZCAoWkFIIHJlcHJvIHBhZ2Ugb25lKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDM0MCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQxMAolJUVPRgo=";
@@ -186,14 +189,28 @@ describe("section 头部的入口（Seam 2a）", function () {
   it("section header 不提供折叠入口", async function () {
     const section = await openPanel();
     const collapsible = section.querySelector("collapsible-section");
+    const twisty = collapsible?.querySelector<HTMLElement>(".twisty");
 
     expect(
       collapsible?.hasAttribute("no-collapse"),
       "section 不参与折叠",
     ).to.equal(true);
+    expect(twisty?.hidden, "挂载后 twisty 应已隐藏").to.equal(true);
+
+    // no-collapse 已是真值，复跑不再触发 Zotero 的 render()：
+    // 任何手动改写 .twisty hidden 的写法都会在这一步立刻暴露。
+    const body = section.querySelector<HTMLElement>('[data-type="body"]');
+    if (!body) {
+      throw new Error("section 缺少 body");
+    }
+    applyNoCollapse(body);
     expect(
-      collapsible?.querySelector(".twisty")?.hasAttribute("hidden"),
-      "twisty 应在挂载时就隐藏，而不是等 Zotero 下一次重绘",
+      twisty?.hidden,
+      '复跑后 twisty 重新可见：XUL 的 hidden 只认 "true"，手动打空串会覆盖 render() 的结果',
     ).to.equal(true);
+    expect(
+      win.getComputedStyle(twisty).display,
+      "复跑后 twisty 仍占位",
+    ).to.equal("none");
   });
 });
