@@ -766,6 +766,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       controls<HTMLInputElement>(probe!.profileSlot, "input").find((input) =>
         (input.placeholder ?? "").includes("Magpie"),
       )!;
+    await until(() => nameInput().value !== "", "配置表单异步填充");
     const originalName = nameInput().value;
 
     setValue(nameInput(), "改名不动公共参数");
