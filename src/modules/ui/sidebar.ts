@@ -7,11 +7,10 @@ import type { Selection } from "../draft/draft";
 import { loadImageDataURL } from "../images/store";
 import { readerPdfDocument } from "../materials/fullTextCache";
 import type { Transport } from "../pipeline/transport";
-import { resolveModel } from "../profiles/resolve";
 import { createComposer } from "./composer";
 import { createConversationList } from "./conversationList";
 import { createModelMenu, openPreferencesPane } from "./modelMenu";
-import { deriveSidebarState } from "./state";
+import { deriveSidebarState, renderKey } from "./state";
 import { createThread } from "./thread";
 
 const STYLE_SHEETS = [
@@ -177,7 +176,7 @@ async function mountSidebarNow(
 
   let headerTitle = "";
   let headerAnchor: HTMLElement | null = null;
-  let renderSignature = "";
+  let lastRenderKey = "";
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const onHeaderClick = (event: Event) => {
@@ -185,33 +184,8 @@ async function mountSidebarNow(
     openConversationList();
   };
 
-  /**
-   * 当前对话渲染出的全部模型相关输入：底行用的配置名 / 显示名、思考过程条与图片 chip
-   * 依赖的模型能力都在内。只比对 id 会漏掉偏好面板里改显示名与能力的写盘。
-   */
-  function renderSignatureOf(state: AttachmentConversationsState): string {
-    const resolved = resolveModel(
-      state.profiles,
-      state.conversation.currentProfileId,
-      state.conversation.modelByProfile[state.conversation.currentProfileId],
-    );
-    if (!resolved) {
-      return "";
-    }
-    const { profile, model } = resolved;
-    return JSON.stringify([
-      profile.id,
-      profile.name,
-      model.id,
-      model.displayName ?? "",
-      model.modelName,
-      model.showReasoning,
-      model.multimodal,
-    ]);
-  }
-
   function renderThreadAndComposer(state: AttachmentConversationsState): void {
-    renderSignature = renderSignatureOf(state);
+    lastRenderKey = renderKey(state);
     const derived = deriveSidebarState(state);
     thread(derived);
     composer(derived);
@@ -224,6 +198,7 @@ async function mountSidebarNow(
 
   /** 输入草稿只影响输入区；对话区不受 draft 影响，每键不重建对话区。 */
   function renderComposer(state: AttachmentConversationsState): void {
+    lastRenderKey = renderKey(state);
     composer(deriveSidebarState(state));
   }
 
@@ -241,7 +216,7 @@ async function mountSidebarNow(
     const state = handle.state();
     const changed = new Set(marks);
     const profilesChanged =
-      changed.has("profiles") && renderSignatureOf(state) !== renderSignature;
+      changed.has("profiles") && renderKey(state) !== lastRenderKey;
     if (changed.has("conversation") || profilesChanged) {
       renderThreadAndComposer(state);
     } else if (changed.has("draft") || changed.has("notice")) {

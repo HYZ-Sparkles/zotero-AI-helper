@@ -97,8 +97,9 @@ function stateOf(conversation: Conversation): SidebarState {
     conversation,
     profiles: profilesOf(),
     draft: emptyDraft(),
-    streaming: false,
     notice: null,
+    unknownCommand: null,
+    images: {},
   });
 }
 
@@ -172,8 +173,9 @@ describe("对话区材料条与出错行（Seam 2a）", function () {
       },
       profiles: profilesOf(),
       draft: emptyDraft(),
-      streaming: true,
       notice: null,
+      unknownCommand: null,
+      images: {},
     });
 
     probe.render(streamingState);

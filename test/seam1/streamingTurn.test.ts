@@ -39,8 +39,9 @@ describe("流式中的一轮在对话区里按对话顺序渲染", () => {
       conversation: emptyConversation({ turns: [question, answer] }),
       profiles,
       draft: emptyDraft(),
-      streaming: true,
       notice: null,
+      unknownCommand: null,
+      images: {},
     });
 
     expect(state.turns.map((turn) => turn.kind)).toEqual([
@@ -66,8 +67,9 @@ describe("流式中的一轮在对话区里按对话顺序渲染", () => {
       }),
       profiles,
       draft: emptyDraft(),
-      streaming: false,
       notice: null,
+      unknownCommand: null,
+      images: {},
     });
 
     expect(state.turns[1]).toMatchObject({ reasoning: { state: "stopped" } });

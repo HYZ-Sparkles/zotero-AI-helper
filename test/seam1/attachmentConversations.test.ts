@@ -24,6 +24,7 @@ import {
 } from "../../src/modules/profiles/schema";
 import { writeProfiles } from "../../src/modules/profiles/store";
 import { installHostStorage } from "../../src/modules/storage/hostStorage";
+import { deriveSidebarState } from "../../src/modules/ui/state";
 import {
   answerChunk,
   DONE,
@@ -350,7 +351,10 @@ describe("一份 PDF 附件的对话 handle", () => {
       kind: "answer",
       status: "streaming",
     });
-    expect(handle.state().streaming, "流式中 streaming 为真").toBe(true);
+    expect(
+      deriveSidebarState(handle.state()).composer.streaming,
+      "末轮在流式中，视图状态就该是流式中",
+    ).toBe(true);
 
     await until(
       () => answerContent(handle) === "半截回答",
@@ -364,7 +368,7 @@ describe("一份 PDF 附件的对话 handle", () => {
     finish(run);
     await sending;
 
-    expect(handle.state().streaming).toBe(false);
+    expect(deriveSidebarState(handle.state()).composer.streaming).toBe(false);
     expect(lastAnswer(handle)).toMatchObject({
       id: answer?.id,
       status: "ok",
@@ -376,6 +380,44 @@ describe("一份 PDF 附件的对话 handle", () => {
       status: "ok",
       content: "半截回答接着说完。",
     });
+  });
+
+  it("流式中的回答与完成后是同一条 id，视图状态的流式与否由末轮推出", async () => {
+    const run = controlledTransport();
+    const handle = await openHandle({ transport: run.transport });
+    run.hold();
+    handle.setDraftText("什么是注意力机制？");
+    const sending = handle.ask();
+    await until(
+      () => answerContent(handle) === "半截回答",
+      "没有收到首个 delta",
+    );
+
+    const streaming = lastAnswer(handle);
+    const streamingView = deriveSidebarState(handle.state());
+    expect(streamingView.turns.at(-1)).toMatchObject({
+      id: streaming.id,
+      reasoning: { state: "streaming" },
+    });
+    expect(
+      streamingView.composer.streaming,
+      "快照里没有 streaming 字段，末轮在流式中时视图状态要推出来",
+    ).toBe(true);
+
+    finish(run);
+    await sending;
+
+    expect(
+      lastAnswer(handle).id,
+      "回答完成后换了 id，手动折叠的思考过程会跟着丢",
+    ).toBe(streaming.id);
+    const doneView = deriveSidebarState(handle.state());
+    expect(doneView.turns.at(-1)).toMatchObject({
+      id: streaming.id,
+      reasoning: { state: "done" },
+    });
+    expect(doneView.composer.streaming).toBe(false);
+    handle.dispose();
   });
 
   it("流式中改名时落盘把末轮投影为 stopped，内存仍是 streaming", async () => {

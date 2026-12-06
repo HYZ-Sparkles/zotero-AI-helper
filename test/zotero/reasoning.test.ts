@@ -145,8 +145,9 @@ function stateOf(
       models: { [profile.id]: [nextModel] },
     },
     draft: emptyDraft(),
-    streaming,
     notice: null,
+    unknownCommand: null,
+    images: {},
   });
 }
 
@@ -464,8 +465,9 @@ describe("思考过程与用量透明", function () {
           conversation: restored,
           profiles: profilesOf(),
           draft: emptyDraft(),
-          streaming: false,
           notice: null,
+          unknownCommand: null,
+          images: {},
         });
         probe.render(state);
 
