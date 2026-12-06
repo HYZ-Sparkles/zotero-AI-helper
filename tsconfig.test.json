@@ -9,7 +9,8 @@
     "typings",
     "test/seam1",
     "test/zotero",
-    "scripts/check-terms"
+    "scripts/check-terms",
+    "scripts/answerServerPort.mjs"
   ],
   "exclude": ["build", "addon"]
 }

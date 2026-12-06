@@ -635,7 +635,7 @@ export function setCarryFullText(
 
 /**
  * 提问用例：装配 system 与历史 → 发送流式请求 → 把 `ChatOutcome` 落回末轮回答。
- * 一轮自发送时成立，本函数不再造轮；终态写盘由调用方负责。
+ * 对话的末两轮就是这一轮的提问与流式回答，本函数只把它们更新到终态；写盘由调用方负责。
  */
 export async function ask(input: AskInput): Promise<AskResult> {
   const conversation = input.conversation;

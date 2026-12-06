@@ -209,3 +209,25 @@ export function runAsk(overrides: AskOverrides = {}): Promise<AskResult> {
     attachment: input.attachment ?? defaultAttachment,
   });
 }
+
+export interface UntilOptions {
+  attempts?: number;
+  intervalMs?: number;
+}
+
+/** 轮询到条件成立；默认 200 次 × 20ms，够等一次写盘或一次后台标题请求。 */
+export async function until(
+  predicate: () => boolean | Promise<boolean>,
+  message: string,
+  options: UntilOptions = {},
+): Promise<void> {
+  const attempts = options.attempts ?? 200;
+  const intervalMs = options.intervalMs ?? 20;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (await predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error(message);
+}

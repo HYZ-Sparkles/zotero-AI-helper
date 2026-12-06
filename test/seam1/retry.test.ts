@@ -12,7 +12,7 @@ import type {
   QuestionTurn,
 } from "../../src/modules/conversation/schema";
 import { emptyConversationDocument } from "../../src/modules/conversation/store";
-import { parseSlashCommand } from "../../src/modules/ui/composer";
+import { parseSlashCommand } from "../../src/modules/conversation/attachmentConversations";
 import { CONTEXT_LIMIT_SUMMARY } from "../../src/modules/pipeline/errors";
 import type { ChatMessage } from "../../src/modules/pipeline/requestBuilder";
 import { normalizeAiTitle } from "../../src/modules/pipeline/title";

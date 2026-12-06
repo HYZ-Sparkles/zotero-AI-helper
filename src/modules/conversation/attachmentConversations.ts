@@ -13,7 +13,7 @@ import {
   intakeImages,
   noticeText as composeNoticeText,
 } from "../images/process";
-import { loadImageRefs, removeImageFiles, saveImage } from "../images/store";
+import { loadImageRefs, saveImage } from "../images/store";
 import {
   cacheFullText,
   conversationFullText,
@@ -24,6 +24,7 @@ import {
 import { selectionQuestionMaterial } from "../materials/materials";
 import { getPageText, type PdfDocumentLike } from "../materials/pageText";
 import {
+  describeError,
   KEY_DECRYPT_SUMMARY,
   logError,
   logKeyDecryptFailure,
@@ -465,6 +466,8 @@ export async function openAttachmentConversations(
 
   /**
    * 移除末轮后把材料退回输入草稿：图片条目取自释放前的文档，选中文字按所在页重取页文本。
+   * 引用归零的图片不在这里删文件：条目已退回输入草稿、重发还要靠它，
+   * 无引用的文件交给彻底删除与清空全部的清理路径。
    */
   async function refillDraft(
     removed: RemoveLastTurnResult,
@@ -489,18 +492,6 @@ export async function openAttachmentConversations(
     unknownCommand = null;
   }
 
-  /** 引用归零的图片文件删掉；删不掉只进日志，对话状态不回滚。 */
-  async function removeOrphanedImages(hashes: string[]): Promise<void> {
-    if (!hashes.length) {
-      return;
-    }
-    try {
-      await removeImageFiles(hashes);
-    } catch (error) {
-      logError(error);
-    }
-  }
-
   /**
    * `/retry`：移除最后一轮并把可见材料回填输入区，只回填、不自动发送；
    * 没有可移除的一轮时内联提示，不发请求也不改对话。
@@ -519,16 +510,15 @@ export async function openAttachmentConversations(
     await refillDraft(removed, previous);
     emit(["conversation"]);
     await persist();
-    await removeOrphanedImages(removed.orphanedImages);
   }
 
   /**
-   * 一个字都没收到的失败不成一轮：末轮移除、材料退回输入草稿、释放这次提问登记的引用。
-   * 落盘由 `runSend` 的 finally 统一做一次。
+   * 一个字都没收到的失败不成一轮：末轮移除、材料退回输入草稿、释放这次提问登记的引用，
+   * 并以不自动消失的 danger 通知说明原因。落盘由 `runSend` 的 finally 统一做一次。
    */
   async function discardEmptyTurn(
     turn: InFlightTurn,
-    errorText: string,
+    noticeText: string,
   ): Promise<void> {
     const target = conversationById(turn.conversationId);
     if (!target) {
@@ -543,8 +533,18 @@ export async function openAttachmentConversations(
       return;
     }
     await refillDraft(removed, previous);
-    setNotice(`请求未完成：${errorText}`, "danger");
-    await removeOrphanedImages(removed.orphanedImages);
+    // 对话与输入草稿都变了：先推一次，别让「通知已出、对话区还没重绘」成为可见窗口。
+    emit(["conversation"]);
+    setNotice(noticeText, "danger");
+  }
+
+  /** `askModel` 抛错时用：这条在飞回答一个字都没收到，`errorText` 由这条路径补上。 */
+  function answerStillEmpty(turn: InFlightTurn): boolean {
+    const target = conversationById(turn.conversationId);
+    const answer = target?.turns.find((item) => item.id === turn.answerId);
+    return (
+      answer?.kind === "answer" && answer.content === "" && !answer.reasoning
+    );
   }
 
   async function switchTo(conversationId: string): Promise<void> {
@@ -801,7 +801,10 @@ export async function openAttachmentConversations(
         },
       });
       if (receivedNothing(result.answer)) {
-        await discardEmptyTurn(turn, result.answer.errorText ?? "");
+        await discardEmptyTurn(
+          turn,
+          `请求未完成：${result.answer.errorText ?? ""}`,
+        );
       } else {
         settleInDocument(turn, result.answer);
         if (result.titleTask) {
@@ -810,8 +813,16 @@ export async function openAttachmentConversations(
           );
         }
       }
-    } catch {
-      setNotice("请求未能发出，详情见日志", "danger");
+    } catch (error) {
+      logError(error);
+      if (answerStillEmpty(turn)) {
+        await discardEmptyTurn(
+          turn,
+          `请求未能发出：${describeError(error).summary}`,
+        );
+      } else {
+        setNotice("请求未能发出，详情见日志", "danger");
+      }
     } finally {
       inFlight = null;
       await persist();

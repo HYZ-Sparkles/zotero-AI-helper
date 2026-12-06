@@ -34,6 +34,7 @@ import { emptyDraft } from "../../src/modules/draft/draft";
 import { deriveSidebarState } from "../../src/modules/ui/state";
 import { mountSidebar, type SidebarHandle } from "../../src/modules/ui/sidebar";
 import { createThread } from "../../src/modules/ui/thread";
+import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
 import { createSidebarHost } from "./sidebarHost";
 
 const profile: Profile = {
@@ -257,8 +258,9 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
     /**
      * 真 `fetch` 打真 HTTP：`scripts/e2e.mjs` 在同一端口起了应答服务，先挂 400ms
      * 再发 SSE。脚本化 transport 返回的 promise 在插件侧不会兑现，所以这里不注入。
+     * 端口与脚本共用 `scripts/answerServerPort.mjs`。
      */
-    const ANSWER_BASE_URL = "http://127.0.0.1:8977/v1";
+    const ANSWER_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/v1`;
 
     function sendQuestion(text: string): void {
       const textarea =
@@ -439,7 +441,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
       this.timeout(30000);
 
       /** `/broken/` 路径推两块正文后直接销毁连接，不发 `[DONE]`。 */
-      const BROKEN_BASE_URL = "http://127.0.0.1:8977/broken/v1";
+      const BROKEN_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/broken/v1`;
       const BROKEN_TEXT = "断流前的半截回答";
 
       before(async function () {
@@ -470,7 +472,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         });
       }
 
-      it("半截回答留在屏上、页脚说明连接断开，重开仍在", async function () {
+      it("半截回答留在屏上、页脚说明连接断开，重开仍在，下一次提问回放半截内容", async function () {
         key = testKey();
         body = mountBody(win.document as Document);
         handle = await mountBroken();
@@ -538,6 +540,23 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
           body.querySelector(".zah-stopped")?.textContent,
           "重开后页脚文案不对",
         ).to.contain("连接断开，回答未完成：");
+
+        // 断流之后的下一次提问：回放的是半截正文，不是归一化摘要。
+        sendQuestion("断流之后的下一个问题");
+        const lastAnswerBody = () => {
+          const bodies =
+            body!.querySelectorAll<HTMLElement>(".zah-answer-body");
+          return bodies.length >= 2 ? bodies[bodies.length - 1] : null;
+        };
+        await until(
+          () => (lastAnswerBody()?.textContent ?? "").includes(BROKEN_TEXT),
+          "断流之后的下一次提问没有把半截内容发回去",
+        );
+        const replayed = lastAnswerBody()!.textContent ?? "";
+        expect(replayed, "回放里没有半截内容").to.contain(BROKEN_TEXT);
+        expect(replayed, "归一化摘要被当成模型的发言发了回去").to.not.contain(
+          "连接断开",
+        );
       });
     });
 
@@ -545,7 +564,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
       this.timeout(40000);
 
       /** `/fail/` 一律回 429 与 OpenAI 形状的错误体，摘要归一化为「请求过于频繁」。 */
-      const FAIL_BASE_URL = "http://127.0.0.1:8977/fail/v1";
+      const FAIL_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/fail/v1`;
       const FAIL_SUMMARY = "请求过于频繁";
 
       before(async function () {
@@ -597,10 +616,10 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         expect(notice!.textContent, "通知缺少归一化摘要").to.contain(
           FAIL_SUMMARY,
         );
-        expect(
-          body.querySelector(".zah-question"),
+        await until(
+          () => body!.querySelector(".zah-question") === null,
           "对话区里多了一条出错的提问",
-        ).to.equal(null);
+        );
 
         const stored = await loadConversationDocument(key);
         const turns = (stored.document?.conversations ?? []).flatMap(
