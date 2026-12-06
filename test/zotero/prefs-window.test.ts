@@ -188,7 +188,7 @@ async function until(
 }
 
 function buttons(root: ParentNode, text: string): HTMLButtonElement[] {
-  return Array.from(root.querySelectorAll("button")).filter(
+  return Array.from<HTMLButtonElement>(root.querySelectorAll("button")).filter(
     (button) => (button.textContent ?? "").trim() === text,
   );
 }
@@ -201,6 +201,10 @@ function button(root: ParentNode, text: string): HTMLButtonElement {
 
 function selectors(root: ParentNode): HTMLSelectElement[] {
   return Array.from(root.querySelectorAll("select"));
+}
+
+function selectOptions(select: HTMLSelectElement): HTMLOptionElement[] {
+  return Array.from(select.options) as HTMLOptionElement[];
 }
 
 function elementSnapshot(root: ParentNode): Element[] {
@@ -216,33 +220,33 @@ function sameElements(left: Element[], right: Element[]): boolean {
 }
 
 function baseURLInput(root: ParentNode): HTMLInputElement {
-  const found = Array.from(
-    root.querySelectorAll<HTMLInputElement>("input[type=text]"),
+  const found = Array.from<HTMLInputElement>(
+    root.querySelectorAll("input[type=text]"),
   ).find((input) => (input.placeholder ?? "").includes("https://"));
   expect(found, "供应商配置区缺少接口地址输入框").to.exist;
   return found!;
 }
 
 function nameInput(root: ParentNode): HTMLInputElement {
-  const found = Array.from(
-    root.querySelectorAll<HTMLInputElement>("input[type=text]"),
+  const found = Array.from<HTMLInputElement>(
+    root.querySelectorAll("input[type=text]"),
   ).find((input) => (input.placeholder ?? "").includes("Magpie"));
   expect(found, "供应商配置区缺少名称输入框").to.exist;
   return found!;
 }
 
 function extraParamsInputs(root: ParentNode): HTMLTextAreaElement[] {
-  return Array.from(
-    root.querySelectorAll<HTMLTextAreaElement>("textarea"),
+  return Array.from<HTMLTextAreaElement>(
+    root.querySelectorAll("textarea"),
   ).filter((area) => (area.placeholder ?? "").includes("公共参数"));
 }
 
 function providerSelect(root: ParentNode): HTMLSelectElement {
   const found = selectors(root).find((select) =>
-    Array.from(select.options).some((option) => option.value === "__custom__"),
+    selectOptions(select).some((option) => option.value === "__custom__"),
   );
   expect(found, "供应商配置区缺少服务商下拉").to.exist;
-  return found;
+  return found!;
 }
 
 function profileSelect(root: ParentNode): HTMLSelectElement {
@@ -259,11 +263,11 @@ function saveBar(root: ParentNode): HTMLElement {
 }
 
 function fieldError(root: ParentNode, label: string): HTMLElement | undefined {
-  const field = Array.from(
-    root.querySelectorAll<HTMLElement>(".zah-pref-field"),
+  const field = Array.from<HTMLElement>(
+    root.querySelectorAll(".zah-pref-field"),
   )
     .concat(
-      Array.from(root.querySelectorAll<HTMLElement>(".zah-profile-field")),
+      Array.from<HTMLElement>(root.querySelectorAll(".zah-profile-field")),
     )
     .find(
       (node) =>
@@ -311,19 +315,19 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
   const modelRows = () =>
     Array.from(modelsSlot().querySelectorAll(".zah-model-row"));
   const addedRows = () =>
-    Array.from(
-      modelsSlot().querySelectorAll<HTMLElement>(".zah-model-added-row"),
+    Array.from<HTMLElement>(
+      modelsSlot().querySelectorAll(".zah-model-added-row"),
     );
   /** 按「默认」徽标认默认行：「设为默认」按钮文案也含默认两字。 */
   const defaultRow = () =>
     addedRows().find((row) =>
-      Array.from(row.querySelectorAll(".zah-badge")).some(
+      Array.from<HTMLElement>(row.querySelectorAll(".zah-badge")).some(
         (badge) => (badge.textContent ?? "").trim() === "默认",
       ),
     );
   const modelBoxes = () =>
-    Array.from(
-      modelsSlot().querySelectorAll<HTMLInputElement>("input[type=checkbox]"),
+    Array.from<HTMLInputElement>(
+      modelsSlot().querySelectorAll("input[type=checkbox]"),
     );
 
   async function openPane(): Promise<void> {
@@ -380,7 +384,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       (candidate: any) => candidate.pluginID === instance.data.config.addonID,
     );
     expect(pane, "插件没有注册偏好面板").to.exist;
-    paneId = pane!.id;
+    paneId = pane!.id!;
     await openPane();
   });
 
@@ -424,7 +428,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     until(() => saveBar(profileSlot()).hidden === true, "保存栏已收起");
 
   it("单页无编号无引导：无 ①②③④ 标题、无清空全部对话，空配置直接是普通新建表单", async function () {
-    const text = doc.documentElement.textContent ?? "";
+    const text = doc.documentElement!.textContent ?? "";
     expect(text, "偏好面板仍有步骤编号").to.not.match(/[①②③④]/);
     expect(
       text,
@@ -435,7 +439,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "偏好面板仍有清空全部对话入口",
     ).to.not.exist;
     expect(
-      doc.documentElement.textContent ?? "",
+      doc.documentElement!.textContent ?? "",
       "偏好面板文案仍出现清空全部对话",
     ).to.not.contain("清空全部对话");
 
@@ -624,8 +628,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       persistedDefault!.displayName ?? persistedDefault!.modelName,
     );
     expect(
-      Array.from(marked!.querySelectorAll("button")).map((candidate) =>
-        (candidate.textContent ?? "").trim(),
+      Array.from<HTMLButtonElement>(marked!.querySelectorAll("button")).map(
+        (candidate) => (candidate.textContent ?? "").trim(),
       ),
       "默认模型行的操作不对",
     ).to.include("测试");
@@ -634,10 +638,10 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
   it("模型详情只改当前模型：保存后不新增条目、不触发拉取，配置表单同时只读", async function () {
     const before = modelsOf(await readProfiles(), profileId);
     expect(
-      buttons(doc.documentElement, "新增模型"),
+      buttons(doc.documentElement!, "新增模型"),
       "页面仍有新增模型按钮",
     ).to.have.lengthOf(0);
-    const text = doc.documentElement.textContent ?? "";
+    const text = doc.documentElement!.textContent ?? "";
     expect(text, "页面仍有手动新增模型入口").to.not.contain("新增模型");
     expect(text, "仍有手输模型名的回退文案").to.not.contain("回退");
     expect(text).to.not.contain("接口不支持 /models");
@@ -656,17 +660,21 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
 
     // 配置编辑器与详情互斥：字段隐藏，只剩只读摘要，没有配置保存栏。
     expect(
-      nameInput(profileSlot()).closest<HTMLElement>(".zah-pref-field")!.hidden,
+      (nameInput(profileSlot()).closest(".zah-pref-field") as HTMLElement)
+        .hidden,
       "进详情后名称仍可编辑",
     ).to.equal(true);
     expect(
-      baseURLInput(profileSlot()).closest<HTMLElement>(".zah-pref-field")!
+      (baseURLInput(profileSlot()).closest(".zah-pref-field") as HTMLElement)
         .hidden,
       "进详情后接口地址仍可编辑",
     ).to.equal(true);
     expect(
-      profileSelect(profileSlot()).closest<HTMLElement>(".zah-profile-field")!
-        .hidden,
+      (
+        profileSelect(profileSlot()).closest(
+          ".zah-profile-field",
+        ) as HTMLElement
+      ).hidden,
       "进详情后仍能切换供应商配置",
     ).to.equal(true);
     const summary = profileSlot().querySelector<HTMLElement>(
@@ -742,7 +750,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "保存模型后回到列表",
     );
     expect(
-      nameInput(profileSlot()).closest<HTMLElement>(".zah-pref-field")!.hidden,
+      (nameInput(profileSlot()).closest(".zah-pref-field") as HTMLElement)
+        .hidden,
       "返回后名称仍锁定",
     ).to.equal(false);
     expect(
@@ -812,8 +821,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     expect(marked, "已添加行没有把新默认标出来").to.exist;
     expect(marked!.textContent, "新默认不是 Beta").to.contain("Beta");
     expect(
-      Array.from(marked!.querySelectorAll("button")).map((candidate) =>
-        (candidate.textContent ?? "").trim(),
+      Array.from<HTMLButtonElement>(marked!.querySelectorAll("button")).map(
+        (candidate) => (candidate.textContent ?? "").trim(),
       ),
       "新默认行没有测试动作",
     ).to.include("测试");
@@ -839,7 +848,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "界面不应回显明文密钥",
     ).to.not.contain(TEST_KEY);
     expect(
-      doc.documentElement.outerHTML,
+      doc.documentElement!.outerHTML,
       "DOM 属性里不应出现明文密钥",
     ).to.not.contain(TEST_KEY);
 
@@ -868,7 +877,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
 
     const name = nameInput(profileSlot());
     setValue(name, "手写名称");
-    const kimi = Array.from(provider.options).find((option) =>
+    const kimi = selectOptions(provider).find((option) =>
       (option.textContent ?? "").includes("Kimi"),
     )!;
     setValue(provider, kimi.value);
@@ -1039,7 +1048,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     composer.setAttribute("data-zah", "composer");
     wrap.append(thread);
     host.append(wrap, composer);
-    mainDoc.documentElement.append(host);
+    mainDoc.documentElement!.append(host);
     panelBody = host;
 
     handle = await mountSidebar({
@@ -1056,8 +1065,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     expect(modelButton, "侧边栏缺少模型按钮").to.exist;
     modelButton!.click();
 
-    const items = Array.from(
-      mainDoc.querySelectorAll<HTMLElement>(".zah-model-menu .zah-menu-item"),
+    const items = Array.from<HTMLElement>(
+      mainDoc.querySelectorAll(".zah-model-menu .zah-menu-item"),
     );
     expect(items.length, "模型菜单没有列出偏好面板里添加的模型").to.equal(2);
     expect(
@@ -1085,8 +1094,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     expect(modelButton!.textContent).to.contain(PROFILE_NAME);
 
     modelButton!.click();
-    const reopened = Array.from(
-      mainDoc.querySelectorAll<HTMLElement>(".zah-model-menu .zah-menu-item"),
+    const reopened = Array.from<HTMLElement>(
+      mainDoc.querySelectorAll(".zah-model-menu .zah-menu-item"),
     );
     expect(
       reopened
@@ -1133,7 +1142,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     expect(provider.isConnected, "服务商下拉初始就不在文档里").to.equal(true);
     expect(address.isConnected, "地址输入框初始就不在文档里").to.equal(true);
     const nodes = elementSnapshot(profileSlot());
-    for (const option of Array.from(provider.options)) {
+    for (const option of selectOptions(provider)) {
       provider.value = option.value;
       provider.dispatchEvent(new win.Event("change", { bubbles: true }));
       expect(
@@ -1269,7 +1278,8 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       "切配置后详情没有收起",
     ).to.not.exist;
     expect(
-      nameInput(profileSlot()).closest<HTMLElement>(".zah-pref-field")!.hidden,
+      (nameInput(profileSlot()).closest(".zah-pref-field") as HTMLElement)
+        .hidden,
       "切配置后配置表单仍被详情锁定",
     ).to.equal(false);
     expect(nameInput(profileSlot()).value, "切到第二个配置后名称不对").to.equal(
@@ -1597,15 +1607,15 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     expect(modelRows(), "空态仍渲染模型清单").to.have.lengthOf(0);
 
     // 8. 单页回归：无步骤、无引导、无营销卡片，标题只有供应商配置与模型。
-    const text = doc.documentElement.textContent ?? "";
+    const text = doc.documentElement!.textContent ?? "";
     expect(text, "偏好面板仍有步骤编号").to.not.match(/[①②③④]/);
     for (const banned of ["首次使用", "完成引导", "推荐值", "立即升级"]) {
       expect(text, `偏好面板仍有「${banned}」文案`).to.not.contain(banned);
     }
     // 偏好面板标题只剩「模型」：供应商配置行自己带标签，不再叠一个同名小标题。
     expect(
-      Array.from(doc.querySelectorAll(".zah-pref-heading")).map((heading) =>
-        (heading.textContent ?? "").trim(),
+      Array.from<HTMLElement>(doc.querySelectorAll(".zah-pref-heading")).map(
+        (heading) => (heading.textContent ?? "").trim(),
       ),
       "偏好面板标题不再是单一的模型小标题",
     ).to.deep.equal(["模型"]);

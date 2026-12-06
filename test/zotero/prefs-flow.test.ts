@@ -84,7 +84,7 @@ async function loadPrefsCss(doc: Document): Promise<HTMLLinkElement> {
       () => reject(new Error(`产品 CSS 加载失败：${href}`)),
       { once: true },
     );
-    doc.documentElement.append(link);
+    doc.documentElement!.append(link);
   });
   expect(link.sheet, "产品 CSS 未在主窗口生效").to.exist;
   await Zotero.Promise.delay(100);
@@ -114,6 +114,10 @@ function controls<T extends HTMLElement>(
   return Array.from(root.querySelectorAll<T>(selector));
 }
 
+function selectOptions(select: HTMLSelectElement): HTMLOptionElement[] {
+  return Array.from(select.options) as HTMLOptionElement[];
+}
+
 function withText<T extends HTMLElement>(
   elements: T[],
   text: string,
@@ -131,9 +135,9 @@ function withText<T extends HTMLElement>(
 
 /** 「取消」与「取消更换」同页共存，按按钮文案完全相等匹配。 */
 function exactButton(root: ParentNode, text: string): HTMLButtonElement {
-  const found = Array.from(root.querySelectorAll("button")).find(
-    (button) => (button.textContent ?? "").trim() === text,
-  );
+  const found = Array.from<HTMLButtonElement>(
+    root.querySelectorAll("button"),
+  ).find((button) => (button.textContent ?? "").trim() === text);
   expect(found, `缺少「${text}」按钮`).to.exist;
   return found!;
 }
@@ -168,9 +172,12 @@ function pagerButton(
   return found;
 }
 
-async function until(check: () => boolean, message: string): Promise<void> {
+async function until(
+  check: () => boolean | Promise<boolean>,
+  message: string,
+): Promise<void> {
   const deadline = Date.now() + 5000;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > deadline) {
       throw new Error(`等待超时：${message}`);
     }
@@ -277,7 +284,7 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
     clearStatus.id = "zah-clear-status";
 
     host.append(profileSlot, models, status, clearSlot, clearStatus);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
 
     expect(styleLink, "产品 preferences.css 未加载").to.exist;
     mountProfilesEditor(win as Window, { transport: responder });
@@ -397,18 +404,16 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       probe!.profileSlot,
       "select",
     ).find((select) =>
-      Array.from(select.options).some((option) =>
-        /^https?:\/\//.test(option.value),
-      ),
+      selectOptions(select).some((option) => /^https?:\/\//.test(option.value)),
     );
     expect(providerSelect, "供应商配置区缺少服务商下拉").to.exist;
-    const urlOptions = Array.from(providerSelect!.options).filter((option) =>
+    const urlOptions = selectOptions(providerSelect!).filter((option) =>
       /^https?:\/\//.test(option.value),
     );
     expect(urlOptions, "服务商缺少带接口地址的选项").to.have.length.greaterThan(
       1,
     );
-    const customOption = Array.from(providerSelect!.options).find((option) =>
+    const customOption = selectOptions(providerSelect!).find((option) =>
       (option.textContent ?? "").includes("自定义"),
     );
     expect(customOption, "服务商缺少自定义选项").to.exist;
@@ -468,15 +473,13 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       probe!.profileSlot,
       "select",
     ).find((select) =>
-      Array.from(select.options).some((option) =>
-        /^https?:\/\//.test(option.value),
-      ),
+      selectOptions(select).some((option) => /^https?:\/\//.test(option.value)),
     )!;
-    const urlOptions = Array.from(providerSelect.options).filter((option) =>
+    const urlOptions = selectOptions(providerSelect).filter((option) =>
       /^https?:\/\//.test(option.value),
     );
     const savedName = nameInput()!.value;
-    const customOption = Array.from(providerSelect.options).find((option) =>
+    const customOption = selectOptions(providerSelect).find((option) =>
       (option.textContent ?? "").includes("自定义"),
     )!;
     const addressInput = controls<HTMLInputElement>(
@@ -664,15 +667,18 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
     expect(summary, "进详情后没有配置只读摘要").to.exist;
     expect(summary!.hidden, "进详情后配置只读摘要没有显示").to.equal(false);
     const nameField = withText(
-      controls<HTMLElement>(probe!.profileSlot, "input"),
+      controls<HTMLInputElement>(probe!.profileSlot, "input"),
       "Magpie",
     )!;
     expect(
-      nameField.closest<HTMLElement>(".zah-pref-field")!.hidden,
+      (nameField.closest(".zah-pref-field") as HTMLElement).hidden,
       "进详情后配置名称仍可编辑",
     ).to.equal(true);
     expect(
-      exactButton(probe!.profileSlot, "新建供应商配置").parentElement!.hidden,
+      (
+        exactButton(probe!.profileSlot, "新建供应商配置")
+          .parentElement as HTMLElement
+      ).hidden,
       "进详情后仍能新建配置",
     ).to.equal(true);
 
@@ -900,7 +906,9 @@ describe("偏好面板供应商配置流程（Seam 2a）", function () {
       "拉取到 2 个模型",
     );
     await until(
-      () => probe!.host.querySelector(".zah-save-bar")?.hasAttribute("hidden"),
+      () =>
+        probe!.host.querySelector(".zah-save-bar")?.hasAttribute("hidden") ??
+        false,
       "保存后不留下第二份未保存修改",
     );
     const stored = await readProfiles();

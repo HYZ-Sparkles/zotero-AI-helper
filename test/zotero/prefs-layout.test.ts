@@ -58,7 +58,7 @@ async function loadPrefsCss(doc: Document): Promise<HTMLLinkElement> {
       () => reject(new Error(`产品 CSS 加载失败：${href}`)),
       { once: true },
     );
-    doc.documentElement.append(link);
+    doc.documentElement!.append(link);
   });
   expect(link.sheet, "产品 CSS 未在主窗口生效").to.exist;
   await Zotero.Promise.delay(100);
@@ -97,7 +97,7 @@ async function applyHostBaseStyles(doc: Document): Promise<void> {
     const style = doc.createElementNS(XHTML_NS, "style") as HTMLElement;
     style.setAttribute("data-zah-host-base", HOST_BASE_STYLESHEETS[index]);
     style.textContent = text;
-    doc.documentElement.append(style);
+    doc.documentElement!.append(style);
   }
 }
 
@@ -137,7 +137,7 @@ function mountPrefsProbe(win: any): PrefsProbe {
 
   groupbox.append(profileSlot, models);
   host.append(groupbox);
-  doc.documentElement.append(host);
+  doc.documentElement!.append(host);
   return {
     host,
     selects: Array.from(
@@ -260,7 +260,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     status.id = MODEL_TEST_STATUS_ID;
     status.className = "zah-pref-status";
     root.append(models, status);
-    doc.documentElement.append(root);
+    doc.documentElement!.append(root);
 
     const transport: Transport = async (url) => {
       expect(url).to.contain("/models");
@@ -284,7 +284,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     });
 
     const rows = () =>
-      Array.from(root.querySelectorAll<HTMLElement>(".zah-model-row"));
+      Array.from<HTMLElement>(root.querySelectorAll(".zah-model-row"));
     // 拉取按钮只在添加视图里；模型清单也只在添加视图里渲染。
     (doc.getElementById(MODEL_VIEW_LIST_ID) as HTMLButtonElement).click();
     (doc.getElementById(FETCH_MODELS_BUTTON_ID) as HTMLButtonElement).click();
@@ -365,7 +365,7 @@ describe("偏好面板布局（Seam 2a）", function () {
       () => !!frame.contentWindow?.document?.body,
       `${width}px about:blank 就绪`,
     );
-    const blankDoc = frame.contentWindow.document;
+    const blankDoc = frame.contentWindow!.document;
     blankDoc.open();
     blankDoc.write("<!DOCTYPE html><html><head></head><body></body></html>");
     blankDoc.close();
@@ -376,19 +376,19 @@ describe("偏好面板布局（Seam 2a）", function () {
       const current: Document | undefined = frame.contentWindow?.document;
       if (current && current.body && current === stable) {
         stablePolls += 1;
-        return stablePolls >= 3 && frame.contentWindow.innerWidth === width;
+        return stablePolls >= 3 && frame.contentWindow!.innerWidth === width;
       }
       stable = current ?? null;
       stablePolls = 0;
       return false;
     }, `${width}px 探针视口就绪`);
-    const win = frame.contentWindow;
+    const win = frame.contentWindow!;
     const doc: Document = win.document;
     expect(
       doc.compatMode,
       `${width}px 探针文档不是标准模式：compatMode=${doc.compatMode}`,
     ).to.equal("CSS1Compat");
-    doc.body.style.margin = "0";
+    doc.body!.style.margin = "0";
     await applyHostBaseStyles(doc);
     await loadPrefsCss(doc);
 
@@ -397,7 +397,7 @@ describe("偏好面板布局（Seam 2a）", function () {
     const models = htmlDiv(doc, "zah-models-slot");
     const status = htmlDiv(doc, MODEL_TEST_STATUS_ID, "zah-pref-status");
     root.append(profileSlot, models, status);
-    doc.body.append(root);
+    doc.body!.append(root);
     return {
       frame,
       win,
@@ -412,7 +412,7 @@ describe("偏好面板布局（Seam 2a）", function () {
   }
 
   function styleOf(element: Element): CSSStyleDeclaration {
-    const win = element.ownerDocument.defaultView as any;
+    const win = element.ownerDocument!.defaultView as any;
     return win.getComputedStyle(element);
   }
 
@@ -446,8 +446,8 @@ describe("偏好面板布局（Seam 2a）", function () {
   }
 
   function visibleControls(root: ParentNode): HTMLElement[] {
-    return Array.from(
-      root.querySelectorAll<HTMLElement>("button, input, select, textarea"),
+    return Array.from<HTMLElement>(
+      root.querySelectorAll("button, input, select, textarea"),
     ).filter(isVisible);
   }
 
@@ -491,8 +491,8 @@ describe("偏好面板布局（Seam 2a）", function () {
     root: ParentNode,
     labelText: string,
   ): HTMLElement | undefined {
-    return Array.from(
-      root.querySelectorAll<HTMLElement>(".zah-pref-field, .zah-profile-field"),
+    return Array.from<HTMLElement>(
+      root.querySelectorAll(".zah-pref-field, .zah-profile-field"),
     ).find(
       (node) =>
         (node.querySelector(".zah-pref-label span")?.textContent ?? "") ===
@@ -520,7 +520,7 @@ describe("偏好面板布局（Seam 2a）", function () {
 
   /** 标签文字自身的行盒矩形：排除 padding，才能判断它与控件是否同轴。 */
   function textRectOf(element: Element): DOMRect {
-    const doc = element.ownerDocument;
+    const doc = element.ownerDocument!;
     const range = doc.createRange();
     range.selectNodeContents(element);
     const rect = range.getBoundingClientRect();
@@ -529,8 +529,8 @@ describe("偏好面板布局（Seam 2a）", function () {
   }
 
   function buttonOf(root: ParentNode, text: string): HTMLButtonElement {
-    const found = Array.from(
-      root.querySelectorAll<HTMLButtonElement>("button"),
+    const found = Array.from<HTMLButtonElement>(
+      root.querySelectorAll("button"),
     ).find((button) => (button.textContent ?? "").trim() === text);
     expect(found, `缺少「${text}」按钮`).to.exist;
     return found!;
@@ -766,8 +766,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         columns.map(() => LABEL_COL + LABEL_GAP),
       );
 
-      const rows = Array.from(
-        pane.models.querySelectorAll<HTMLElement>(".zah-model-added-row"),
+      const rows = Array.from<HTMLElement>(
+        pane.models.querySelectorAll(".zah-model-added-row"),
       );
       expect(rows, "模型行未渲染").to.have.lengthOf(2);
       expect(
@@ -791,8 +791,8 @@ describe("偏好面板布局（Seam 2a）", function () {
       }
 
       const fontSizes = new Set<number>();
-      for (const element of Array.from(
-        root.querySelectorAll<HTMLElement>("*"),
+      for (const element of Array.from<HTMLElement>(
+        root.querySelectorAll("*"),
       )) {
         if (!isVisible(element) || !(element.textContent ?? "").trim()) {
           continue;
@@ -879,15 +879,17 @@ describe("偏好面板布局（Seam 2a）", function () {
     it("副行折行后行高跟着长，不压到下一行", async function () {
       for (const width of [620, 480]) {
         const pane = await openMounted(width);
-        const rows = Array.from(
-          pane.models.querySelectorAll<HTMLElement>(".zah-model-added-row"),
+        const rows = Array.from<HTMLElement>(
+          pane.models.querySelectorAll(".zah-model-added-row"),
         );
         expect(rows, `${width} 档模型行数不对`).to.have.lengthOf(2);
         for (const row of rows) {
           const open = row.querySelector<HTMLElement>(".zah-model-row-main")!;
           expect(open, `${width} 档缺少打开详情的入口`).to.exist;
           const rowRect = rectOf(row);
-          for (const part of Array.from(open.querySelectorAll("*")).filter(
+          for (const part of Array.from<HTMLElement>(
+            open.querySelectorAll("*"),
+          ).filter(
             (node) => (node.textContent ?? "").trim() && !node.children.length,
           )) {
             expect(
@@ -917,8 +919,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         `480 档横向溢出：scrollWidth=${root.scrollWidth} clientWidth=${root.clientWidth}`,
       ).to.be.at.most(root.clientWidth);
 
-      const rows = Array.from(
-        pane.models.querySelectorAll<HTMLElement>(".zah-model-added-row"),
+      const rows = Array.from<HTMLElement>(
+        pane.models.querySelectorAll(".zah-model-added-row"),
       );
       expect(rows, "480 档模型行数不对").to.have.lengthOf(2);
       const longRow = rows[0];
@@ -1041,8 +1043,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         rectOf(baseURLInput).bottom - 1,
       );
       expect(
-        Array.from(
-          root.querySelectorAll<HTMLElement>(".zah-pref-error"),
+        Array.from<HTMLElement>(
+          root.querySelectorAll(".zah-pref-error"),
         ).filter(isVisible),
         "错误不是就近出现而是多了一处",
       ).to.have.lengthOf(2);
@@ -1161,8 +1163,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         root.querySelectorAll(".zah-param-toggle"),
         "详情态缺少三项生成参数",
       ).to.have.lengthOf(3);
-      const saveBars = Array.from(
-        root.querySelectorAll<HTMLElement>(".zah-save-bar"),
+      const saveBars = Array.from<HTMLElement>(
+        root.querySelectorAll(".zah-save-bar"),
       ).filter(isVisible);
       expect(saveBars, "详情态应只有一条保存模型栏").to.have.lengthOf(1);
       expect(saveBars[0].textContent).to.contain("保存模型");
@@ -1176,8 +1178,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         "已添加 (2)",
         "测试",
       ]) {
-        const visible = Array.from(
-          root.querySelectorAll<HTMLButtonElement>("button"),
+        const visible = Array.from<HTMLButtonElement>(
+          root.querySelectorAll("button"),
         ).filter(
           (button) =>
             (button.textContent ?? "").trim() === label && isVisible(button),
@@ -1251,8 +1253,8 @@ describe("偏好面板布局（Seam 2a）", function () {
         );
         expect(focusables.length, `${width} 档可聚焦控件太少`).to.be.above(10);
 
-        const positive = Array.from(
-          root.querySelectorAll<HTMLElement>("[tabindex]"),
+        const positive = Array.from<HTMLElement>(
+          root.querySelectorAll("[tabindex]"),
         ).filter((element) => Number(element.getAttribute("tabindex")) > 0);
         expect(positive, "存在正 tabindex，tab 顺序被打乱").to.deep.equal([]);
 
@@ -1262,7 +1264,7 @@ describe("偏好面板布局（Seam 2a）", function () {
         // 与产品自身的 reduced-motion 分支一致：关掉过渡，读到焦点环的最终值。
         const noMotion = pane.doc.createElementNS(XHTML_NS, "style");
         noMotion.textContent = ":root { --zah-pref-dur: 0ms; }";
-        pane.doc.documentElement.append(noMotion);
+        pane.doc.documentElement!.append(noMotion);
         for (const element of focusables) {
           element.focus();
           expect(
@@ -1349,8 +1351,8 @@ describe("偏好面板布局（Seam 2a）", function () {
       ];
       const samples: { label: string; ratio: number }[] = [];
       for (const selector of selectors) {
-        for (const element of Array.from(
-          root.querySelectorAll<HTMLElement>(selector),
+        for (const element of Array.from<HTMLElement>(
+          root.querySelectorAll(selector),
         )) {
           if (!isVisible(element) || !(element.textContent ?? "").trim()) {
             continue;

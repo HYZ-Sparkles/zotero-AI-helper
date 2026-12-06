@@ -136,9 +136,9 @@ async function until(
 }
 
 function exactButton(root: ParentNode, text: string): HTMLButtonElement {
-  const found = Array.from(root.querySelectorAll("button")).find(
-    (button) => (button.textContent ?? "").trim() === text,
-  );
+  const found = Array.from<HTMLButtonElement>(
+    root.querySelectorAll("button"),
+  ).find((button) => (button.textContent ?? "").trim() === text);
   expect(found, `缺少「${text}」按钮`).to.exist;
   return found!;
 }
@@ -207,7 +207,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     status.className = "zah-pref-status";
     status.setAttribute("role", "status");
     host.append(slot, status);
-    doc.documentElement.append(host);
+    doc.documentElement!.append(host);
 
     const workspaceHost: ModelWorkspaceHost = {
       profileId: options.profileId ?? (() => profileId),
@@ -372,8 +372,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "已添加行没有可见徽标",
     ).to.be.greaterThan(0);
     expect(
-      Array.from(rows[0].querySelectorAll(".zah-badge")).map((badge) =>
-        (badge.textContent ?? "").trim(),
+      Array.from<HTMLElement>(rows[0].querySelectorAll(".zah-badge")).map(
+        (badge) => (badge.textContent ?? "").trim(),
       ),
       "能力信息没有直接可见",
     ).to.deep.equal(["默认", "未验证", "图片", "思考"]);
@@ -457,7 +457,9 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(hints).not.to.contain("不支持图片");
     const badgeTexts = probe
       .rows()
-      .flatMap((row) => Array.from(row.querySelectorAll(".zah-badge")))
+      .flatMap((row) =>
+        Array.from<HTMLElement>(row.querySelectorAll(".zah-badge")),
+      )
       .map((badge) => badge.textContent ?? "");
     expect(badgeTexts.join(" "), "出现了否定能力徽标").not.to.match(
       /不支持|无思考|不含图片|未声明/,
@@ -596,7 +598,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     expect(rows[0].textContent).to.contain("默认");
     exactButton(rows[0], "测试");
     expect(
-      Array.from(
+      Array.from<HTMLButtonElement>(
         rows[1].querySelectorAll(".zah-model-added-actions button"),
       ).map((button) => (button.textContent ?? "").trim()),
       "非默认模型行的操作不对",
@@ -649,7 +651,7 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
 
     const actionsOf = (index: number) => {
       const row = probe!.addedRows()[index];
-      return Array.from(
+      return Array.from<HTMLButtonElement>(
         row.querySelectorAll(".zah-model-added-actions button"),
       ).map((button) => (button.textContent ?? "").trim());
     };
@@ -831,7 +833,9 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       "seam2-seed",
     );
     expect(
-      Array.from(detail!.querySelectorAll("input")).map((input) => input.value),
+      Array.from<HTMLInputElement>(detail!.querySelectorAll("input")).map(
+        (input) => input.value,
+      ),
       "接口模型名出现在可编辑输入框里",
     ).to.not.include("seam2-seed");
 
@@ -842,8 +846,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       gen!.querySelector(".zah-model-detail-summary")?.textContent,
       "生成参数摘要不是 ADR 0002 的措辞",
     ).to.equal("未自定义（使用接口默认）");
-    const sendBoxes = Array.from(
-      gen!.querySelectorAll<HTMLInputElement>("input[data-gen-send]"),
+    const sendBoxes = Array.from<HTMLInputElement>(
+      gen!.querySelectorAll("input[data-gen-send]"),
     );
     expect(sendBoxes.map((box) => box.dataset.genSend)).to.deep.equal([
       "temperature",
@@ -854,8 +858,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
       sendBoxes.every((box) => box.checked === false),
       "新模型的生成参数默认应全部不发送",
     ).to.equal(true);
-    const valueInputs = Array.from(
-      gen!.querySelectorAll<HTMLInputElement>("input[data-gen-value]"),
+    const valueInputs = Array.from<HTMLInputElement>(
+      gen!.querySelectorAll("input[data-gen-value]"),
     );
     expect(valueInputs.map((input) => input.dataset.genValue)).to.deep.equal([
       "temperature",
@@ -1142,8 +1146,8 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
     )!;
     contextWindow.value = "64000";
     contextWindow.dispatchEvent(new win.Event("input", { bubbles: true }));
-    const multimodal = Array.from(
-      detail.querySelectorAll<HTMLElement>(".zah-pref-checkbox"),
+    const multimodal = Array.from<HTMLElement>(
+      detail.querySelectorAll(".zah-pref-checkbox"),
     )
       .find((label) => (label.textContent ?? "").includes("支持图片输入"))!
       .querySelector("input")!;
@@ -1722,9 +1726,9 @@ describe("模型拉取与添加模型工作区（Seam 2a）", function () {
   it("测试成功后默认模型不再标未验证，影响请求的保存值变了才标回未验证", async function () {
     probe = mountProbe(responder, { now: () => 1_000 });
     const badges = () =>
-      Array.from(probe!.addedRows()[0].querySelectorAll(".zah-badge")).map(
-        (badge) => (badge.textContent ?? "").trim(),
-      );
+      Array.from<HTMLElement>(
+        probe!.addedRows()[0].querySelectorAll(".zah-badge"),
+      ).map((badge) => (badge.textContent ?? "").trim());
     expect(badges(), "从未测试过的默认模型没有标未验证").to.contain("未验证");
 
     exactButton(probe.addedRows()[0], "测试").click();
