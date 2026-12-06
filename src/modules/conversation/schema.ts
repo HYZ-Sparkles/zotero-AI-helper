@@ -1,6 +1,7 @@
 export type TitleSource = "temp" | "manual" | "ai";
 
-export type AnswerStatus = "ok" | "stopped" | "error";
+/** `streaming` 只在内存表示这一轮还在收流式 delta，永不落盘。 */
+export type AnswerStatus = "streaming" | "ok" | "stopped" | "error";
 
 export interface SelectionMaterial {
   text: string;

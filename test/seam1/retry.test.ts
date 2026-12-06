@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAiTitle,
-  ask,
   rename,
   retractLastTurn,
 } from "../../src/modules/conversation/service";
@@ -229,15 +228,11 @@ describe("撤回后的标题", () => {
     }).conversation;
 
     const recorded = routedTransport("第二次标题");
-    const result = await ask({
+    const result = await runAsk({
       conversation: retracted,
-      profile: defaultProfile,
-      model: defaultModel,
-      apiKey: "sk-seam1-test-key",
       question: "重新问一次",
       attachment: { title: "文献标题", abstract: "" },
       transport: recorded.transport,
-      now: () => NOW,
     });
 
     expect(result.titleTask).not.toBeNull();

@@ -20,7 +20,7 @@ import type {
 } from "../../src/modules/profiles/schema";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { SidebarState } from "../../src/modules/ui/state";
-import { ask } from "../../src/modules/conversation/service";
+import { ask, beginTurn } from "../../src/modules/conversation/service";
 import { emptyDraft } from "../../src/modules/draft/draft";
 import { deriveSidebarState } from "../../src/modules/ui/state";
 import { createComposer } from "../../src/modules/ui/composer";
@@ -124,20 +124,29 @@ function stateOf(
   } else if (options.contextWindow !== undefined) {
     nextModel.contextWindow = options.contextWindow;
   }
+  const streaming = options.streamingReasoning !== undefined;
   const base = conversationOf(answer ?? answerTurn());
+  const conversation = streaming
+    ? conversationOf(
+        answerTurn({
+          content: "半截回答",
+          reasoning: options.streamingReasoning,
+          status: "streaming",
+        }),
+      )
+    : answer
+      ? base
+      : { ...base, turns: [] };
   return deriveSidebarState({
-    conversation: answer ? base : { ...base, turns: [] },
+    conversation,
     profiles: {
       schemaVersion: PROFILES_SCHEMA_VERSION,
       profiles: [profile],
       models: { [profile.id]: [nextModel] },
     },
     draft: emptyDraft(),
-    streaming: Boolean(options.streamingReasoning),
+    streaming,
     notice: null,
-    streamingAnswer: options.streamingReasoning
-      ? { content: "半截回答", reasoning: options.streamingReasoning }
-      : undefined,
   });
 }
 
@@ -514,7 +523,7 @@ describe("思考过程与用量透明", function () {
         },
       ]);
 
-      const result = await ask({
+      const begun = beginTurn({
         conversation: {
           id: "conversation-ask",
           title: "注意力机制",
@@ -526,10 +535,15 @@ describe("思考过程与用量透明", function () {
           modelByProfile: { [profile.id]: model.id },
           turns: [],
         },
+        text: "什么是注意力机制？",
+        profile,
+        model,
+      });
+      const result = await ask({
+        conversation: begun.conversation,
         profile,
         model,
         apiKey: "test-key",
-        question: "什么是注意力机制？",
         attachment: { title: "注意力机制综述", abstract: "摘要。" },
         transport: async () => served,
       });
