@@ -63,7 +63,7 @@ export async function saveImage(image: PreparedImage): Promise<ImageEntry> {
   };
 }
 
-/** 只按 hash 取条目：对话文档或尚未入文档的输入草稿条目都满足这个形状。 */
+/** 只按 hash 取条目：已落盘的对话或尚未落盘的输入草稿里的图片条目都满足这个形状。 */
 export type ImageIndex = Pick<ConversationDocument, "images">;
 
 export async function loadImageDataURL(

@@ -96,7 +96,7 @@ export interface ViewInput {
   streamingAnswer?: { content: string; reasoning: string };
   /** 流式期间已发出、尚未落回对话的提问；排在 streamingAnswer 之前。 */
   streamingQuestion?: QuestionTurn | null;
-  /** 对话文档里的图片条目，用于显示字节数。 */
+  /** 已落盘的图片条目，用于显示字节数。 */
   images?: Record<string, ImageEntry>;
 }
 

@@ -246,7 +246,7 @@ describe("图片处理与输入区（Seam 2a）", function () {
       expect(await IOUtils.exists(imageFilePath(first.hash))).to.equal(true);
     });
 
-    it("对话文档只存引用，重新读回后仍能还原发送用的 data URL", async function () {
+    it("落盘的对话只存引用，重新读回后仍能还原发送用的 data URL", async function () {
       const image = await preparedImage();
       if (!image) {
         return;
