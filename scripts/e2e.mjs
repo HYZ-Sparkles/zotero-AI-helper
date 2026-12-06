@@ -62,6 +62,15 @@ function formatMtime(mtime) {
 const ANSWER_PORT = 8977;
 const ANSWER_TEXT = "注意力机制是一种加权求和方法。";
 const TITLE_TEXT = "注意力机制入门";
+// `/broken/` 路径分两次推正文，随后直接销毁连接（不发 `[DONE]`），模拟流中途断开。
+const BROKEN_CHUNKS = ["断流前的", "半截回答"];
+const BROKEN_CHUNK_DELAY_MS = 150;
+const BROKEN_DESTROY_DELAY_MS = 600;
+
+/** 断流用例要能核对「下一轮发的是半截正文」，请求体打到 stdout 供人查看。 */
+function logBrokenRequest(parsed) {
+  console.log(`e2e: /broken/ 请求 messages=${JSON.stringify(parsed.messages)}`);
+}
 
 function startAnswerServer(onError) {
   const server = http.createServer((request, response) => {
@@ -103,6 +112,30 @@ function startAnswerServer(onError) {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
       });
+      if (request.url.includes("/broken/")) {
+        logBrokenRequest(parsed);
+        BROKEN_CHUNKS.forEach((content, index) => {
+          setTimeout(
+            () => {
+              response.write(
+                `data: ${JSON.stringify({
+                  choices: [
+                    {
+                      index: 0,
+                      delta: { content },
+                      finish_reason: null,
+                    },
+                  ],
+                })}\n\n`,
+              );
+            },
+            BROKEN_CHUNK_DELAY_MS * (index + 1),
+          );
+        });
+        // 状态码仍是 200：客户端看到的差别只在连接被销毁、没有 `[DONE]`。
+        setTimeout(() => response.destroy(), BROKEN_DESTROY_DELAY_MS);
+        return;
+      }
       // 先挂 400ms，让「提问先上屏」与「回答到齐」在 DOM 上分得开。
       setTimeout(() => {
         response.write(

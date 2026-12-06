@@ -320,7 +320,7 @@ describe("思考过程与用量透明", function () {
       ).to.equal("true");
     });
 
-    it("停止的一轮显示「思考过程 · 已停止」且不当作错误", function () {
+    it("停止的一轮显示「思考过程 · 已停止」且页脚只说「已停止」", function () {
       probe.render(
         stateOf(
           answerTurn({
@@ -334,8 +334,9 @@ describe("思考过程与用量透明", function () {
       const bar = reasoningBar(probe.thread);
       expect(labelOf(bar).textContent).to.equal("思考过程 · 已停止");
       expect(labelOf(bar).getAttribute("aria-expanded")).to.equal("true");
-      expect(probe.thread.querySelector(".zah-error")).to.equal(null);
-      expect(probe.thread.querySelector(".zah-stopped")).to.exist;
+      expect(probe.thread.querySelector(".zah-stopped")?.textContent).to.equal(
+        "已停止",
+      );
     });
 
     it("模型关闭显示思考过程时不渲染思考过程条", function () {

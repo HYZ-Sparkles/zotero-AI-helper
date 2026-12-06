@@ -273,7 +273,8 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
         );
       },
     });
-    expect(errored.answer.status).to.equal("error");
+    expect(errored.answer.status).to.equal("stopped");
+    expect(errored.answer.errorText).to.equal("服务端返回 400");
 
     const retractedError = retractLastTurn({
       conversation: errored.conversation,

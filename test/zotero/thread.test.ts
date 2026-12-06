@@ -1,4 +1,4 @@
-// Seam 2a：真实 Zotero 里的对话区材料条与出错行文案。
+// Seam 2a：真实 Zotero 里的对话区材料条与没说完的一轮的页脚文案。
 // 真实划选、真实失败请求与 /retry 的现场操作用 `npm start` 人工检验。
 import type {
   AnswerTurn,
@@ -130,7 +130,7 @@ function mountProbe(win: any): Probe {
   };
 }
 
-describe("对话区材料条与出错行（Seam 2a）", function () {
+describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", function () {
   let probe: Probe;
 
   beforeEach(function () {
@@ -196,27 +196,41 @@ describe("对话区材料条与出错行（Seam 2a）", function () {
     expect(probe.thread.textContent).to.contain("思考中…");
   });
 
-  it("出错行给出可读摘要，并提示 /retry 可以撤回这一轮", function () {
+  it("连接断开的一轮保留半截正文，页脚给出摘要与两条提示", function () {
     const answer: AnswerTurn = {
       kind: "answer",
       id: "answer-1",
-      content: "",
-      status: "error",
-      errorText: "超过模型的上下文窗口，建议关闭携带全文或新建对话后重试",
+      content: "断流前的半截回答",
+      status: "stopped",
+      errorText: "连接断开",
     };
     probe.render(stateOf(conversationOf(questionTurn(false), answer)));
 
-    const row = probe.thread.querySelector<HTMLElement>(".zah-error");
-    expect(row, "未渲染出错行").to.exist;
-    expect(row?.textContent).to.contain("回答失败：");
-    expect(row?.textContent).to.contain("超过模型的上下文窗口");
-
-    const hint = row?.querySelector<HTMLElement>(".zah-error-hint");
-    expect(hint, "出错行缺少 /retry 提示").to.exist;
-    expect(hint?.textContent).to.contain("/retry");
-    expect(row?.textContent).to.contain(
+    expect(
+      probe.thread.querySelector(".zah-answer-body")?.textContent?.trim(),
+      "半截正文被页脚替掉了",
+    ).to.equal("断流前的半截回答");
+    const footer = probe.thread.querySelector<HTMLElement>(".zah-stopped");
+    expect(footer, "未渲染页脚").to.exist;
+    expect(footer?.textContent).to.contain("连接断开，回答未完成：连接断开");
+    expect(footer?.textContent).to.contain("输入 /retry 可撤回这一轮重发");
+    expect(footer?.textContent).to.contain(
       "该模型可能不接受 temperature，可在模型详情里关闭",
     );
+  });
+
+  it("用户停止的一轮只说「已停止」，不带提示", function () {
+    const answer: AnswerTurn = {
+      kind: "answer",
+      id: "answer-2",
+      content: "半截回答",
+      status: "stopped",
+    };
+    probe.render(stateOf(conversationOf(questionTurn(false), answer)));
+
+    const footer = probe.thread.querySelector<HTMLElement>(".zah-stopped");
+    expect(footer?.textContent, "停止的页脚文案不对").to.equal("已停止");
+    expect(probe.thread.textContent).not.to.contain("/retry");
   });
 
   describe("经真侧边栏发送一轮（Seam 2a）", function () {
@@ -407,6 +421,123 @@ describe("对话区材料条与出错行（Seam 2a）", function () {
         kind: "answer",
         status: "ok",
         content: ANSWER,
+      });
+    });
+
+    describe("断流的一轮（Seam 2a）", function () {
+      this.timeout(30000);
+
+      /** `/broken/` 路径推两块正文后直接销毁连接，不发 `[DONE]`。 */
+      const BROKEN_BASE_URL = "http://127.0.0.1:8977/broken/v1";
+      const BROKEN_TEXT = "断流前的半截回答";
+
+      before(async function () {
+        const brokenProfile = createProfile({
+          name: "Seam2 断流",
+          baseURL: BROKEN_BASE_URL,
+          keyCipher: "seam2-thread-broken",
+        });
+        const brokenModel = createModel({
+          modelName: "seam2-broken",
+          displayName: "Seam2 断流",
+        });
+        let document = upsertProfile(emptyProfilesDocument(), brokenProfile);
+        document = upsertModel(document, brokenProfile.id, brokenModel);
+        document = setDefaultModel(document, brokenProfile.id, brokenModel.id);
+        await writeProfiles(document);
+        writeLastProfileId(brokenProfile.id);
+      });
+
+      function mountBroken(): Promise<SidebarHandle> {
+        return mountSidebar({
+          body: body!,
+          attachmentKey: key,
+          libraryID: Zotero.Libraries.userLibraryID,
+          title: "注意力机制综述",
+          abstract: "本文综述注意力机制。",
+          setHeaderTitle() {},
+        });
+      }
+
+      function sendQuestion(text: string): void {
+        const textarea =
+          body!.querySelector<HTMLTextAreaElement>(".zah-textarea");
+        expect(textarea, "输入区缺少 textarea").to.exist;
+        textarea!.value = text;
+        textarea!.dispatchEvent(new win.Event("input", { bubbles: true }));
+        const sendButton = body!.querySelector<HTMLButtonElement>(".zah-send");
+        expect(sendButton, "输入区缺少发送按钮").to.exist;
+        sendButton!.click();
+      }
+
+      it("半截回答留在屏上、页脚说明连接断开，重开仍在", async function () {
+        key = testKey();
+        body = mountBody(win.document as Document);
+        handle = await mountBroken();
+        sendQuestion("断流的问题");
+
+        await until(
+          () =>
+            (
+              body!.querySelector(".zah-answer-body")?.textContent ?? ""
+            ).includes(BROKEN_TEXT),
+          "断流前的半截回答没有上屏",
+        );
+        await until(async () => {
+          const stored = await loadConversationDocument(key);
+          const turns = stored.document?.conversations[0]?.turns ?? [];
+          const answer = turns[turns.length - 1];
+          return answer?.kind === "answer" && answer.status === "stopped";
+        }, "断流的一轮没有按 stopped 落盘");
+
+        const stored = await loadConversationDocument(key);
+        const settled = stored.document?.conversations[0]?.turns[1] as
+          AnswerTurn | undefined;
+        expect(settled, "盘上没有这一轮").to.exist;
+        expect(settled!.status).to.equal("stopped");
+        expect(settled!.content, "半截正文没有落盘").to.equal(BROKEN_TEXT);
+        expect(settled!.errorText, "断开的这一轮没有归一化摘要").to.be.a(
+          "string",
+        );
+        expect(settled!.errorText).to.not.equal("");
+
+        expect(
+          body.querySelector(".zah-answer-body")?.textContent,
+          "半截回答从界面上消失",
+        ).to.contain(BROKEN_TEXT);
+        const footer = body.querySelector<HTMLElement>(".zah-stopped");
+        expect(footer, "断流的一轮没有页脚").to.exist;
+        expect(footer!.textContent, "页脚没有说明连接断开").to.contain(
+          "连接断开，回答未完成：",
+        );
+        expect(footer!.textContent, "页脚缺少归一化摘要").to.contain(
+          settled!.errorText!,
+        );
+        expect(footer!.textContent, "页脚缺少 /retry 提示").to.contain(
+          "输入 /retry 可撤回这一轮重发",
+        );
+        expect(footer!.textContent, "页脚缺少 temperature 提示").to.contain(
+          "该模型可能不接受 temperature，可在模型详情里关闭",
+        );
+
+        handle!.dispose();
+        handle = null;
+        body!.remove();
+        body = mountBody(win.document as Document);
+        handle = await mountBroken();
+
+        await until(
+          () => body!.querySelector(".zah-stopped") !== null,
+          "重开后没有页脚",
+        );
+        expect(
+          body.querySelector(".zah-answer-body")?.textContent,
+          "重开后看不到半截回答",
+        ).to.contain(BROKEN_TEXT);
+        expect(
+          body.querySelector(".zah-stopped")?.textContent,
+          "重开后页脚文案不对",
+        ).to.contain("连接断开，回答未完成：");
       });
     });
   });

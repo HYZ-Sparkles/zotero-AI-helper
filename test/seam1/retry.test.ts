@@ -12,6 +12,7 @@ import type {
 } from "../../src/modules/conversation/schema";
 import { emptyConversationDocument } from "../../src/modules/conversation/store";
 import { parseSlashCommand } from "../../src/modules/ui/composer";
+import { CONTEXT_LIMIT_SUMMARY } from "../../src/modules/pipeline/errors";
 import type { ChatMessage } from "../../src/modules/pipeline/requestBuilder";
 import { normalizeAiTitle } from "../../src/modules/pipeline/title";
 import {
@@ -135,13 +136,13 @@ describe("撤回最后一轮", () => {
     expect(conversation.turns).toHaveLength(4);
   });
 
-  it("停止的半截回答与出错的一轮同样可撤回", () => {
+  it("停止的半截回答与断开的一轮同样可撤回", () => {
     const stopped = emptyConversation({
       turns: [
         question("慢问题"),
         answer("半截回", "stopped"),
-        question("出错问题"),
-        answer("", "error", { errorText: "超过模型的上下文窗口" }),
+        question("断开问题"),
+        answer("", "stopped", { errorText: "连接断开" }),
       ],
     });
 
@@ -302,7 +303,8 @@ describe("撤回后重发", () => {
       conversation: first.conversation,
       question: "第二问",
     });
-    expect(second.answer.status).toBe("error");
+    expect(second.answer.status).toBe("stopped");
+    expect(second.answer.errorText).toBe(CONTEXT_LIMIT_SUMMARY);
 
     const retracted = retractLastTurn({
       conversation: second.conversation,
