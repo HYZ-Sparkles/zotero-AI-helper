@@ -5,16 +5,15 @@ import type {
   QuestionTurn,
   Turn,
 } from "../conversation/schema";
+import type {
+  Notice,
+  NoticeKind,
+} from "../conversation/attachmentConversations";
 import type { Draft } from "../draft/draft";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 
-export type NoticeKind = "info" | "warning" | "danger";
-
-export interface Notice {
-  text: string;
-  kind: NoticeKind;
-}
+export type { Notice, NoticeKind };
 
 export interface SelectionChip {
   text: string;
