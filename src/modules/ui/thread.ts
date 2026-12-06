@@ -301,7 +301,6 @@ export function createThread(
   let following = true;
   let lastConversationId = "";
   let lastTurnCount = -1;
-  let lastStreaming = false;
   let userScrolling = false;
 
   const manualReasoning = new Map<string, boolean>();
@@ -376,13 +375,6 @@ export function createThread(
     if (state.conversation.id !== lastConversationId) {
       manualReasoning.clear();
     }
-    if (state.composer.streaming && !lastStreaming) {
-      const streaming = state.turns[state.turns.length - 1];
-      if (streaming) {
-        manualReasoning.delete(streaming.id);
-      }
-    }
-    lastStreaming = state.composer.streaming;
     lastConversationId = state.conversation.id;
     lastTurnCount = state.turns.length;
 

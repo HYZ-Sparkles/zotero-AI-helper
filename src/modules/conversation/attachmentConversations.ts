@@ -106,7 +106,6 @@ export interface AttachmentConversationsState {
   conversation: Conversation;
   profiles: ProfilesDocument;
   draft: Draft;
-  streaming: boolean;
   notice: Notice | null;
   unknownCommand: string | null;
   /** 已落盘的图片条目，与输入草稿里的条目合并后的索引。 */
@@ -320,7 +319,6 @@ export async function openAttachmentConversations(
       conversation: activeConversation(),
       profiles,
       draft,
-      streaming: inFlight !== null,
       notice,
       unknownCommand,
       images: imageIndex().images,

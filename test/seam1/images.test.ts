@@ -459,8 +459,8 @@ function viewState(multimodalModelId: string) {
         },
       ],
     },
-    streaming: false,
     notice: null,
+    unknownCommand: null,
     images: {
       "hash-a": {
         hash: "hash-a",
