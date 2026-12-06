@@ -353,8 +353,8 @@ describe("偏好面板布局（Seam 2a）", function () {
       "iframe",
     ) as HTMLIFrameElement;
     // 真实偏好面板是带 DOCTYPE 的 XHTML（标准模式）；about:blank 没有 DOCTYPE，
-    // 是怪异模式。部分 beta 构建忽略 XHTML iframe 的 srcdoc，探针会停在 about:blank；
-    // 用 DOM 写入带 DOCTYPE 的文档，两个构建都走同一条路径落到标准模式。
+    // 是怪异模式。部分构建忽略 XHTML iframe 的 srcdoc，探针会停在 about:blank；
+    // 用 DOM 写入带 DOCTYPE 的文档，无论哪种构建都走同一条路径落到标准模式。
     frame.setAttribute("src", "about:blank");
     frame.setAttribute(
       "style",

@@ -1174,7 +1174,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     );
     const utils = (win as any).windowUtils;
     expect(utils, "Zotero 主窗口没有 windowUtils").to.exist;
-    // CI 的 Zotero beta 部分构建缺 sendMouseEvent（Zotero 差异，非插件 API）：
+    // 部分构建缺 windowUtils.sendMouseEvent（Zotero 差异，非插件 API）：
     // 能力检测后跳过，Zotero 机制证据只能由 `npm start` 人工检验承载。
     if (typeof utils.sendMouseEvent !== "function") {
       this.skip();
