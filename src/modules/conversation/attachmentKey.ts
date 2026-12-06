@@ -1,4 +1,5 @@
 import { pluginDataPath } from "../storage/file";
+import { hostStorage } from "../storage/hostStorage";
 import type { ConversationDocument } from "./schema";
 import {
   listConversationAttachmentKeys,
@@ -82,23 +83,21 @@ async function attachmentExists(
 
 /** 图片区文件按内容 hash 命名，扩展名可有可无。 */
 async function removeImagesNotIn(referenced: Set<string>): Promise<void> {
+  const storage = hostStorage();
   const dir = imagesDir();
-  if (!(await IOUtils.exists(dir))) {
+  if (!(await storage.exists(dir))) {
     return;
   }
-  const files: Array<{ path: string; name: string }> = [];
-  await Zotero.File.iterateDirectory(dir, (entry) => {
-    if (!entry.isDir) {
-      files.push({ path: entry.path, name: entry.name });
+  for (const entry of await storage.listEntries(dir)) {
+    if (entry.isDir) {
+      continue;
     }
-  });
-  for (const file of files) {
-    const dot = file.name.lastIndexOf(".");
-    const hash = dot > 0 ? file.name.slice(0, dot) : file.name;
+    const dot = entry.name.lastIndexOf(".");
+    const hash = dot > 0 ? entry.name.slice(0, dot) : entry.name;
     if (referenced.has(hash)) {
       continue;
     }
-    await IOUtils.remove(file.path, { ignoreAbsent: true });
+    await storage.remove(entry.path);
   }
 }
 

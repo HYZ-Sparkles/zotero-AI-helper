@@ -6,6 +6,7 @@ import {
 } from "../images/store";
 import { logError } from "../pipeline/errors";
 import { readJSONFile } from "../storage/file";
+import { hostStorage } from "../storage/hostStorage";
 import type {
   Conversation,
   ConversationDocument,
@@ -202,8 +203,9 @@ async function removeOrphanedImageFiles(
     }
   }
   const removable = hashes.filter((hash) => !referenced.has(hash));
+  const storage = hostStorage();
   for (const hash of removable) {
-    await IOUtils.remove(imageFilePath(hash), { ignoreAbsent: true });
+    await storage.remove(imageFilePath(hash));
   }
 }
 
@@ -310,18 +312,19 @@ export interface ClearAllResult {
 }
 
 async function removeAllImageFiles(): Promise<number> {
+  const storage = hostStorage();
   const dir = imagesDir();
-  if (!(await IOUtils.exists(dir))) {
+  if (!(await storage.exists(dir))) {
     return 0;
   }
   const paths: string[] = [];
-  await Zotero.File.iterateDirectory(dir, (entry) => {
+  for (const entry of await storage.listEntries(dir)) {
     if (!entry.isDir) {
       paths.push(entry.path);
     }
-  });
+  }
   for (const path of paths) {
-    await IOUtils.remove(path, { ignoreAbsent: true });
+    await storage.remove(path);
   }
   return paths.length;
 }

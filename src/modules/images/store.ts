@@ -2,6 +2,7 @@ import type { ConversationDocument, ImageEntry } from "../conversation/schema";
 import type { ImageRef } from "../pipeline/requestBuilder";
 import { logError } from "../pipeline/errors";
 import { pluginDataPath } from "../storage/file";
+import { hostStorage } from "../storage/hostStorage";
 import type { PreparedImage } from "./process";
 
 /** 图片区平铺存放，文件名就是内容 hash，与 attachmentKey 的清理约定一致。 */
@@ -33,25 +34,23 @@ function base64(bytes: Uint8Array): string {
 
 /**
  * 只写实际发送的压缩版本；同内容 hash 已存在时不再重写，实现按内容去重。
- * hash 用 `IOUtils.computeHexDigest` 从落盘字节算出，避免依赖作用域里的 crypto。
+ * hash 从落盘字节算出，避免依赖作用域里的 crypto。
  */
 export async function saveImage(image: PreparedImage): Promise<ImageEntry> {
+  const storage = hostStorage();
   const dir = imagesDir();
-  await IOUtils.makeDirectory(dir, {
-    createAncestors: true,
-    ignoreExisting: true,
-  });
-  const temp = PathUtils.join(
+  await storage.makeDirectory(dir);
+  const temp = storage.join(
     dir,
     `.tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
-  await IOUtils.write(temp, image.bytes);
-  const hash = (await IOUtils.computeHexDigest(temp, "sha256")).slice(0, 32);
+  await storage.writeBytes(temp, image.bytes);
+  const hash = (await storage.digestHex(temp, "sha256")).slice(0, 32);
   const path = imageFilePath(hash);
-  if (await IOUtils.exists(path)) {
-    await IOUtils.remove(temp, { ignoreAbsent: true });
+  if (await storage.exists(path)) {
+    await storage.remove(temp);
   } else {
-    await IOUtils.move(temp, path);
+    await storage.move(temp, path);
   }
   return {
     hash,
@@ -75,10 +74,10 @@ export async function loadImageDataURL(
     return null;
   }
   const path = imageFilePath(hash);
-  if (!(await IOUtils.exists(path))) {
+  if (!(await hostStorage().exists(path))) {
     return null;
   }
-  const bytes = await IOUtils.read(path);
+  const bytes = await hostStorage().readBytes(path);
   return `data:${entry.mimeType};base64,${base64(bytes)}`;
 }
 
@@ -140,7 +139,8 @@ export function releaseImageReferences(
 }
 
 export async function removeImageFiles(hashes: string[]): Promise<void> {
+  const storage = hostStorage();
   for (const hash of hashes) {
-    await IOUtils.remove(imageFilePath(hash), { ignoreAbsent: true });
+    await storage.remove(imageFilePath(hash));
   }
 }
