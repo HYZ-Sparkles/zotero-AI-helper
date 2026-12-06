@@ -23,13 +23,18 @@ import {
   upsertProfile,
 } from "../../src/modules/profiles/schema";
 import { writeProfiles } from "../../src/modules/profiles/store";
-import { installHostStorage } from "../../src/modules/storage/hostStorage";
+import {
+  installHostStorage,
+  hostStorage,
+} from "../../src/modules/storage/hostStorage";
+import { imageFilePath, saveImage } from "../../src/modules/images/store";
 import { deriveSidebarState } from "../../src/modules/ui/state";
 import {
   answerChunk,
   DONE,
   defaultModel,
   defaultProfile,
+  errorResponse,
   reasoningChunk,
   recordTransport,
   scriptedSSE,
@@ -54,6 +59,43 @@ function profilesWithDefaultModel() {
   let document = upsertProfile(emptyProfilesDocument(), profile);
   document = upsertModel(document, profile.id, defaultModel);
   return setDefaultModel(document, profile.id, defaultModel.id);
+}
+
+/** 图片要先通过输入层才进得了输入草稿，非多模态模型会直接拒图。 */
+function profilesWithMultimodalModel() {
+  const profile = { ...defaultProfile, keyCipher: TEST_KEY };
+  const model = { ...defaultModel, multimodal: true };
+  let document = upsertProfile(emptyProfilesDocument(), profile);
+  document = upsertModel(document, profile.id, model);
+  return setDefaultModel(document, profile.id, model.id);
+}
+
+const PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02, 0x03,
+]);
+
+/** 输入层要解码与重编码图片：假窗口把字节原样当 PNG 交回，不碰真 canvas。 */
+function imageIntakeWindow(bytes: Uint8Array): Window {
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({ drawImage: () => {} }),
+    toBlob: (callback: (blob: Blob | null) => void) =>
+      callback(new Blob([bytes], { type: "image/png" })),
+  };
+  const image = {
+    src: "",
+    naturalWidth: 4,
+    naturalHeight: 4,
+    decode: () => Promise.resolve(),
+  };
+  return {
+    document: {
+      createElementNS: (_namespace: string, tagName: string) =>
+        tagName === "img" ? image : canvas,
+    },
+    URL: { createObjectURL: () => "blob:fake", revokeObjectURL: () => {} },
+  } as unknown as Window;
 }
 
 function nonStreamingResponse(content: string): Response {
@@ -195,7 +237,11 @@ function controlledTransport() {
 }
 
 function openHandle(
-  options: { transport?: Transport; pages?: Record<number, string> } = {},
+  options: {
+    transport?: Transport;
+    pages?: Record<number, string>;
+    window?: () => Window | null;
+  } = {},
 ): Promise<AttachmentConversations> {
   const pages = options.pages;
   return openAttachmentConversations({
@@ -204,7 +250,7 @@ function openHandle(
     title: "注意力机制综述",
     abstract: "本文综述了注意力机制在自然语言处理中的研究进展。",
     transport: options.transport,
-    window: () => null,
+    window: options.window ?? (() => null),
     pdfDocument: () =>
       pages
         ? {
@@ -646,5 +692,254 @@ describe("一份 PDF 附件的对话 handle", () => {
 
     const settled = (await loadConversationDocument(ATTACHMENT_KEY)).document;
     expect(settled?.fullTexts?.[hash as string]?.referenceCount).toBe(1);
+  });
+  it("一个字都没收到的失败不成一轮：材料退回输入草稿、引用回落、danger 通知", async () => {
+    await writeProfiles(profilesWithMultimodalModel());
+    const recorded = recordTransport(() => errorResponse(429, "rate limited"));
+    const handle = await openHandle({
+      transport: recorded.transport,
+      window: () => imageIntakeWindow(PNG_BYTES),
+      pages: { 2: "第 2 页正文" },
+    });
+    await handle.setCarryFullText(true);
+    const cachedHash = Object.keys(
+      (await loadConversationDocument(ATTACHMENT_KEY)).document?.fullTexts ??
+        {},
+    )[0];
+    expect(cachedHash, "打开携带全文后应缓存一份全文").toBeTruthy();
+
+    await handle.addDraftImages([
+      new File([PNG_BYTES], "a.png", { type: "image/png" }),
+    ]);
+    const image = handle.state().draft.images[0];
+    expect(image, "图片没有进入输入草稿").toBeTruthy();
+    handle.setDraftSelection({
+      text: "选中文字",
+      pageNumbers: [2],
+      pageTexts: { 2: "第 2 页正文" },
+    });
+    handle.setDraftText("限流的问题");
+
+    await handle.ask();
+
+    expect(
+      handle.state().conversation.turns,
+      "零内容失败在对话里留下了一轮",
+    ).toEqual([]);
+    expect(handle.state().draft.text, "提问没有退回输入草稿").toBe(
+      "限流的问题",
+    );
+    expect(
+      handle.state().draft.selection?.pageTexts,
+      "选中文字没有按页重取页文本",
+    ).toEqual({ 2: "第 2 页正文" });
+    expect(
+      handle.state().draft.images.map((entry) => entry.hash),
+      "图片条目没有退回输入草稿",
+    ).toEqual([image.hash]);
+    expect(handle.state().notice).toEqual({
+      text: "请求未完成：请求过于频繁",
+      kind: "danger",
+    });
+
+    const stored = (await loadConversationDocument(ATTACHMENT_KEY)).document;
+    expect(stored?.fullTexts?.[cachedHash], "全文引用没有回落").toBeUndefined();
+    expect(
+      stored?.images?.[image.hash],
+      "图片引用没有回落到发送前",
+    ).toBeUndefined();
+    expect(
+      await hostStorage().exists(imageFilePath(image.hash)),
+      "引用归零的图片文件没有删掉",
+    ).toBe(false);
+  });
+
+  it("网络错误同样不成一轮，提问退回输入草稿", async () => {
+    const recorded = recordTransport(() => {
+      throw new TypeError("NetworkError");
+    });
+    const handle = await openHandle({ transport: recorded.transport });
+    handle.setDraftText("网络问题");
+
+    await handle.ask();
+
+    expect(
+      handle.state().conversation.turns,
+      "网络错误在对话里留下了一轮",
+    ).toEqual([]);
+    expect(handle.state().draft.text).toBe("网络问题");
+    expect(handle.state().notice).toEqual({
+      text: "请求未完成：网络请求失败",
+      kind: "danger",
+    });
+  });
+
+  it("danger 通知在 dismissNotice 之前一直存在", async () => {
+    const recorded = recordTransport(() => errorResponse(429, "rate limited"));
+    const handle = await openHandle({ transport: recorded.transport });
+    handle.setDraftText("限流的问题");
+    await handle.ask();
+    const danger = handle.state().notice;
+    expect(danger?.kind).toBe("danger");
+
+    handle.setDraftText("又打了几个字");
+    handle.setDraftSelection(null);
+
+    expect(handle.state().notice, "danger 通知自己消失了").toEqual(danger);
+    handle.dismissNotice();
+    expect(handle.state().notice).toBeNull();
+  });
+
+  it("下一次发送清空 danger 通知", async () => {
+    let calls = 0;
+    const recorded = recordTransport((_url, init) => {
+      const body =
+        typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      if (body?.stream === false) {
+        return nonStreamingResponse("注意力机制入门");
+      }
+      calls += 1;
+      return calls === 1
+        ? errorResponse(429, "rate limited")
+        : scriptedSSE([sseData(answerChunk("回答")), DONE]);
+    });
+    const handle = await openHandle({ transport: recorded.transport });
+    handle.setDraftText("限流的问题");
+    await handle.ask();
+    expect(handle.state().notice?.kind).toBe("danger");
+
+    await handle.ask();
+
+    expect(handle.state().notice, "发送后 danger 通知还在").toBeNull();
+    expect(handle.state().conversation.turns).toHaveLength(2);
+  });
+
+  it("新建对话清空 danger 通知", async () => {
+    let calls = 0;
+    const recorded = recordTransport((_url, init) => {
+      const body =
+        typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      if (body?.stream === false) {
+        return nonStreamingResponse("注意力机制入门");
+      }
+      calls += 1;
+      return calls === 2
+        ? errorResponse(429, "rate limited")
+        : scriptedSSE([sseData(answerChunk("回答")), DONE]);
+    });
+    const handle = await openHandle({ transport: recorded.transport });
+    handle.setDraftText("第一问");
+    await handle.ask();
+    handle.setDraftText("第二问");
+    await handle.ask();
+    expect(handle.state().notice?.kind).toBe("danger");
+
+    await handle.newConversation();
+
+    expect(handle.state().notice, "新建对话后 danger 通知还在").toBeNull();
+  });
+
+  it("切换对话清空 danger 通知", async () => {
+    let calls = 0;
+    const recorded = recordTransport((_url, init) => {
+      const body =
+        typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      if (body?.stream === false) {
+        return nonStreamingResponse("注意力机制入门");
+      }
+      calls += 1;
+      return calls === 3
+        ? errorResponse(429, "rate limited")
+        : scriptedSSE([sseData(answerChunk("回答")), DONE]);
+    });
+    const handle = await openHandle({ transport: recorded.transport });
+    handle.setDraftText("第一问");
+    await handle.ask();
+    const first = handle.state().conversation.id;
+    await handle.newConversation();
+    handle.setDraftText("第二问");
+    await handle.ask();
+    handle.setDraftText("第三问");
+    await handle.ask();
+    expect(handle.state().notice?.kind).toBe("danger");
+
+    await handle.switchTo(first);
+
+    expect(handle.state().notice, "切换对话后 danger 通知还在").toBeNull();
+  });
+
+  it("/retry 撤回带图片与全文的末轮：引用回落、归零图片文件被删", async () => {
+    const image = await saveImage({
+      mimeType: "image/png",
+      width: 4,
+      height: 4,
+      bytes: PNG_BYTES,
+    });
+    const fullTextHash = "full-text-hash";
+    const seeded: ConversationDocument = {
+      ...emptyConversationDocument(1),
+      activeConversationId: "conversation-seeded",
+      images: { [image.hash]: { ...image, referenceCount: 1 } },
+      fullTexts: {
+        [fullTextHash]: {
+          hash: fullTextHash,
+          text: "第 2 页正文",
+          referenceCount: 1,
+        },
+      },
+      conversations: [
+        {
+          id: "conversation-seeded",
+          title: "第二问",
+          titleSource: "temp",
+          createdAt: 1,
+          updatedAt: 2,
+          carryFullText: false,
+          currentProfileId: defaultProfile.id,
+          modelByProfile: { [defaultProfile.id]: defaultModel.id },
+          turns: [
+            {
+              kind: "question",
+              id: "question-seeded",
+              text: "第二问",
+              createdAt: 1,
+              material: {
+                imageHashes: [image.hash],
+                carryFullText: false,
+                selection: { text: "选中文字", pageNumbers: [2] },
+                fullTextHash,
+              },
+              profileId: defaultProfile.id,
+              modelId: defaultModel.id,
+            },
+            {
+              kind: "answer",
+              id: "answer-seeded",
+              content: "半截回答",
+              status: "stopped",
+            },
+          ],
+        },
+      ],
+    };
+    await writeConversationDocument(ATTACHMENT_KEY, seeded);
+    const handle = await openHandle({ pages: { 2: "第 2 页正文" } });
+
+    await handle.retry();
+
+    expect(handle.state().conversation.turns, "撤回最后一轮").toEqual([]);
+    expect(handle.state().draft.images.map((entry) => entry.hash)).toEqual([
+      image.hash,
+    ]);
+    const stored = (await loadConversationDocument(ATTACHMENT_KEY)).document;
+    expect(stored?.images?.[image.hash], "图片引用没有回落").toBeUndefined();
+    expect(
+      stored?.fullTexts?.[fullTextHash],
+      "全文引用没有回落",
+    ).toBeUndefined();
+    expect(
+      await hostStorage().exists(imageFilePath(image.hash)),
+      "引用归零的图片文件没有删掉",
+    ).toBe(false);
   });
 });

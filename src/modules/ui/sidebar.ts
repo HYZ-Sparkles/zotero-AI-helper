@@ -2,6 +2,7 @@ import {
   openAttachmentConversations,
   type AttachmentConversationsState,
   type ChangeMark,
+  type Notice,
 } from "../conversation/attachmentConversations";
 import type { Selection } from "../draft/draft";
 import { loadImageDataURL } from "../images/store";
@@ -10,7 +11,7 @@ import type { Transport } from "../pipeline/transport";
 import { createComposer } from "./composer";
 import { createConversationList } from "./conversationList";
 import { createModelMenu, openPreferencesPane } from "./modelMenu";
-import { deriveSidebarState, renderKey } from "./state";
+import { deriveSidebarState, noticeAutoDismisses, renderKey } from "./state";
 import { createThread } from "./thread";
 
 const STYLE_SHEETS = [
@@ -202,9 +203,13 @@ async function mountSidebarNow(
     composer(deriveSidebarState(state));
   }
 
-  function restartNoticeTimer(): void {
+  function restartNoticeTimer(notice: Notice | null): void {
     if (noticeTimer) {
       clearTimeout(noticeTimer);
+      noticeTimer = null;
+    }
+    if (!notice || !noticeAutoDismisses(notice.kind)) {
+      return;
     }
     noticeTimer = setTimeout(() => {
       noticeTimer = null;
@@ -222,8 +227,8 @@ async function mountSidebarNow(
     } else if (changed.has("draft") || changed.has("notice")) {
       renderComposer(state);
     }
-    if (changed.has("notice") && state.notice) {
-      restartNoticeTimer();
+    if (changed.has("notice")) {
+      restartNoticeTimer(state.notice);
     }
   }
 
