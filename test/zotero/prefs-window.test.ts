@@ -15,6 +15,7 @@ import {
 } from "../../src/modules/profiles/store";
 import type { SidebarHandle } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
@@ -174,19 +175,6 @@ function startFakeServer(port: number): FakeServer {
   };
 }
 
-async function until(
-  check: () => boolean | Promise<boolean>,
-  message: string,
-): Promise<void> {
-  const deadline = Date.now() + 8000;
-  while (!(await check())) {
-    if (Date.now() > deadline) {
-      throw new Error(`等待超时：${message}`);
-    }
-    await Zotero.Promise.delay(20);
-  }
-}
-
 function buttons(root: ParentNode, text: string): HTMLButtonElement[] {
   return Array.from<HTMLButtonElement>(root.querySelectorAll("button")).filter(
     (button) => (button.textContent ?? "").trim() === text,
@@ -339,27 +327,33 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
         win.document?.documentElement?.getAttribute("windowtype") ===
         "zotero:pref",
       "偏好面板窗口就绪",
+      { timeoutMs: 8000 },
     );
     doc = win.document;
     await until(
       () => (profileSlot()?.children.length ?? 0) >= 5,
       "偏好面板挂载配置表单",
+      { timeoutMs: 8000 },
     );
     // 配置下拉的 option 只在 readProfiles() 解析完后的 refreshSelectors() 里建，
     // 比控件骨架晚一步。
     await until(
       () => (selectors(profileSlot())[0]?.options.length ?? 0) > 0,
       "配置下拉异步填充",
+      { timeoutMs: 8000 },
     );
   }
 
   async function closePane(): Promise<void> {
     trySilently(() => win?.close());
     // window.closed 在 close() 当刻就变 true，但窗口还在卸载；不复用正在关闭的窗口
-    await until(() => !win || win.closed === true, "偏好面板窗口关闭");
+    await until(() => !win || win.closed === true, "偏好面板窗口关闭", {
+      timeoutMs: 8000,
+    });
     await until(
       () => !Services.wm.getMostRecentWindow("zotero:pref"),
       "偏好面板窗口从窗口管理器移除",
+      { timeoutMs: 8000 },
     );
   }
 
@@ -416,16 +410,19 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     if (!tempOptionShown()) {
       button(doc, "新建供应商配置").click();
     }
-    await until(tempOptionShown, "进入新建态");
+    await until(tempOptionShown, "进入新建态", { timeoutMs: 8000 });
     await until(
       () => saveBar(profileSlot()).hidden === false,
       "进入新建后出现保存栏",
+      { timeoutMs: 8000 },
     );
   };
 
   /** 保存栏的「已保存」短暂提示会保留 2s，断言隐藏前先等它收起。 */
   const untilSaveBarHidden = () =>
-    until(() => saveBar(profileSlot()).hidden === true, "保存栏已收起");
+    until(() => saveBar(profileSlot()).hidden === true, "保存栏已收起", {
+      timeoutMs: 8000,
+    });
 
   it("单页无编号无引导：无 ①②③④ 标题、无清空全部对话，空配置直接是普通新建表单", async function () {
     const text = doc.documentElement!.textContent ?? "";
@@ -500,12 +497,18 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => server.requests.some((request) => request.path === MODELS_PATH),
       "保存后自动发出模型拉取请求",
+      { timeoutMs: 8000 },
     );
     await until(
       () => modelRows().length === MODEL_LIST_DATA.length,
       "模型清单渲染",
+      { timeoutMs: 8000 },
     );
-    await until(() => modelTestStatus().includes("拉取到"), "模型清单拉取反馈");
+    await until(
+      () => modelTestStatus().includes("拉取到"),
+      "模型清单拉取反馈",
+      { timeoutMs: 8000 },
+    );
 
     // 真实 fetch 可能对同一 GET 做一次网络层重试；请求条数由 prefs-flow 的注入
     // transport 用例精确断言「一次」，这里只锁定保存确实触发了拉取。
@@ -553,6 +556,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => fieldValue(profileSlot(), "接口地址").length > 0,
       "接口地址就近报错",
+      { timeoutMs: 8000 },
     );
     expect(fieldValue(profileSlot(), "接口地址")).to.contain("http");
     expect(
@@ -576,6 +580,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => saveBar(profileSlot()).hidden === true,
       "取消新建后保存栏隐藏",
+      { timeoutMs: 8000 },
     );
     expect(baseURLInput(profileSlot()).value).to.equal(savedAddress);
     expect(nameInput(profileSlot()).value).to.equal(savedName);
@@ -598,6 +603,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => modelTestStatus().includes("已添加"),
       "添加模型的结果反馈",
+      { timeoutMs: 8000 },
     );
     expect(modelTestStatus()).to.contain("已添加 2 个模型");
 
@@ -724,6 +730,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
           (model) => model.id === current.id && model.displayName === renamed,
         ),
       "显示名保存后落盘",
+      { timeoutMs: 8000 },
     );
     const after = modelsOf(await readProfiles(), profileId);
     expect(
@@ -748,6 +755,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => modelsSlot().querySelector(".zah-model-detail") === null,
       "保存模型后回到列表",
+      { timeoutMs: 8000 },
     );
     expect(
       (nameInput(profileSlot()).closest(".zah-pref-field") as HTMLElement)
@@ -784,6 +792,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
             model.displayName === current.displayName,
         ),
       "显示名改回落盘",
+      { timeoutMs: 8000 },
     );
     expect(
       modelsOf(await readProfiles(), profileId).find(
@@ -811,6 +820,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
             model.modelName === "fake-beta" && model.isDefault === true,
         ),
       "Beta 落盘为默认模型",
+      { timeoutMs: 8000 },
     );
     const models = modelsOf(await readProfiles(), profileId);
     expect(
@@ -853,7 +863,9 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     ).to.not.contain(TEST_KEY);
 
     button(profileSlot(), "更换密钥").click();
-    await until(() => keyInput.hidden === false, "点更换密钥后输入框出现");
+    await until(() => keyInput.hidden === false, "点更换密钥后输入框出现", {
+      timeoutMs: 8000,
+    });
     expect(keyInput.value, "更换时输入框应为空").to.equal("");
     expect(keyInput.placeholder).to.contain("新的密钥");
     expect(saveBar(profileSlot()).hidden, "仅点更换未输入不算脏").to.equal(
@@ -861,7 +873,9 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     );
 
     button(profileSlot(), "取消更换").click();
-    await until(() => keyInput.hidden === true, "取消更换后回到掩码");
+    await until(() => keyInput.hidden === true, "取消更换后回到掩码", {
+      timeoutMs: 8000,
+    });
     expect(mask!.hidden).to.equal(false);
   });
 
@@ -897,6 +911,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => saveBar(profileSlot()).hidden === true,
       "取消后保存栏隐藏",
+      { timeoutMs: 8000 },
     );
     expect(nameInput(profileSlot()).value).to.equal(PROFILE_NAME);
     expect(baseURLInput(profileSlot()).value).to.equal(FAKE_BASE_URL);
@@ -909,6 +924,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => saveBar(profileSlot()).hidden === false,
       "改名后出现保存栏",
+      { timeoutMs: 8000 },
     );
     doc
       .querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")!
@@ -916,6 +932,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => (await readProfiles()).profiles[0].name === "改名不拉取",
       "改名落盘",
+      { timeoutMs: 8000 },
     );
     await Zotero.Promise.delay(150);
     expect(
@@ -928,6 +945,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => saveBar(profileSlot()).hidden === false,
       "改地址后出现保存栏",
+      { timeoutMs: 8000 },
     );
     doc
       .querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")!
@@ -935,10 +953,12 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => server.requests.some((request) => request.path === "/v1/v2/models"),
       "改地址保存后自动拉取",
+      { timeoutMs: 8000 },
     );
     await until(
       () => saveBar(profileSlot()).hidden === true,
       "保存后保存栏隐藏",
+      { timeoutMs: 8000 },
     );
     expect(
       server.requests.filter((request) => request.path === "/v1/v2/models")
@@ -954,6 +974,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => saveBar(profileSlot()).hidden === false,
       "还原修改后出现保存栏",
+      { timeoutMs: 8000 },
     );
     doc
       .querySelector<HTMLButtonElement>("#zah-profile-slot .zah-pref-save")!
@@ -961,16 +982,19 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => (await readProfiles()).profiles[0].baseURL === FAKE_BASE_URL,
       "地址还原落盘",
+      { timeoutMs: 8000 },
     );
     await until(
       () =>
         server.requests.filter((request) => request.path === MODELS_PATH)
           .length >= 1,
       "还原地址后自动拉取",
+      { timeoutMs: 8000 },
     );
     await until(
       () => saveBar(profileSlot()).hidden === true,
       "还原后保存栏隐藏",
+      { timeoutMs: 8000 },
     );
   });
 
@@ -984,6 +1008,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
           (option) => (option.textContent ?? "") === PROFILE_NAME,
         ),
       "重开后配置下拉读回名称",
+      { timeoutMs: 8000 },
     );
     expect(profileSelect(profileSlot()).value).to.equal(profileId);
     expect(saveBar(profileSlot()).hidden, "重开后无改动不显示保存栏").to.equal(
@@ -1007,7 +1032,9 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       profileSlot()
         .querySelector(".zah-pref-hint[role=status]")
         ?.textContent?.trim() ?? "";
-    await until(() => keyStatus() !== "", "重开后密钥状态文案就绪");
+    await until(() => keyStatus() !== "", "重开后密钥状态文案就绪", {
+      timeoutMs: 8000,
+    });
     expect(
       ["密钥已加密保存", "密钥以明文保存（系统密钥库不可用）"],
       "重开后密钥状态文案不对",
@@ -1090,6 +1117,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => (modelButton!.textContent ?? "").includes("Alpha"),
       "切换模型后侧边栏按钮更新",
+      { timeoutMs: 8000 },
     );
     expect(modelButton!.textContent).to.contain(PROFILE_NAME);
 
@@ -1171,6 +1199,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => provider.getAnimations().length === 0,
       "接口地址下拉挂载期过渡结束",
+      { timeoutMs: 8000 },
     );
     const utils = (win as any).windowUtils;
     expect(utils, "Zotero 主窗口没有 windowUtils").to.exist;
@@ -1191,7 +1220,11 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       0,
       0,
     );
-    await until(() => provider.matches(":hover"), "合成指针落到接口地址下拉上");
+    await until(
+      () => provider.matches(":hover"),
+      "合成指针落到接口地址下拉上",
+      { timeoutMs: 8000 },
+    );
     const running: string[] = [];
     for (let i = 0; i < 12; i++) {
       for (const animation of provider.getAnimations()) {
@@ -1225,6 +1258,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => (await readProfiles()).profiles.length === 2,
       "第二个配置落盘",
+      { timeoutMs: 8000 },
     );
     const extraId = profileSelect(profileSlot()).value;
     expect(extraId, "新建保存后没有选中新配置").to.not.equal(profileId);
@@ -1272,6 +1306,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => profileSelect(profileSlot()).value === extraId,
       "选中多建的配置",
+      { timeoutMs: 8000 },
     );
     expect(
       modelsSlot().querySelector(".zah-model-detail"),
@@ -1289,7 +1324,9 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     // 删除配置先出确认层：默认焦点在取消，危险按钮叫「删除配置」。
     button(profileSlot(), "删除这个配置…").click();
     const dialog = () => doc.querySelector<HTMLElement>('[role="dialog"]');
-    await until(() => dialog() !== null, "删除配置的确认层出现");
+    await until(() => dialog() !== null, "删除配置的确认层出现", {
+      timeoutMs: 8000,
+    });
     expect(
       dialog()!.textContent,
       "没有模型时不应声称有模型被移除",
@@ -1317,20 +1354,23 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
 
     // 取消不删除。
     cancelChoice.click();
-    await until(() => dialog() === null, "点取消后确认层收起");
+    await until(() => dialog() === null, "点取消后确认层收起", {
+      timeoutMs: 8000,
+    });
     expect(
       (await readProfiles()).profiles.length,
       "取消后仍删除了配置",
     ).to.equal(2);
 
     button(profileSlot(), "删除这个配置…").click();
-    await until(() => dialog() !== null, "再次打开确认层");
+    await until(() => dialog() !== null, "再次打开确认层", { timeoutMs: 8000 });
     dialog()!
       .querySelector<HTMLButtonElement>('[data-choice="confirm"]')!
       .click();
     await until(
       async () => (await readProfiles()).profiles.length === 1,
       "确认后删除多建的配置",
+      { timeoutMs: 8000 },
     );
     expect(
       profileSelect(profileSlot()).value,
@@ -1348,6 +1388,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => modelsOf(await readProfiles(), profileId).length === 1,
       "预置移除落盘",
+      { timeoutMs: 8000 },
     );
     const undoBar = () =>
       modelsSlot().querySelector<HTMLElement>(".zah-model-undo");
@@ -1362,6 +1403,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => saveBar(profileSlot()).hidden === true,
       "取消新建后保存栏隐藏",
+      { timeoutMs: 8000 },
     );
     expect(profileSelect(profileSlot()).value, "取消新建后回到原配置").to.equal(
       profileId,
@@ -1387,6 +1429,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => modelsOf(await readProfiles(), profileId).length === 2,
       "取消新建后撤销仍能恢复模型",
+      { timeoutMs: 8000 },
     );
   });
 
@@ -1395,7 +1438,9 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     expect(modelCount, "预置模型数量").to.be.greaterThan(0);
     button(profileSlot(), "删除这个配置…").click();
     const dialog = () => doc.querySelector<HTMLElement>('[role="dialog"]');
-    await until(() => dialog() !== null, "删除最后一个配置的确认层出现");
+    await until(() => dialog() !== null, "删除最后一个配置的确认层出现", {
+      timeoutMs: 8000,
+    });
     expect(
       dialog()!.textContent,
       "确认层没有说明这个配置下的模型会被移除",
@@ -1412,6 +1457,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => (await readProfiles()).profiles.length === 0,
       "删除最后一个配置",
+      { timeoutMs: 8000 },
     );
     expect(
       profileSelect(profileSlot()).options[0].textContent,
@@ -1450,10 +1496,12 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => server.requests.some((request) => request.path === MODELS_PATH),
       "保存后自动拉取模型",
+      { timeoutMs: 8000 },
     );
     await until(
       () => modelRows().length === MODEL_LIST_DATA.length,
       "模型清单渲染",
+      { timeoutMs: 8000 },
     );
     const created = (await readProfiles()).profiles[0];
     expect(created, "新建后没有落盘").to.exist;
@@ -1468,6 +1516,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
             request.path === MODELS_PATH && !!request.headers.authorization,
         ),
       "拉取请求头记录完整",
+      { timeoutMs: 8000 },
     );
     expect(
       server.requests.find((request) => request.path === MODELS_PATH)!.headers
@@ -1483,7 +1532,9 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
       box!.dispatchEvent(new win.Event("change", { bubbles: true }));
     }
     button(modelsSlot(), "添加勾选的模型").click();
-    await until(() => addedRows().length === 2, "已添加视图列出两个模型");
+    await until(() => addedRows().length === 2, "已添加视图列出两个模型", {
+      timeoutMs: 8000,
+    });
     expect(
       selectors(modelsSlot()),
       "模型区出现第二个默认选择器",
@@ -1500,6 +1551,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
             model.modelName === "fake-beta" && model.isDefault === true,
         ),
       "Beta 落盘为默认模型",
+      { timeoutMs: 8000 },
     );
     expect(
       resolveModel(await readProfiles(), profileId)?.model.modelName,
@@ -1513,6 +1565,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
         profileSlot().querySelector<HTMLElement>(".zah-profile-summary")
           ?.hidden === false,
       "进入模型详情",
+      { timeoutMs: 8000 },
     );
     const detail =
       modelsSlot().querySelector<HTMLElement>(".zah-model-detail")!;
@@ -1532,6 +1585,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
           (model) => model.modelName === "fake-beta",
         )?.generationParams?.temperature === 0.3,
       "模型生成参数落盘",
+      { timeoutMs: 8000 },
     );
     const storedModels = modelsOf(await readProfiles(), profileId);
     expect(
@@ -1546,10 +1600,12 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       () => server.requests.some((request) => request.path === CHAT_PATH),
       "测试发出对话请求",
+      { timeoutMs: 8000 },
     );
     await until(
       () => /测试(通过|失败)/.test(modelsSlot().textContent ?? ""),
       "默认模型测试反馈",
+      { timeoutMs: 8000 },
     );
     expect(
       (modelsSlot().textContent ?? "").slice(-120),
@@ -1571,6 +1627,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => modelsOf(await readProfiles(), profileId).length === 1,
       "移除落盘",
+      { timeoutMs: 8000 },
     );
     expect(modelsSlot().textContent, "移除后没有说明对话回退后果").to.contain(
       "已移除",
@@ -1579,12 +1636,15 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => modelsOf(await readProfiles(), profileId).length === 2,
       "撤销恢复模型",
+      { timeoutMs: 8000 },
     );
 
     // 7. 删除配置要确认，确认后回到普通空态。
     button(profileSlot(), "删除这个配置…").click();
     const dialog = () => doc.querySelector<HTMLElement>('[role="dialog"]');
-    await until(() => dialog() !== null, "删除配置的确认层出现");
+    await until(() => dialog() !== null, "删除配置的确认层出现", {
+      timeoutMs: 8000,
+    });
     expect(dialog()!.textContent, "确认层没有说明模型会被移除").to.contain(
       "个模型会一起移除",
     );
@@ -1598,6 +1658,7 @@ describe("真实偏好面板窗口里的供应商配置（Seam 2b）", function 
     await until(
       async () => (await readProfiles()).profiles.length === 0,
       "删除配置落盘",
+      { timeoutMs: 8000 },
     );
     expect(
       profileSelect(profileSlot()).options[0].textContent,

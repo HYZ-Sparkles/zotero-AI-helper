@@ -35,6 +35,7 @@ import { deriveSidebarState } from "../../src/modules/ui/state";
 import { mountSidebar, type SidebarHandle } from "../../src/modules/ui/sidebar";
 import { createThread } from "../../src/modules/ui/thread";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
+import { until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
 
 const profile: Profile = {
@@ -289,19 +290,6 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
       return host;
     }
 
-    async function until(
-      predicate: () => boolean | Promise<boolean>,
-      message: string,
-    ): Promise<void> {
-      for (let attempt = 0; attempt < 200; attempt += 1) {
-        if (await predicate()) {
-          return;
-        }
-        await Zotero.Promise.delay(20);
-      }
-      throw new Error(message);
-    }
-
     before(async function () {
       win = Zotero.getMainWindow();
       expect(win, "未取到主窗口").to.exist;
@@ -384,6 +372,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
       await until(
         () => body!.querySelector(".zah-question") !== null,
         "提问没有先进入对话区",
+        { timeoutMs: 4000 },
       );
       const threadRoot = body.querySelector<HTMLElement>(".zah-thread");
       expect(
@@ -418,12 +407,16 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         );
       }
 
-      await until(async () => {
-        const stored = await loadConversationDocument(key);
-        const turns = stored.document?.conversations[0]?.turns ?? [];
-        const answer = turns[turns.length - 1];
-        return answer?.kind === "answer" && answer.status === "ok";
-      }, "回答没有完整落盘");
+      await until(
+        async () => {
+          const stored = await loadConversationDocument(key);
+          const turns = stored.document?.conversations[0]?.turns ?? [];
+          const answer = turns[turns.length - 1];
+          return answer?.kind === "answer" && answer.status === "ok";
+        },
+        "回答没有完整落盘",
+        { timeoutMs: 4000 },
+      );
       const stored = await loadConversationDocument(key);
       const conversation = stored.document?.conversations[0];
       expect(conversation?.turns[0]).to.deep.include({
@@ -484,13 +477,18 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
               body!.querySelector(".zah-answer-body")?.textContent ?? ""
             ).includes(BROKEN_TEXT),
           "断流前的半截回答没有上屏",
+          { timeoutMs: 4000 },
         );
-        await until(async () => {
-          const stored = await loadConversationDocument(key);
-          const turns = stored.document?.conversations[0]?.turns ?? [];
-          const answer = turns[turns.length - 1];
-          return answer?.kind === "answer" && answer.status === "stopped";
-        }, "断流的一轮没有按 stopped 落盘");
+        await until(
+          async () => {
+            const stored = await loadConversationDocument(key);
+            const turns = stored.document?.conversations[0]?.turns ?? [];
+            const answer = turns[turns.length - 1];
+            return answer?.kind === "answer" && answer.status === "stopped";
+          },
+          "断流的一轮没有按 stopped 落盘",
+          { timeoutMs: 4000 },
+        );
 
         const stored = await loadConversationDocument(key);
         const settled = stored.document?.conversations[0]?.turns[1] as
@@ -531,6 +529,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         await until(
           () => body!.querySelector(".zah-stopped") !== null,
           "重开后没有页脚",
+          { timeoutMs: 4000 },
         );
         expect(
           body.querySelector(".zah-answer-body")?.textContent,
@@ -551,6 +550,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         await until(
           () => (lastAnswerBody()?.textContent ?? "").includes(BROKEN_TEXT),
           "断流之后的下一次提问没有把半截内容发回去",
+          { timeoutMs: 4000 },
         );
         const replayed = lastAnswerBody()!.textContent ?? "";
         expect(replayed, "回放里没有半截内容").to.contain(BROKEN_TEXT);
@@ -604,6 +604,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         await until(
           () => body!.querySelector('.zah-notice[data-kind="danger"]') !== null,
           "失败后没有 danger 通知",
+          { timeoutMs: 4000 },
         );
         const textarea =
           body.querySelector<HTMLTextAreaElement>(".zah-textarea");
@@ -619,6 +620,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         await until(
           () => body!.querySelector(".zah-question") === null,
           "对话区里多了一条出错的提问",
+          { timeoutMs: 4000 },
         );
 
         const stored = await loadConversationDocument(key);
@@ -635,7 +637,9 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         expect(stillThere!.hidden, "danger 通知 5 秒后被自动收起").to.be.false;
 
         sendQuestion("限流的问题");
-        await until(() => textarea!.value === "", "再按发送没有清空输入区");
+        await until(() => textarea!.value === "", "再按发送没有清空输入区", {
+          timeoutMs: 4000,
+        });
       });
     });
   });
