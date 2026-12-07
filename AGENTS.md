@@ -58,6 +58,14 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - **变异验证必须真红**：用测试锁死行为后，临时回退实现/数据验证至少一条用例失败、且失败信息指向症状，再恢复；「改了代码测试仍绿」是假绿——测试数据没触发路径或断言太松，停下查原因再继续，不要接受假绿。
 - **测试环境对齐要有断言**：布局/几何探针必须对「环境与生产一致」有可失败的断言（如 `compatMode === "CSS1Compat"`、Zotero 的基础样式表已载入、视口语义真实），不能只靠注释承诺；像素阈值只锚在已验证的对齐基线上。
 
+## 编排对话的职责边界
+
+`/implement-spec` 这类编排流程下，编排对话承担：开分支、写 brief、合并、跑验收、操作 CI 与 issue。源码、diff、issue 正文的阅读发生在子代理里；要引用某段内容时，先把它落到文件再传绝对路径（`/tmp/<spec>.md`、`git diff > /tmp/<name>.diff`）。要在这里读某段代码时，先 `rg -n` 定位再 `read` 带 `offset`/`limit`（≤80 行）。
+
+fresh worktree 缺依赖、而安装依赖违反全局「环境变更边界」时，退化为串行分支：每个 ticket 用自己的 branch，完成后合并回 integration branch，不开 worktree。
+
+实施流程本身见 `implement-spec` skill；本节只写本仓库的边界与退化路径。
+
 ## 实现导航
 
 - 查证 Zotero 行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
