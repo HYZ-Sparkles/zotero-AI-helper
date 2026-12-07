@@ -30,6 +30,7 @@ import {
 } from "../../src/modules/profiles/store";
 import { resetSidebarsAfterClearAll } from "../../src/modules/conversation/attachmentConversations";
 import { mountSidebar, type SidebarHandle } from "../../src/modules/ui/sidebar";
+import { until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
@@ -84,19 +85,6 @@ function documentOf(item: Conversation): ConversationDocument {
     activeConversationId: item.id,
     conversations: [item],
   };
-}
-
-async function until(
-  check: () => boolean | Promise<boolean>,
-  message: string,
-): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!(await check())) {
-    if (Date.now() > deadline) {
-      throw new Error(`等待超时：${message}`);
-    }
-    await Zotero.Promise.delay(20);
-  }
 }
 
 describe("清空全部对话后的侧边栏（Seam 2a）", function () {

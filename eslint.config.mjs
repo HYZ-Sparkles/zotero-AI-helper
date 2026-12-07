@@ -69,5 +69,19 @@ export default zotero({
         ],
       },
     },
+    {
+      files: ["test/zotero/**/*.ts"],
+      ignores: ["test/zotero/harness.ts"],
+      rules: {
+        "no-restricted-syntax": [
+          "error",
+          {
+            selector: "FunctionDeclaration[id.name='until']",
+            message:
+              "e2e 的等待统一用 `test/zotero/harness` 的 `until`：超时预算用 `timeoutMs` 显式传，不要本地复制一份。",
+          },
+        ],
+      },
+    },
   ],
 });

@@ -20,6 +20,7 @@ import type {
   SidebarHandle,
 } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
+import { until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
 
 describe("无关的配置写盘不动侧边栏 DOM（Seam 2a）", function () {
@@ -57,16 +58,6 @@ describe("无关的配置写盘不动侧边栏 DOM（Seam 2a）", function () {
       abstract: "本文用于验证配置保存后侧边栏重读。",
       setHeaderTitle() {},
     };
-  }
-
-  async function until(check: () => boolean, message: string): Promise<void> {
-    const deadline = Date.now() + 5000;
-    while (!check()) {
-      if (Date.now() > deadline) {
-        throw new Error(`等待超时：${message}`);
-      }
-      await Zotero.Promise.delay(20);
-    }
   }
 
   const modelButton = (): HTMLButtonElement | null =>

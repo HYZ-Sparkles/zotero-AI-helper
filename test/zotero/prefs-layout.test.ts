@@ -25,6 +25,7 @@ import {
   writeProfiles,
 } from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
+import { until } from "./harness";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -144,16 +145,6 @@ function mountPrefsProbe(win: any): PrefsProbe {
       host.querySelectorAll<HTMLSelectElement>(".zah-pref-select"),
     ),
   };
-}
-
-async function until(check: () => boolean, message: string): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!check()) {
-    if (Date.now() > deadline) {
-      throw new Error(`等待超时：${message}`);
-    }
-    await Zotero.Promise.delay(20);
-  }
 }
 
 describe("偏好面板布局（Seam 2a）", function () {

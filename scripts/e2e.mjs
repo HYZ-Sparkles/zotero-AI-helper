@@ -2,11 +2,19 @@
 // MOZ_HEADLESS 让 Zotero 保留窗口对象但不绘制；Windows CI 下跳过 scaffold 的 Linux Xvfb 准备。
 import { spawn, spawnSync } from "node:child_process";
 import http from "node:http";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
 
 const COMPLETION_MARK = "Test run completed";
+const COMPLETION_COUNTS =
+  /Test run completed - (\d+) passed(?:, (\d+) failed)?/;
 const INSTALL_MARK = "as a temporary add-on";
 const TEST_OUTPUT_MARK = /→|✔|✖/;
 const TAIL_LINES = 30;
@@ -17,6 +25,7 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const SHUTDOWN_TIME_FILE = resolve(
   ".scaffold/test/profile/Telemetry.ShutdownTime.txt",
 );
+const RESULT_FILE = resolve(".e2e/last-run.json");
 
 // worktree 不带 gitignored 的 .env，回退到主 checkout 只取二进制路径，不注入其它键。
 function zoteroBinPath() {
@@ -260,6 +269,44 @@ function reportFirstTestOutput() {
   }
 }
 
+function testCounts() {
+  const match = buffer.match(COMPLETION_COUNTS);
+  return {
+    passed: match ? Number(match[1]) : 0,
+    failedCount: match?.[2] ? Number(match[2]) : 0,
+  };
+}
+
+function failedLines() {
+  return buffer
+    .split("\n")
+    .map((line) => line.trimStart())
+    .filter((line) => line.startsWith("✖"));
+}
+
+// 写不进去只打日志：结果文件是给人/agent 看的，不该改掉测试本身的退出码。
+function writeResult(ok) {
+  const { passed } = testCounts();
+  const result = {
+    ok,
+    passed,
+    failed: failedLines(),
+    elapsedMs: elapsedMs(),
+    firstTestOutputMs: firstTestOutputAt ?? null,
+    finishedAt: new Date().toISOString(),
+  };
+  try {
+    mkdirSync(dirname(RESULT_FILE), { recursive: true });
+    writeFileSync(RESULT_FILE, `${JSON.stringify(result, null, 2)}\n`);
+    const seconds = (result.elapsedMs / 1000).toFixed(1);
+    console.log(
+      `e2e: 结果写入 .e2e/last-run.json（${passed} passed, ${seconds} 秒）`,
+    );
+  } catch (error) {
+    console.log(`e2e: 写 .e2e/last-run.json 失败：${error.message}`);
+  }
+}
+
 function killTree() {
   if (child.pid === undefined) return;
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -285,6 +332,7 @@ function fail(diagnostic) {
   console.log(`e2e: 最后 ${TAIL_LINES} 行输出：`);
   console.log(tailText());
   reportFirstTestOutput();
+  writeResult(false);
   killTree();
   answerServer.close();
   process.exit(1);
@@ -330,6 +378,7 @@ child.on("close", (code) => {
   if (buffer.includes(COMPLETION_MARK)) {
     settled = true;
     reportFirstTestOutput();
+    writeResult(testCounts().failedCount === 0);
     answerServer.close();
     process.exit(code ?? 1);
   }

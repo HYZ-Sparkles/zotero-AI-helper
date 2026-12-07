@@ -34,6 +34,7 @@ import {
 } from "../../src/modules/profiles/store";
 import { writeJSONFileAtomic } from "../../src/modules/storage/file";
 import type { Transport } from "../../src/modules/pipeline/transport";
+import { until } from "./harness";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
@@ -120,19 +121,6 @@ interface Probe {
   click(id: string): void;
   showView(view: "added" | "add"): void;
   remove(): void;
-}
-
-async function until(
-  check: () => boolean | Promise<boolean>,
-  message: string,
-): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!(await check())) {
-    if (Date.now() > deadline) {
-      throw new Error(`等待超时：${message}`);
-    }
-    await Zotero.Promise.delay(20);
-  }
 }
 
 function exactButton(root: ParentNode, text: string): HTMLButtonElement {

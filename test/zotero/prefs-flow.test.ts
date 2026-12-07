@@ -27,6 +27,7 @@ import {
   writeProfiles,
 } from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
+import { until } from "./harness";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
 const BASE_URL = "http://127.0.0.1:8787/v1";
@@ -170,19 +171,6 @@ function pagerButton(
   expect(found, `分页控件缺少${direction === "next" ? "下一页" : "上一页"}按钮`)
     .to.exist;
   return found;
-}
-
-async function until(
-  check: () => boolean | Promise<boolean>,
-  message: string,
-): Promise<void> {
-  const deadline = Date.now() + 5000;
-  while (!(await check())) {
-    if (Date.now() > deadline) {
-      throw new Error(`等待超时：${message}`);
-    }
-    await Zotero.Promise.delay(20);
-  }
 }
 
 describe("偏好面板供应商配置流程（Seam 2a）", function () {
