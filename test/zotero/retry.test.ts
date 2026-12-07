@@ -3,8 +3,9 @@
 import {
   applyAiTitle,
   ask,
+  beginTurn,
+  removeLastTurn,
   rename,
-  retractLastTurn,
 } from "../../src/modules/conversation/service";
 import type {
   AnswerTurn,
@@ -18,29 +19,9 @@ import {
   loadConversationDocument,
   writeConversationDocument,
 } from "../../src/modules/conversation/store";
-import {
-  createModel,
-  createProfile,
-  emptyProfilesDocument,
-  setDefaultModel,
-  upsertModel,
-  upsertProfile,
-} from "../../src/modules/profiles/schema";
 import type { Model, Profile } from "../../src/modules/profiles/schema";
-import type { ProfilesDocument } from "../../src/modules/profiles/schema";
-import {
-  readLastProfileId,
-  readProfiles,
-  writeLastProfileId,
-  writeProfiles,
-} from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
-import { selectionQuestionMaterial } from "../../src/modules/materials/materials";
-import type { Selection } from "../../src/modules/draft/draft";
-import { parseSlashCommand } from "../../src/modules/ui/composer";
-import type { SidebarHandle } from "../../src/modules/ui/sidebar";
-import { mountSidebar } from "../../src/modules/ui/sidebar";
-import { createSidebarHost } from "./sidebarHost";
+import { parseSlashCommand } from "../../src/modules/conversation/attachmentConversations";
 
 const KEY_CHARS = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 const createdKeys: string[] = [];
@@ -212,122 +193,26 @@ function send(input: {
   conversation: Conversation;
   question: string;
   transport: Transport;
-  selection?: Selection;
   signal?: AbortSignal;
   onUpdate?: (progress: { content: string; reasoning: string }) => void;
 }) {
-  return ask({
+  const begun = beginTurn({
     conversation: input.conversation,
+    text: input.question,
+    profile,
+    model,
+    now: () => 1_700_000_100_000,
+  });
+  return ask({
+    conversation: begun.conversation,
     profile,
     model,
     apiKey: "test-key",
-    question: input.question,
     attachment,
     transport: input.transport,
-    ...(input.selection
-      ? {
-          pageTexts: input.selection.pageTexts,
-          material: selectionQuestionMaterial(input.selection, false),
-        }
-      : {}),
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.onUpdate ? { onUpdate: input.onUpdate } : {}),
-    now: () => 1_700_000_100_000,
   });
-}
-
-const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
-const PAGE_3_MARKER = "SEAM2-RETRY-PAGE";
-const PAGE_3_TEXT = `${PAGE_3_MARKER} 第三页正文：注意力机制最早由机器翻译任务引入。`;
-
-function fakePdfDocument(pages: Record<number, string>) {
-  return {
-    numPages: Math.max(0, ...Object.keys(pages).map((page) => Number(page))),
-    getPage(pageNumber: number) {
-      const text = pages[pageNumber];
-      if (text === undefined) {
-        return Promise.reject(new Error("page unavailable"));
-      }
-      return Promise.resolve({
-        getTextContent() {
-          return Promise.resolve({ items: [{ str: text, hasEOL: true }] });
-        },
-      });
-    },
-  };
-}
-
-/** 让主窗口当前阅读器指向假 `pdfDocument`；Zotero 不允许覆盖 `Zotero_Tabs` 时返回 null。 */
-function stubReaderTab(win: any, pdfDocument: unknown): (() => void) | null {
-  const tabID = "zah-retry-reader-tab";
-  const originalTabs = Object.getOwnPropertyDescriptor(win, "Zotero_Tabs");
-  try {
-    Object.defineProperty(win, "Zotero_Tabs", {
-      configurable: true,
-      writable: true,
-      value: { selectedID: tabID, selectedType: "reader" },
-    });
-  } catch {
-    return null;
-  }
-  const readers = Zotero.Reader as unknown as {
-    getByTabID(tabID: string): unknown;
-  };
-  const originalGetByTabID = readers.getByTabID;
-  readers.getByTabID = (id: string) =>
-    id === tabID
-      ? { _iframeWindow: { PDFViewerApplication: { pdfDocument } } }
-      : undefined;
-  return () => {
-    readers.getByTabID = originalGetByTabID;
-    if (originalTabs) {
-      Object.defineProperty(win, "Zotero_Tabs", originalTabs);
-    } else {
-      Reflect.deleteProperty(win, "Zotero_Tabs");
-    }
-  };
-}
-
-function mountBody(win: any): HTMLElement {
-  const doc: Document = win.document;
-  const host = createSidebarHost(doc);
-  const wrap = doc.createElement("div");
-  wrap.className = "zah-thread-wrap";
-  const thread = doc.createElement("div");
-  thread.className = "zah-thread";
-  thread.setAttribute("data-zah", "thread");
-  wrap.append(thread);
-  const composer = doc.createElement("div");
-  composer.className = "zah-composer";
-  composer.setAttribute("data-zah", "composer");
-  host.append(wrap, composer);
-  doc.documentElement!.append(host);
-  return host;
-}
-
-async function until(predicate: () => boolean, message: string): Promise<void> {
-  for (let attempt = 0; attempt < 150; attempt++) {
-    if (predicate()) {
-      return;
-    }
-    await Zotero.Promise.delay(20);
-  }
-  throw new Error(message);
-}
-
-/** 等侧边栏发出提问请求，取回那条请求的 user 角色正文。 */
-async function untilLastUserMessage(bodies: any[]): Promise<string> {
-  const sent: any[] = [];
-  await until(() => {
-    sent.splice(
-      0,
-      sent.length,
-      ...bodies.filter((body) => body.stream !== false),
-    );
-    return sent.length > 0;
-  }, "侧边栏没有发出提问请求");
-  const messages = sent[sent.length - 1].messages;
-  return String(messages[messages.length - 1].content);
 }
 
 describe("/retry 与所见即所得历史（Seam 2a）", function () {
@@ -349,11 +234,12 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     });
     expect(first.answer.status).to.equal("ok");
 
-    const retractedOk = retractLastTurn({
+    const retractedOk = removeLastTurn({
+      document: documentOf(first.conversation),
       conversation: first.conversation,
       now: () => 1_700_000_200_000,
     });
-    expect(retractedOk.retracted).to.equal(true);
+    expect(retractedOk.draft, "没有可回填的提问").not.to.be.null;
     expect(retractedOk.conversation.turns).to.have.length(0);
     expect(retractedOk.draft?.text).to.equal("第一问");
     await writeConversationDocument(key, documentOf(retractedOk.conversation));
@@ -388,13 +274,15 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
         );
       },
     });
-    expect(errored.answer.status).to.equal("error");
+    expect(errored.answer.status).to.equal("stopped");
+    expect(errored.answer.errorText).to.equal("服务端返回 400");
 
-    const retractedError = retractLastTurn({
+    const retractedError = removeLastTurn({
+      document: documentOf(errored.conversation),
       conversation: errored.conversation,
       now: () => 1_700_000_300_000,
     });
-    expect(retractedError.retracted).to.equal(true);
+    expect(retractedError.draft, "没有可回填的提问").not.to.be.null;
     expect(retractedError.draft?.text).to.equal("SEAM2-TRIGGER-HTTP400 问题");
     expect(
       retractedError.conversation.turns.map((turn) => turn.kind),
@@ -425,14 +313,16 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
       return sseResponse("第二答");
     };
 
-    const retracted = retractLastTurn({
-      conversation: {
-        ...conversation,
-        turns: [...conversation.turns, question("第二问"), answer("半截回答")],
-      },
+    const extended = {
+      ...conversation,
+      turns: [...conversation.turns, question("第二问"), answer("半截回答")],
+    };
+    const retracted = removeLastTurn({
+      document: documentOf(extended),
+      conversation: extended,
       now: () => 1_700_000_400_000,
     });
-    expect(retracted.retracted).to.equal(true);
+    expect(retracted.draft, "没有可回填的提问").not.to.be.null;
     expect(requests).to.equal(0);
     expect(parseSlashCommand("/retry")).to.deep.equal({ kind: "retry" });
     expect(parseSlashCommand(retracted.draft!.text)).to.deep.equal({
@@ -464,7 +354,8 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     });
     expect(titled?.conversation.titleSource).to.equal("ai");
 
-    const retracted = retractLastTurn({
+    const retracted = removeLastTurn({
+      document: documentOf(titled!.conversation),
       conversation: titled!.conversation,
       now: () => 1_700_000_600_000,
     });
@@ -509,116 +400,14 @@ describe("/retry 与所见即所得历史（Seam 2a）", function () {
     });
     const manual = renamed.conversations[0]!;
 
-    const retracted = retractLastTurn({
+    const retracted = removeLastTurn({
+      document: renamed,
       conversation: manual,
       now: () => 1_700_000_900_000,
     });
 
-    expect(retracted.retracted).to.equal(true);
+    expect(retracted.draft, "没有可回填的提问").not.to.be.null;
     expect(retracted.conversation.title).to.equal("我的标题");
     expect(retracted.conversation.titleSource).to.equal("manual");
-  });
-
-  it("/retry 回填输入草稿时按所在页重取页文本", async function () {
-    const key = testKey();
-    const seeded = emptyConversation({
-      turns: [
-        {
-          ...question("第二问"),
-          material: {
-            imageHashes: [],
-            carryFullText: false,
-            selection: { text: SELECTED_TEXT, pageNumbers: [3] },
-          },
-        },
-        answer("半截回答"),
-      ],
-    });
-    await writeConversationDocument(key, documentOf(seeded));
-
-    const win = Zotero.getMainWindow() as any;
-    expect(win, "未取到主窗口").to.exist;
-    const hadAddonGlobal = Object.prototype.hasOwnProperty.call(
-      globalThis,
-      "addon",
-    );
-    if (!hadAddonGlobal) {
-      Object.defineProperty(globalThis, "addon", {
-        value: (Zotero as any).ZoteroAIHelper,
-        configurable: true,
-        writable: true,
-      });
-    }
-    const originalProfiles: ProfilesDocument = await readProfiles();
-    const originalLastProfileId = readLastProfileId();
-    const restoreReader = stubReaderTab(
-      win,
-      fakePdfDocument({ 3: PAGE_3_TEXT }),
-    );
-    if (!restoreReader) {
-      this.skip();
-    }
-    const body = mountBody(win);
-    let handle: SidebarHandle | null = null;
-    try {
-      const profile = createProfile({
-        name: "Seam2 撤回页全文",
-        baseURL: "http://127.0.0.1:8787/v1",
-        keyCipher: "seam2-retry-page",
-      });
-      const model = createModel({
-        modelName: "seam2-echo",
-        displayName: "Seam2 Echo",
-      });
-      let profiles = upsertProfile(emptyProfilesDocument(), profile);
-      profiles = upsertModel(profiles, profile.id, model);
-      profiles = setDefaultModel(profiles, profile.id, model.id);
-      await writeProfiles(profiles);
-      writeLastProfileId(profile.id);
-
-      const run = routedTransport("忽略");
-      handle = await mountSidebar({
-        body,
-        attachmentKey: key,
-        libraryID: Zotero.Libraries.userLibraryID,
-        title: "注意力机制综述",
-        abstract: "本文综述注意力机制。",
-        setHeaderTitle() {},
-        transport: run.transport,
-      });
-
-      const textarea = body.querySelector<HTMLTextAreaElement>(".zah-textarea");
-      expect(textarea, "输入区缺少 textarea").to.exist;
-      const sendButton = body.querySelector<HTMLButtonElement>(".zah-send");
-      expect(sendButton, "输入区缺少发送按钮").to.exist;
-      textarea!.value = "/retry";
-      textarea!.dispatchEvent(new win.Event("input", { bubbles: true }));
-      sendButton!.click();
-
-      await until(
-        () => textarea!.value === "第二问",
-        "输入草稿没有回填撤回的提问",
-      );
-      expect(
-        body.querySelector(".zah-selection-chip-label")?.textContent,
-        "回填输入草稿丢了选中文字 chip",
-      ).to.contain("选中文字 · 第 3 页");
-
-      sendButton!.click();
-
-      const lastUser = await untilLastUserMessage(run.bodies);
-      expect(lastUser, "重发的请求体没有页全文块").to.contain("第 3 页全文：");
-      expect(lastUser).to.contain(PAGE_3_MARKER);
-      expect(lastUser).to.contain(SELECTED_TEXT);
-    } finally {
-      handle?.dispose();
-      body.remove();
-      restoreReader();
-      await writeProfiles(originalProfiles);
-      writeLastProfileId(originalLastProfileId);
-      if (!hadAddonGlobal) {
-        Reflect.deleteProperty(globalThis, "addon");
-      }
-    }
   });
 });

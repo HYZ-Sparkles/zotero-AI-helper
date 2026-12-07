@@ -14,7 +14,7 @@ export const FOLLOW_THRESHOLD_PX = 48;
 export const PARAMETER_HINT =
   "该模型可能不接受 temperature，可在模型详情里关闭";
 
-/** 归一化摘要无法可靠区分参数类错误，统一在出错行补参数与重试两条提示。 */
+/** 归一化摘要无法可靠区分参数类错误，没说完的一轮统一补参数与重试两条提示。 */
 export function answerErrorHints(): string[] {
   return ["输入 /retry 可撤回这一轮重发", PARAMETER_HINT];
 }
@@ -203,6 +203,22 @@ function renderReasoning(
   return block;
 }
 
+function renderStoppedFooter(doc: Document, errorText: string | null): Element {
+  const footer = doc.createElement("div");
+  footer.className = "zah-stopped";
+  const summary = doc.createElement("div");
+  summary.textContent = errorText ? `回答未完成：${errorText}` : "已停止";
+  footer.append(summary);
+  if (errorText) {
+    for (const text of answerErrorHints()) {
+      const hint = doc.createElement("div");
+      hint.textContent = text;
+      footer.append(hint);
+    }
+  }
+  return footer;
+}
+
 function renderAnswer(
   doc: Document,
   turn: Extract<TurnView, { kind: "answer" }>,
@@ -219,21 +235,6 @@ function renderAnswer(
       renderReasoning(doc, turn.id, turn.reasoning, reasoningOverrides),
     );
   }
-  if (turn.status === "error") {
-    const row = doc.createElement("div");
-    row.className = "zah-error";
-    const summary = doc.createElement("div");
-    summary.textContent = `回答失败：${turn.errorText ?? "请求失败"}`;
-    const hints = answerErrorHints().map((text) => {
-      const hint = doc.createElement("div");
-      hint.className = "zah-error-hint";
-      hint.textContent = text;
-      return hint;
-    });
-    row.append(summary, ...hints);
-    block.append(row);
-    return block;
-  }
   const body = doc.createElement("div");
   body.className = "zah-answer-body";
   replaceWithHtml(doc, body, renderAnswerHtml(turn.content, sanitize));
@@ -244,10 +245,7 @@ function renderAnswer(
     body.append(caret);
   }
   if (turn.status === "stopped") {
-    const stopped = doc.createElement("div");
-    stopped.className = "zah-stopped";
-    stopped.textContent = "已停止";
-    block.append(stopped);
+    block.append(renderStoppedFooter(doc, turn.errorText));
   }
   return block;
 }
@@ -301,7 +299,6 @@ export function createThread(
   let following = true;
   let lastConversationId = "";
   let lastTurnCount = -1;
-  let lastStreaming = false;
   let userScrolling = false;
 
   const manualReasoning = new Map<string, boolean>();
@@ -376,13 +373,6 @@ export function createThread(
     if (state.conversation.id !== lastConversationId) {
       manualReasoning.clear();
     }
-    if (state.composer.streaming && !lastStreaming) {
-      const streaming = state.turns[state.turns.length - 1];
-      if (streaming) {
-        manualReasoning.delete(streaming.id);
-      }
-    }
-    lastStreaming = state.composer.streaming;
     lastConversationId = state.conversation.id;
     lastTurnCount = state.turns.length;
 

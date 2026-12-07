@@ -3,6 +3,7 @@
 import {
   ask,
   applyAiTitle,
+  beginTurn,
   rename,
 } from "../../src/modules/conversation/service";
 import type {
@@ -147,15 +148,20 @@ function routedTransport(title: () => Response | Promise<Response>): Routed {
 }
 
 function askFirstTurn(routed: Routed) {
-  return ask({
+  const begun = beginTurn({
     conversation: emptyConversation(),
+    text: "什么是注意力机制？",
+    profile,
+    model,
+    now: () => 1_700_000_100_000,
+  });
+  return ask({
+    conversation: begun.conversation,
     profile,
     model,
     apiKey: "test-key",
-    question: "什么是注意力机制？",
     attachment: { title: "注意力机制综述", abstract: "本文综述注意力机制。" },
     transport: routed.transport,
-    now: () => 1_700_000_100_000,
   });
 }
 

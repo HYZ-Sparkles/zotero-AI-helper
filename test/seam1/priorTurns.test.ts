@@ -94,7 +94,7 @@ function imagesOf(...hashes: string[]): ImageRef[] {
 }
 
 describe("先前的轮次按原样回放", () => {
-  it("正常、停止与出错三种终态都按原样回放，思考过程不回放", () => {
+  it("正常与没说完的两种终态都按原样回放，断开的一轮发半截内容", () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问"),
@@ -102,7 +102,7 @@ describe("先前的轮次按原样回放", () => {
         question("第二问"),
         answer("半截回答", "stopped", { reasoning: "第二段思考过程" }),
         question("第三问"),
-        answer("", "error", { errorText: "超过模型的上下文窗口" }),
+        answer("断开的半截回答", "stopped", { errorText: "连接断开" }),
       ],
     });
 
@@ -130,9 +130,10 @@ describe("先前的轮次按原样回放", () => {
       "第二问",
       "半截回答",
       "第三问",
-      "超过模型的上下文窗口",
+      "断开的半截回答",
       "本轮提问",
     ]);
+    expect(JSON.stringify(messages)).not.toContain("连接断开");
     expect(JSON.stringify(messages)).not.toContain("思考过程");
   });
 
@@ -217,13 +218,13 @@ describe("先前的轮次按原样回放", () => {
     expect(textOf(textOnly[3]!)).toBe("本轮提问");
   });
 
-  it("真实请求体与可见对话区一致：半截回答与出错行原样回放，思考过程不进请求", async () => {
+  it("真实请求体与可见对话区一致：断开的一轮发半截内容，思考过程不进请求", async () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问"),
         answer("半截回答", "stopped", { reasoning: "第一段思考过程" }),
         question("第二问"),
-        answer("", "error", { errorText: "超过模型的上下文窗口" }),
+        answer("断开的半截回答", "stopped", { errorText: "连接断开" }),
       ],
     });
     const recorded = recordTransport(() =>
@@ -241,9 +242,10 @@ describe("先前的轮次按原样回放", () => {
       "第一问",
       "半截回答",
       "第二问",
-      "超过模型的上下文窗口",
+      "断开的半截回答",
       "第三问",
     ]);
+    expect(JSON.stringify(messages)).not.toContain("连接断开");
     expect(JSON.stringify(messages)).not.toContain("第一段思考过程");
   });
 });

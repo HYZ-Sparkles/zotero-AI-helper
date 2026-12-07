@@ -1,6 +1,7 @@
 export type TitleSource = "temp" | "manual" | "ai";
 
-export type AnswerStatus = "ok" | "stopped" | "error";
+/** `streaming` 只在内存表示这一轮还在收流式 delta，永不落盘。 */
+export type AnswerStatus = "streaming" | "ok" | "stopped";
 
 export interface SelectionMaterial {
   text: string;
@@ -40,6 +41,7 @@ export interface AnswerTurn {
   reasoning?: string;
   usage?: Usage;
   status: AnswerStatus;
+  /** 没说完的一轮里区分连接断开与用户停止；用户停止时没有。 */
   errorText?: string;
 }
 
@@ -84,7 +86,7 @@ export interface ConversationDocument {
   images?: Record<string, ImageEntry>;
 }
 
-export const CONVERSATION_SCHEMA_VERSION = 1;
+export const CONVERSATION_SCHEMA_VERSION = 2;
 
 export function tempTitle(text: string): string {
   const trimmed = text.trim();

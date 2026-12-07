@@ -83,7 +83,7 @@ describe("回答排版", () => {
   });
 });
 
-describe("出错行提示", () => {
+describe("连接断开时页脚的两条提示", () => {
   it("统一给出简短的 temperature 指引与 /retry 提示", () => {
     const hints = answerErrorHints();
 

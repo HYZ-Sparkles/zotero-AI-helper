@@ -25,15 +25,14 @@ export interface StreamChatOptions {
   onDelta?: (delta: ChatDelta) => void;
 }
 
-interface ChatOutcomeBase {
+export interface ChatOutcome {
+  status: "ok" | "stopped";
   content: string;
   reasoning: string;
   usage?: Usage;
+  /** 用户停止之外的原因（连接断开、坏帧、HTTP 失败等）的归一化摘要。 */
+  errorText?: string;
 }
-
-export type ChatOutcome =
-  | (ChatOutcomeBase & { status: "ok" | "stopped" })
-  | (ChatOutcomeBase & { status: "error"; errorText: string });
 
 type ReasoningField = "reasoning_content" | "reasoning";
 
@@ -142,8 +141,8 @@ async function readProviderMessage(response: Response): Promise<string> {
 }
 
 /**
- * 流式提问：正常返回 `ok`，客户端 AbortController 停止返回 `stopped`（保留半截回答），
- * 其余失败返回 `error` 且不自动重试。思考过程单独累积，永不并入正文。
+ * 流式提问：正常返回 `ok`；用户停止与连接断开、坏帧、HTTP 失败都返回 `stopped`，
+ * 保留已收到的正文与思考过程，区别只在 `errorText`（用户停止时没有）。
  */
 export async function streamChat(
   options: StreamChatOptions,
@@ -157,15 +156,22 @@ export async function streamChat(
   };
   const emit = () =>
     options.onDelta?.({ content: state.content, reasoning: state.reasoning });
-  const outcome = (): ChatOutcomeBase => {
-    const base: ChatOutcomeBase = {
+  const outcome = (
+    status: ChatOutcome["status"],
+    errorText?: string,
+  ): ChatOutcome => {
+    const settled: ChatOutcome = {
+      status,
       content: state.content,
       reasoning: state.reasoning,
     };
     if (state.usage) {
-      base.usage = state.usage;
+      settled.usage = state.usage;
     }
-    return base;
+    if (errorText) {
+      settled.errorText = errorText;
+    }
+    return settled;
   };
 
   try {
@@ -209,22 +215,21 @@ export async function streamChat(
       if (error instanceof PipelineError) {
         throw error;
       }
-      throw new PipelineError("响应中断", describeError(error).detail);
+      throw new PipelineError("连接断开", describeError(error).detail);
     }
 
     if (options.signal?.aborted) {
-      return { status: "stopped", ...outcome() };
+      return outcome("stopped");
     }
     if (!state.events) {
       throw new PipelineError("响应为空", "流里没有收到任何 SSE 事件");
     }
-    return { status: "ok", ...outcome() };
+    return outcome("ok");
   } catch (error) {
     if (options.signal?.aborted || isAbortError(error)) {
-      return { status: "stopped", ...outcome() };
+      return outcome("stopped");
     }
     logError(error, [options.apiKey]);
-    const { summary } = describeError(error);
-    return { status: "error", errorText: summary, ...outcome() };
+    return outcome("stopped", describeError(error).summary);
   }
 }

@@ -6,6 +6,7 @@ import {
   answerChunk,
   errorResponse,
   recordTransport,
+  reasoningChunk,
   runAsk,
   sseData,
   slicedBytes,
@@ -130,36 +131,43 @@ describe("SSE 失败路径", () => {
     delete (globalThis as { Zotero?: unknown }).Zotero;
   });
 
-  it("HTTP 200 但没有任何事件时归为对话内可读错误", async () => {
+  it("HTTP 200 但没有任何事件时按 stopped 落回并带摘要", async () => {
     const { result, requests } = await ask(() => scriptedSSE([]));
 
-    expect(result.answer.status).toBe("error");
+    expect(result.answer.status).toBe("stopped");
     expect(result.answer.errorText).toBe("响应为空");
     expect(result.answer.content).toBe("");
     expect(requests).toHaveLength(1);
   });
 
-  it("没有可读 body 时归为对话内可读错误", async () => {
+  it("没有可读 body 时按 stopped 落回并带摘要", async () => {
     const { result } = await ask(
       () => new Response(null, { status: 200 }) as Response,
     );
 
-    expect(result.answer.status).toBe("error");
+    expect(result.answer.status).toBe("stopped");
     expect(result.answer.errorText).toBe("响应为空");
   });
 
-  it("流在事件之间断开时保留可读错误且不自动重试", async () => {
+  it("流在事件之间断开时保留已收到的正文与思考过程，且不自动重试", async () => {
     const { result, requests } = await ask(() =>
-      brokenSSE(sseData(answerChunk("半截回答")), new Error("socket closed")),
+      brokenSSE(
+        [
+          sseData(reasoningChunk({ reasoning_content: "先看摘要再看结论" })),
+          sseData(answerChunk("半截回答")),
+        ].join(""),
+        new Error("socket closed"),
+      ),
     );
 
-    expect(result.answer.status).toBe("error");
-    expect(result.answer.errorText).toBe("响应中断");
+    expect(result.answer.status).toBe("stopped");
+    expect(result.answer.errorText).toBe("连接断开");
     expect(result.answer.content).toBe("半截回答");
+    expect(result.answer.reasoning).toBe("先看摘要再看结论");
     expect(requests).toHaveLength(1);
   });
 
-  it("data 不是合法 JSON 时归为格式错误，原文只进日志", async () => {
+  it("data 不是合法 JSON 时按 stopped 落回，原文只进日志", async () => {
     const logged: string[] = [];
     (globalThis as { Zotero?: unknown }).Zotero = {
       debug: (message: string) => logged.push(message),
@@ -168,13 +176,13 @@ describe("SSE 失败路径", () => {
       scriptedSSE(["data: {不是 JSON\n\n", DONE]),
     );
 
-    expect(result.answer.status).toBe("error");
+    expect(result.answer.status).toBe("stopped");
     expect(result.answer.errorText).toBe("响应格式错误");
     expect(requests).toHaveLength(1);
     expect(JSON.stringify(logged)).toContain("不是 JSON");
   });
 
-  it("客户端停止时返回 stopped、保留已显示回答且不当作错误", async () => {
+  it("客户端停止时返回 stopped、保留已显示回答且不当作失败", async () => {
     const controller = new AbortController();
     const { transport, requests } = recordTransport(() =>
       abortableSSE([sseData(answerChunk("半截回答"))], controller.signal),
@@ -206,7 +214,7 @@ describe("SSE 失败路径", () => {
       errorResponse(400, "provider raw failure detail"),
     );
 
-    expect(result.answer.status).toBe("error");
+    expect(result.answer.status).toBe("stopped");
     expect(result.answer.errorText).toBe("服务端返回 400");
     expect(result.answer.errorText).not.toContain("provider raw");
     expect(requests).toHaveLength(1);

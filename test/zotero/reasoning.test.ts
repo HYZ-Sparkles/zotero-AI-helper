@@ -20,7 +20,7 @@ import type {
 } from "../../src/modules/profiles/schema";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { SidebarState } from "../../src/modules/ui/state";
-import { ask } from "../../src/modules/conversation/service";
+import { ask, beginTurn } from "../../src/modules/conversation/service";
 import { emptyDraft } from "../../src/modules/draft/draft";
 import { deriveSidebarState } from "../../src/modules/ui/state";
 import { createComposer } from "../../src/modules/ui/composer";
@@ -124,20 +124,30 @@ function stateOf(
   } else if (options.contextWindow !== undefined) {
     nextModel.contextWindow = options.contextWindow;
   }
+  const streaming = options.streamingReasoning !== undefined;
   const base = conversationOf(answer ?? answerTurn());
+  const conversation = streaming
+    ? conversationOf(
+        answerTurn({
+          content: "半截回答",
+          reasoning: options.streamingReasoning,
+          status: "streaming",
+        }),
+      )
+    : answer
+      ? base
+      : { ...base, turns: [] };
   return deriveSidebarState({
-    conversation: answer ? base : { ...base, turns: [] },
+    conversation,
     profiles: {
       schemaVersion: PROFILES_SCHEMA_VERSION,
       profiles: [profile],
       models: { [profile.id]: [nextModel] },
     },
     draft: emptyDraft(),
-    streaming: Boolean(options.streamingReasoning),
     notice: null,
-    streamingAnswer: options.streamingReasoning
-      ? { content: "半截回答", reasoning: options.streamingReasoning }
-      : undefined,
+    unknownCommand: null,
+    images: {},
   });
 }
 
@@ -310,7 +320,7 @@ describe("思考过程与用量透明", function () {
       ).to.equal("true");
     });
 
-    it("停止的一轮显示「思考过程 · 已停止」且不当作错误", function () {
+    it("停止的一轮显示「思考过程 · 已停止」且页脚只说「已停止」", function () {
       probe.render(
         stateOf(
           answerTurn({
@@ -324,8 +334,9 @@ describe("思考过程与用量透明", function () {
       const bar = reasoningBar(probe.thread);
       expect(labelOf(bar).textContent).to.equal("思考过程 · 已停止");
       expect(labelOf(bar).getAttribute("aria-expanded")).to.equal("true");
-      expect(probe.thread.querySelector(".zah-error")).to.equal(null);
-      expect(probe.thread.querySelector(".zah-stopped")).to.exist;
+      expect(probe.thread.querySelector(".zah-stopped")?.textContent).to.equal(
+        "已停止",
+      );
     });
 
     it("模型关闭显示思考过程时不渲染思考过程条", function () {
@@ -455,8 +466,9 @@ describe("思考过程与用量透明", function () {
           conversation: restored,
           profiles: profilesOf(),
           draft: emptyDraft(),
-          streaming: false,
           notice: null,
+          unknownCommand: null,
+          images: {},
         });
         probe.render(state);
 
@@ -514,7 +526,7 @@ describe("思考过程与用量透明", function () {
         },
       ]);
 
-      const result = await ask({
+      const begun = beginTurn({
         conversation: {
           id: "conversation-ask",
           title: "注意力机制",
@@ -526,10 +538,15 @@ describe("思考过程与用量透明", function () {
           modelByProfile: { [profile.id]: model.id },
           turns: [],
         },
+        text: "什么是注意力机制？",
+        profile,
+        model,
+      });
+      const result = await ask({
+        conversation: begun.conversation,
         profile,
         model,
         apiKey: "test-key",
-        question: "什么是注意力机制？",
         attachment: { title: "注意力机制综述", abstract: "摘要。" },
         transport: async () => served,
       });

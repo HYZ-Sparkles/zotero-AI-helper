@@ -152,7 +152,7 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
     }
   });
 
-  it("发送不再依赖全局 AbortController，请求失败也能落到对话区里", async function () {
+  it("发送不再依赖全局 AbortController，失败时提问退回输入区并给出危险通知", async function () {
     key = `ZAHABORT${Date.now().toString(36).toUpperCase()}`;
 
     const scope = globalThis as { AbortController?: unknown };
@@ -185,23 +185,27 @@ describe("插件沙箱缺 AbortController 时仍能发送（Seam 2a）", functio
       );
       sendButton!.click();
 
-      const question = await waitFor(
-        () => body!.querySelector(".zah-question"),
+      const notice = await waitFor(
+        () => {
+          const element = body!.querySelector<HTMLElement>(".zah-notice");
+          return element && !element.hidden && element.dataset.kind === "danger"
+            ? element
+            : null;
+        },
         15000,
-        "提问进入对话区",
+        "失败没有给出危险通知",
       );
-      expect(question.textContent, "提问正文没有进入对话区").to.contain(
-        "沙箱全局探针",
+      expect(notice.textContent, "通知没有给出可读摘要").to.contain(
+        "请求未完成：",
       );
 
-      const errorRow = await waitFor(
-        () => body!.querySelector(".zah-error"),
-        15000,
-        "失败落到对话区里",
-      );
-      expect(errorRow.textContent, "失败行没有给出可读摘要").to.contain(
-        "回答失败",
-      );
+      // 一个字都没收到的失败不成一轮：提问退回输入区，对话区不留出错行。
+      expect(body.querySelector(".zah-question"), "对话里多了出错的一轮").to.be
+        .null;
+      expect(
+        body.querySelector<HTMLTextAreaElement>(".zah-textarea")?.value,
+        "提问没有退回输入区",
+      ).to.equal("沙箱全局探针");
       expect(globalUsed, "发送路径仍在用沙箱里不存在的全局").to.equal(false);
     } finally {
       scope.AbortController = originalCtor;

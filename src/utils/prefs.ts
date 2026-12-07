@@ -1,20 +1,21 @@
 import { config } from "../../package.json";
+import { hostStorage } from "../modules/storage/hostStorage";
 
 type PluginPrefsMap = _ZoteroTypes.Prefs["PluginPrefsMap"];
 
 const PREFS_PREFIX = config.prefsPrefix;
 
 export function getPref<K extends keyof PluginPrefsMap>(key: K) {
-  return Zotero.Prefs.get(`${PREFS_PREFIX}.${key}`, true) as PluginPrefsMap[K];
+  return hostStorage().prefs.get(`${PREFS_PREFIX}.${key}`) as PluginPrefsMap[K];
 }
 
 export function setPref<K extends keyof PluginPrefsMap>(
   key: K,
   value: PluginPrefsMap[K],
 ) {
-  return Zotero.Prefs.set(`${PREFS_PREFIX}.${key}`, value, true);
+  hostStorage().prefs.set(`${PREFS_PREFIX}.${key}`, value);
 }
 
 export function clearPref(key: string) {
-  return Zotero.Prefs.clear(`${PREFS_PREFIX}.${key}`, true);
+  hostStorage().prefs.clear(`${PREFS_PREFIX}.${key}`);
 }

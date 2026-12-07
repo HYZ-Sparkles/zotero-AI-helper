@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAiTitle,
-  ask,
+  removeLastTurn,
   rename,
-  retractLastTurn,
 } from "../../src/modules/conversation/service";
 import type {
   AnswerTurn,
   Conversation,
   ConversationDocument,
+  ImageEntry,
   QuestionTurn,
 } from "../../src/modules/conversation/schema";
 import { emptyConversationDocument } from "../../src/modules/conversation/store";
-import { parseSlashCommand } from "../../src/modules/ui/composer";
+import { parseSlashCommand } from "../../src/modules/conversation/attachmentConversations";
+import { CONTEXT_LIMIT_SUMMARY } from "../../src/modules/pipeline/errors";
 import type { ChatMessage } from "../../src/modules/pipeline/requestBuilder";
 import { normalizeAiTitle } from "../../src/modules/pipeline/title";
 import {
@@ -123,9 +124,13 @@ describe("撤回最后一轮", () => {
       turns: [first, answer("第一答"), second, answer("第二答")],
     });
 
-    const result = retractLastTurn({ conversation, now: () => NOW });
+    const result = removeLastTurn({
+      document: documentOf(conversation),
+      conversation,
+      now: () => NOW,
+    });
 
-    expect(result.retracted).toBe(true);
+    expect(result.draft, "没有可回填的提问").not.toBeNull();
     expect(result.conversation.turns).toEqual([first, answer("第一答")]);
     expect(result.conversation.updatedAt).toBe(NOW);
     expect(result.draft).toEqual({
@@ -136,24 +141,29 @@ describe("撤回最后一轮", () => {
     expect(conversation.turns).toHaveLength(4);
   });
 
-  it("停止的半截回答与出错的一轮同样可撤回", () => {
+  it("停止的半截回答与断开的一轮同样可撤回", () => {
     const stopped = emptyConversation({
       turns: [
         question("慢问题"),
         answer("半截回", "stopped"),
-        question("出错问题"),
-        answer("", "error", { errorText: "超过模型的上下文窗口" }),
+        question("断开问题"),
+        answer("", "stopped", { errorText: "连接断开" }),
       ],
     });
 
-    const first = retractLastTurn({ conversation: stopped, now: () => NOW });
-    expect(first.retracted).toBe(true);
+    const first = removeLastTurn({
+      document: documentOf(stopped),
+      conversation: stopped,
+      now: () => NOW,
+    });
+    expect(first.draft, "没有可回填的提问").not.toBeNull();
     expect(first.conversation.turns.map((turn) => turn.kind)).toEqual([
       "question",
       "answer",
     ]);
 
-    const again = retractLastTurn({
+    const again = removeLastTurn({
+      document: documentOf(first.conversation),
       conversation: first.conversation,
       now: () => NOW,
     });
@@ -164,9 +174,12 @@ describe("撤回最后一轮", () => {
   it("没有可撤回的一轮时安全返回，对话原样不动", () => {
     const conversation = emptyConversation();
 
-    const result = retractLastTurn({ conversation, now: () => NOW });
+    const result = removeLastTurn({
+      document: documentOf(conversation),
+      conversation,
+      now: () => NOW,
+    });
 
-    expect(result.retracted).toBe(false);
     expect(result.conversation).toBe(conversation);
     expect(result.draft).toBeNull();
   });
@@ -176,9 +189,13 @@ describe("撤回最后一轮", () => {
       turns: [question("第一问"), answer("第一答"), question("半截")],
     });
 
-    const result = retractLastTurn({ conversation, now: () => NOW });
+    const result = removeLastTurn({
+      document: documentOf(conversation),
+      conversation,
+      now: () => NOW,
+    });
 
-    expect(result.retracted).toBe(false);
+    expect(result.draft).toBeNull();
     expect(result.conversation).toBe(conversation);
   });
 });
@@ -196,7 +213,11 @@ describe("撤回后的标题", () => {
       ],
     });
 
-    const result = retractLastTurn({ conversation, now: () => NOW });
+    const result = removeLastTurn({
+      document: documentOf(conversation),
+      conversation,
+      now: () => NOW,
+    });
 
     expect(result.conversation.turns).toEqual([]);
     expect(result.conversation.title).toBe(
@@ -212,32 +233,34 @@ describe("撤回后的标题", () => {
       turns: [question("第一问"), answer("第一答")],
     });
 
-    const result = retractLastTurn({ conversation, now: () => NOW });
+    const result = removeLastTurn({
+      document: documentOf(conversation),
+      conversation,
+      now: () => NOW,
+    });
 
     expect(result.conversation.title).toBe("我的标题");
     expect(result.conversation.titleSource).toBe("manual");
   });
 
   it("撤回首轮后新的首轮正常回答重新触发标题生成", async () => {
-    const retracted = retractLastTurn({
-      conversation: emptyConversation({
-        title: "注意力机制入门",
-        titleSource: "ai",
-        turns: [question("第一问"), answer("第一答")],
-      }),
+    const first = emptyConversation({
+      title: "注意力机制入门",
+      titleSource: "ai",
+      turns: [question("第一问"), answer("第一答")],
+    });
+    const retracted = removeLastTurn({
+      document: documentOf(first),
+      conversation: first,
       now: () => NOW,
     }).conversation;
 
     const recorded = routedTransport("第二次标题");
-    const result = await ask({
+    const result = await runAsk({
       conversation: retracted,
-      profile: defaultProfile,
-      model: defaultModel,
-      apiKey: "sk-seam1-test-key",
       question: "重新问一次",
       attachment: { title: "文献标题", abstract: "" },
       transport: recorded.transport,
-      now: () => NOW,
     });
 
     expect(result.titleTask).not.toBeNull();
@@ -271,7 +294,11 @@ describe("撤回后的标题", () => {
       ],
     });
 
-    const result = retractLastTurn({ conversation, now: () => NOW });
+    const result = removeLastTurn({
+      document: documentOf(conversation),
+      conversation,
+      now: () => NOW,
+    });
 
     expect(result.conversation.title).toBe("注意力机制入门");
     expect(result.conversation.titleSource).toBe("ai");
@@ -307,9 +334,11 @@ describe("撤回后重发", () => {
       conversation: first.conversation,
       question: "第二问",
     });
-    expect(second.answer.status).toBe("error");
+    expect(second.answer.status).toBe("stopped");
+    expect(second.answer.errorText).toBe(CONTEXT_LIMIT_SUMMARY);
 
-    const retracted = retractLastTurn({
+    const retracted = removeLastTurn({
+      document: documentOf(second.conversation),
       conversation: second.conversation,
       now: () => NOW,
     }).conversation;
@@ -335,8 +364,17 @@ describe("撤回后重发", () => {
   });
 });
 
-describe("撤回不改动持久化文档结构与图片记录", () => {
-  it("撤回只作用于对话本身，图片条目保留以便回填", () => {
+describe("移除末轮时的引用释放", () => {
+  const imageEntry: ImageEntry = {
+    hash: "hash-a",
+    mimeType: "image/png",
+    width: 40,
+    height: 40,
+    byteLength: 1024,
+    referenceCount: 1,
+  };
+
+  it("引用归零的图片进入 orphanedImages，传入的文档不被就地修改", () => {
     const conversation = emptyConversation({
       turns: [
         question("第一问", { imageHashes: ["hash-a"] }),
@@ -345,22 +383,62 @@ describe("撤回不改动持久化文档结构与图片记录", () => {
     });
     const document: ConversationDocument = {
       ...documentOf(conversation),
-      images: {
-        "hash-a": {
-          hash: "hash-a",
-          mimeType: "image/png",
-          width: 40,
-          height: 40,
-          byteLength: 1024,
-          referenceCount: 1,
-        },
+      images: { "hash-a": imageEntry },
+    };
+
+    const result = removeLastTurn({ document, conversation, now: () => NOW });
+
+    expect(result.draft?.imageHashes).toEqual(["hash-a"]);
+    expect(
+      result.document.images?.["hash-a"],
+      "引用归零的条目应从文档移除",
+    ).toBeUndefined();
+    expect(result.orphanedImages).toEqual(["hash-a"]);
+    expect(
+      document.images?.["hash-a"]?.referenceCount,
+      "传入的文档被就地修改了",
+    ).toBe(1);
+  });
+
+  it("同一张图还有别的提问在用时只减引用，不进 orphanedImages", () => {
+    const conversation = emptyConversation({
+      turns: [
+        question("第一问", { imageHashes: ["hash-a"] }),
+        answer("第一答"),
+        question("第二问", { imageHashes: ["hash-a"] }),
+        answer("第二答"),
+      ],
+    });
+    const document: ConversationDocument = {
+      ...documentOf(conversation),
+      images: { "hash-a": { ...imageEntry, referenceCount: 2 } },
+    };
+
+    const result = removeLastTurn({ document, conversation, now: () => NOW });
+
+    expect(result.document.images?.["hash-a"]?.referenceCount).toBe(1);
+    expect(result.orphanedImages).toEqual([]);
+  });
+
+  it("带全文的提问同时释放全文引用", () => {
+    const conversation = emptyConversation({
+      turns: [question("第一问", { fullTextHash: "full-a" }), answer("第一答")],
+    });
+    const document: ConversationDocument = {
+      ...documentOf(conversation),
+      fullTexts: {
+        "full-a": { hash: "full-a", text: "全文", referenceCount: 1 },
       },
     };
 
-    const result = retractLastTurn({ conversation, now: () => NOW });
+    const result = removeLastTurn({ document, conversation, now: () => NOW });
 
-    expect(result.draft?.imageHashes).toEqual(["hash-a"]);
-    expect(document.images?.["hash-a"]?.referenceCount).toBe(1);
+    expect(result.document.fullTexts?.["full-a"]).toBeUndefined();
+    expect(result.draft).toEqual({
+      text: "第一问",
+      selection: null,
+      imageHashes: [],
+    });
   });
 
   it("撤回不影响手动改名用例与既有标题来源", () => {
@@ -375,7 +453,11 @@ describe("撤回不改动持久化文档结构与图片记录", () => {
     });
     const manual = renamed.conversations[0]!;
 
-    const result = retractLastTurn({ conversation: manual, now: () => NOW });
+    const result = removeLastTurn({
+      document: documentOf(manual),
+      conversation: manual,
+      now: () => NOW,
+    });
 
     expect(result.conversation.title).toBe("手动标题");
     expect(result.conversation.titleSource).toBe("manual");

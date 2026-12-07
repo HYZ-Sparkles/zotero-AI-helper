@@ -163,8 +163,9 @@ describe("视图状态里的输入草稿", () => {
       conversation: emptyConversation(),
       profiles,
       draft,
-      streaming: false,
       notice: null,
+      unknownCommand: null,
+      images: {},
     }).composer;
   }
 

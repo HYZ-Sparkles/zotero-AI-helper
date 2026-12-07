@@ -39,8 +39,9 @@ function statusOf(
     conversation,
     profiles: profilesOf(contextWindow),
     draft: emptyDraft(),
-    streaming: false,
     notice: null,
+    unknownCommand: null,
+    images: {},
   }).usage;
 }
 

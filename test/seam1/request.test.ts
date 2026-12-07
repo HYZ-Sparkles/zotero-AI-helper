@@ -195,8 +195,8 @@ describe("流式回答", () => {
   });
 });
 
-describe("停止与出错", () => {
-  it("停止保留半截回答并标记已停止，不是错误", async () => {
+describe("停止与没说完的一轮", () => {
+  it("停止保留半截回答并标记已停止，不是失败", async () => {
     const controller = new AbortController();
     const recorded = recordTransport((_url, init) =>
       abortableSSE(
@@ -219,12 +219,12 @@ describe("停止与出错", () => {
     expect(answer.errorText).toBeUndefined();
   });
 
-  it("HTTP 错误进入可读出错行且不自动重试，错误行原样回放", async () => {
+  it("HTTP 错误按 stopped 落回且不自动重试，回放发正文而不是摘要", async () => {
     const recorded = recordTransport(() =>
       errorResponse(400, "This model's maximum context length is 8192 tokens"),
     );
     const first = await runAsk({ transport: recorded.transport });
-    expect(first.answer.status).toBe("error");
+    expect(first.answer.status).toBe("stopped");
     expect(first.answer.errorText).toBe(CONTEXT_LIMIT_SUMMARY);
     expect(first.answer.content).toBe("");
     expect(recorded.requests).toHaveLength(1);
@@ -238,13 +238,11 @@ describe("停止与出错", () => {
       question: "再问一次",
     });
     const messages = second.requests[0].body.messages;
-    expect(messages[2]).toEqual({
-      role: "assistant",
-      content: CONTEXT_LIMIT_SUMMARY,
-    });
+    expect(messages[2]).toEqual({ role: "assistant", content: "" });
+    expect(JSON.stringify(messages)).not.toContain(CONTEXT_LIMIT_SUMMARY);
   });
 
-  it("请求头携带测试密钥，且出错时密钥不出现在错误行", async () => {
+  it("请求头携带测试密钥，且失败摘要里密钥不出现", async () => {
     const recorded = recordTransport(() =>
       errorResponse(401, "invalid key sk-seam1-test-key"),
     );
@@ -254,7 +252,7 @@ describe("停止与出错", () => {
     expect((request.init.headers as Record<string, string>).Authorization).toBe(
       "Bearer sk-seam1-test-key",
     );
-    expect(answer.status).toBe("error");
+    expect(answer.status).toBe("stopped");
     expect(answer.errorText).toBe("密钥无效或无权限");
     expect(JSON.stringify(answer)).not.toContain("sk-seam1-test-key");
   });

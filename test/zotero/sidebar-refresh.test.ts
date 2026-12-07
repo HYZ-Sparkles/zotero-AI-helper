@@ -1,4 +1,4 @@
-// Seam 2a：偏好面板保存配置后，已挂载的侧边栏要自己重读 profiles.json 并解除空态。
+// Seam 2a：无关的配置写盘不得改动已挂载侧边栏的 DOM；其余配置跟随用例在 seam1。
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import {
   createModel,
@@ -22,7 +22,7 @@ import type {
 import { mountSidebar } from "../../src/modules/ui/sidebar";
 import { createSidebarHost } from "./sidebarHost";
 
-describe("侧边栏跟随配置保存（Seam 2a）", function () {
+describe("无关的配置写盘不动侧边栏 DOM（Seam 2a）", function () {
   this.timeout(30000);
 
   let win: any;
@@ -139,44 +139,6 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
     }
   });
 
-  it("偏好面板保存出第一个模型后，已挂载的侧边栏不再提示未配置", async function () {
-    const key = `ZAHREFRESH${Date.now().toString(36).toUpperCase()}`;
-    body = mountBody();
-    const handle: SidebarHandle = await mountSidebar(contextOf(body, key));
-
-    await until(() => modelButton() !== null, "侧边栏输入区挂载");
-    expect(
-      modelButton()!.textContent,
-      "空配置时侧边栏没有提示未配置模型",
-    ).to.equal("未配置模型，点击配置");
-
-    // 模拟偏好面板写盘：writeProfiles 是偏好面板与侧边栏之间的唯一约定。
-    const profile = createProfile({
-      name: "侧边栏刷新",
-      baseURL: "http://127.0.0.1:9/v1",
-      keyCipher: "seam2-refresh",
-    });
-    const model = createModel({ modelName: "seam2-refresh" });
-    let next = upsertProfile(emptyProfilesDocument(), profile);
-    next = upsertModel(next, profile.id, model);
-    next = setDefaultModel(next, profile.id, model.id);
-    await writeProfiles(next);
-
-    await until(
-      () => (modelButton()?.textContent ?? "").includes("seam2-refresh"),
-      "保存配置后侧边栏没有读到新模型",
-    );
-    expect(modelButton()!.textContent, "侧边栏模型文案不对").to.equal(
-      "侧边栏刷新 · seam2-refresh",
-    );
-    expect(
-      modelButton()!.getAttribute("aria-haspopup"),
-      "侧边栏仍按未配置模型处理（按钮不是弹菜单行为）",
-    ).to.equal("menu");
-
-    handle.dispose();
-  });
-
   it("与当前对话无关的写盘不改动侧边栏 DOM", async function () {
     const key = `ZAHSILENT${Date.now().toString(36).toUpperCase()}`;
     const current = createProfile({
@@ -232,97 +194,6 @@ describe("侧边栏跟随配置保存（Seam 2a）", function () {
       "无关配置 · unrelated-model",
     );
     observer.stop();
-    handle.dispose();
-  });
-
-  it("当前对话没记住模型时，新增默认模型后底行跟随新模型", async function () {
-    const key = `ZAHDEFAULT${Date.now().toString(36).toUpperCase()}`;
-    await writeProfiles(emptyProfilesDocument());
-
-    body = mountBody();
-    const handle: SidebarHandle = await mountSidebar(contextOf(body, key));
-    await until(() => modelButton() !== null, "侧边栏输入区挂载");
-    expect(
-      modelButton()!.textContent,
-      "空配置时侧边栏没有提示未配置模型",
-    ).to.equal("未配置模型，点击配置");
-
-    // 空配置下挂载，对话记不住任何模型，解析只看配置里的默认模型。
-    const profile = createProfile({
-      name: "默认模型切换",
-      baseURL: "http://127.0.0.1:9/v1",
-      keyCipher: "seam2-default",
-    });
-    const first = createModel({ modelName: "first-model" });
-    let document = upsertProfile(emptyProfilesDocument(), profile);
-    document = upsertModel(document, profile.id, first);
-    document = setDefaultModel(document, profile.id, first.id);
-    await writeProfiles(document);
-    await until(
-      () => (modelButton()?.textContent ?? "").includes("first-model"),
-      "写入第一个模型后底行没有跟随",
-    );
-    expect(modelButton()!.textContent).to.equal("默认模型切换 · first-model");
-
-    const second = createModel({ modelName: "second-model" });
-    let next = upsertModel(document, profile.id, second);
-    next = setDefaultModel(next, profile.id, second.id);
-    await writeProfiles(next);
-    await until(
-      () => (modelButton()?.textContent ?? "").includes("second-model"),
-      "改默认模型后底行没有跟随",
-    );
-    expect(modelButton()!.textContent).to.equal("默认模型切换 · second-model");
-    handle.dispose();
-  });
-
-  it("只改当前模型的显示名或能力时底行跟随，不被身份过滤吞掉", async function () {
-    const key = `ZAHMETA${Date.now().toString(36).toUpperCase()}`;
-    await writeProfiles(emptyProfilesDocument());
-
-    body = mountBody();
-    const handle: SidebarHandle = await mountSidebar(contextOf(body, key));
-    await until(() => modelButton() !== null, "侧边栏输入区挂载");
-
-    const profile = createProfile({
-      name: "元数据配置",
-      baseURL: "http://127.0.0.1:9/v1",
-      keyCipher: "seam2-meta",
-    });
-    const model = createModel({ modelName: "meta-model" });
-    let document = upsertProfile(emptyProfilesDocument(), profile);
-    document = upsertModel(document, profile.id, model);
-    document = setDefaultModel(document, profile.id, model.id);
-    await writeProfiles(document);
-    await until(
-      () => (modelButton()?.textContent ?? "").includes("meta-model"),
-      "写入模型后底行没有跟随",
-    );
-
-    // 偏好面板的「编辑模型」改的正是这些字段：id 不变，但底行文案要变。
-    const renamed = { ...model, displayName: "改过的显示名" };
-    await writeProfiles({
-      ...document,
-      models: { [profile.id]: [renamed] },
-    });
-    await until(
-      () => (modelButton()?.textContent ?? "").includes("改过的显示名"),
-      "只改显示名后底行没有跟随（身份过滤把渲染字段变更吞掉了）",
-    );
-    expect(modelButton()!.textContent).to.equal("元数据配置 · 改过的显示名");
-
-    // 改配置名同理：底行前缀用的是 profile.name。
-    await writeProfiles({
-      ...document,
-      profiles: [{ ...profile, name: "改过的配置名" }],
-      models: { [profile.id]: [renamed] },
-    });
-    await until(
-      () => (modelButton()?.textContent ?? "").includes("改过的配置名"),
-      "只改配置名后底行没有跟随",
-    );
-    expect(modelButton()!.textContent).to.equal("改过的配置名 · 改过的显示名");
-
     handle.dispose();
   });
 });

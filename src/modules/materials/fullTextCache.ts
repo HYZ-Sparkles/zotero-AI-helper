@@ -32,7 +32,7 @@ function toHex(bytes: Uint8Array): string {
   return hex;
 }
 
-/** 内容 hash：全文以文本形式存进对话文档，因此不能借落盘文件算 digest。 */
+/** 内容 hash：全文以文本形式随对话一起落盘，因此不能借文件算 digest。 */
 async function contentHash(text: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest(
     "SHA-256",

@@ -18,10 +18,8 @@ import {
   loadConversationDocument,
   writeConversationDocument,
 } from "../../src/modules/conversation/store";
-import {
-  createComposer,
-  parseSlashCommand,
-} from "../../src/modules/ui/composer";
+import { parseSlashCommand } from "../../src/modules/conversation/attachmentConversations";
+import { createComposer } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
 import type { SidebarState } from "../../src/modules/ui/state";

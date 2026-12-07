@@ -1,4 +1,4 @@
-import type { AnswerTurn, QuestionTurn, Turn } from "../conversation/schema";
+import type { QuestionTurn, Turn } from "../conversation/schema";
 import type { Model, Profile } from "../profiles/schema";
 import type { GenerationParams } from "../profiles/schema";
 import { GENERATION_PARAM_KEYS } from "../profiles/schema";
@@ -143,12 +143,6 @@ function imageRefsOf(hashes: string[], images: ImageRef[]): ImageRef[] {
   return images.filter((image) => hashes.includes(image.hash));
 }
 
-function assistantContent(turn: AnswerTurn): string {
-  return turn.status === "error"
-    ? (turn.errorText ?? turn.content)
-    : turn.content;
-}
-
 export interface BuildMessagesInput {
   system: string;
   priorTurns: Turn[];
@@ -177,7 +171,7 @@ function turnMessage(
   pageTexts: PageTexts = {},
 ): ChatMessage {
   if (turn.kind === "answer") {
-    return { role: "assistant", content: assistantContent(turn) };
+    return { role: "assistant", content: turn.content };
   }
   return attachImages(
     {

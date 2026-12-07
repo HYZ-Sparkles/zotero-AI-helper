@@ -39,8 +39,8 @@ export interface PriorTurnsInput {
 }
 
 /**
- * 先前的轮次：可见提问、正常回答、停止后的半截回答与单行出错摘要按原样
- * 回放，思考过程不在其中。规则实现留在请求组装侧，两侧共用同一入口以免漂移。
+ * 先前的轮次：可见提问与回答按原样回放，没说完的一轮发已收到的半截内容，
+ * 思考过程不在其中。规则实现留在请求组装侧，两侧共用同一入口以免漂移。
  */
 export function priorTurnMessages(input: PriorTurnsInput): ChatMessage[] {
   return buildMessages({

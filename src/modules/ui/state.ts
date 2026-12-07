@@ -5,16 +5,16 @@ import type {
   QuestionTurn,
   Turn,
 } from "../conversation/schema";
+import type {
+  AttachmentConversationsState,
+  Notice,
+  NoticeKind,
+} from "../conversation/attachmentConversations";
 import type { Draft } from "../draft/draft";
 import type { ProfilesDocument } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
 
-export type NoticeKind = "info" | "warning" | "danger";
-
-export interface Notice {
-  text: string;
-  kind: NoticeKind;
-}
+export type { Notice, NoticeKind };
 
 export interface SelectionChip {
   text: string;
@@ -85,25 +85,10 @@ export interface SidebarState {
   needsProfileSetup: boolean;
 }
 
-export interface ViewInput {
-  conversation: Conversation;
-  profiles: ProfilesDocument;
-  draft: Draft;
-  streaming: boolean;
-  notice: Notice | null;
-  unknownCommand?: string | null;
-  /** 流式期间尚未落回对话的正文与思考过程。 */
-  streamingAnswer?: { content: string; reasoning: string };
-  /** 流式期间已发出、尚未落回对话的提问；排在 streamingAnswer 之前。 */
-  streamingQuestion?: QuestionTurn | null;
-  /** 对话文档里的图片条目，用于显示字节数。 */
-  images?: Record<string, ImageEntry>;
-}
-
 function questionView(
   turn: QuestionTurn,
   multimodal: boolean,
-  images: Record<string, ImageEntry> | undefined,
+  images: Record<string, ImageEntry>,
 ): TurnView {
   return {
     kind: "question",
@@ -117,17 +102,24 @@ function questionView(
       : null,
     images: turn.material.imageHashes.map((hash) => ({
       hash,
-      byteLength: images?.[hash]?.byteLength ?? 0,
+      byteLength: images[hash]?.byteLength ?? 0,
       sent: multimodal,
     })),
     carryFullText: turn.material.carryFullText,
   };
 }
 
+function reasoningState(status: AnswerStatus): ReasoningView["state"] {
+  if (status === "streaming") {
+    return "streaming";
+  }
+  return status === "stopped" ? "stopped" : "done";
+}
+
 function turnView(
   turn: Turn,
   multimodal: boolean,
-  images: Record<string, ImageEntry> | undefined,
+  images: Record<string, ImageEntry>,
 ): TurnView {
   if (turn.kind === "question") {
     return questionView(turn, multimodal, images);
@@ -139,10 +131,7 @@ function turnView(
     status: turn.status,
     errorText: turn.errorText ?? null,
     reasoning: turn.reasoning
-      ? {
-          text: turn.reasoning,
-          state: turn.status === "stopped" ? "stopped" : "done",
-        }
+      ? { text: turn.reasoning, state: reasoningState(turn.status) }
       : null,
   };
 }
@@ -214,8 +203,20 @@ function modelChoice(
   };
 }
 
+function lastTurnStreaming(turns: Turn[]): boolean {
+  const last = turns[turns.length - 1];
+  return last?.kind === "answer" && last.status === "streaming";
+}
+
+/** danger 级通知要读，不自动消失；其余级别由侧边栏 4 秒后清掉。 */
+export function noticeAutoDismisses(kind: NoticeKind): boolean {
+  return kind !== "danger";
+}
+
 /** 视图状态的唯一入口：侧边栏骨架只按本函数的输出渲染。 */
-export function deriveSidebarState(input: ViewInput): SidebarState {
+export function deriveSidebarState(
+  input: AttachmentConversationsState,
+): SidebarState {
   const { conversation, profiles } = input;
   const multimodal =
     resolveModel(
@@ -226,23 +227,9 @@ export function deriveSidebarState(input: ViewInput): SidebarState {
   const turns = conversation.turns.map((turn) =>
     turnView(turn, multimodal, input.images),
   );
-  if (input.streaming && input.streamingAnswer) {
-    if (input.streamingQuestion) {
-      turns.push(turnView(input.streamingQuestion, multimodal, input.images));
-    }
-    turns.push({
-      kind: "answer",
-      id: "streaming-answer",
-      content: input.streamingAnswer.content,
-      status: "ok",
-      errorText: null,
-      reasoning: input.streamingAnswer.reasoning
-        ? { text: input.streamingAnswer.reasoning, state: "streaming" }
-        : null,
-    });
-  }
   const current = modelChoice(profiles, conversation);
   const needsProfileSetup = current === null;
+  const streaming = lastTurnStreaming(conversation.turns);
   return {
     conversation: {
       id: conversation.id,
@@ -252,16 +239,22 @@ export function deriveSidebarState(input: ViewInput): SidebarState {
     turns,
     composer: {
       draft: input.draft,
-      streaming: input.streaming,
+      streaming,
       sendEnabled:
-        !input.streaming &&
-        !needsProfileSetup &&
-        input.draft.text.trim().length > 0,
-      unknownCommand: input.unknownCommand ?? null,
+        !streaming && !needsProfileSetup && input.draft.text.trim().length > 0,
+      unknownCommand: input.unknownCommand,
     },
     models: { current, configured: profiles.profiles.length > 0 },
     notice: input.notice,
     usage: usageStatus(conversation.turns),
     needsProfileSetup,
   };
+}
+
+/**
+ * 侧边栏重新渲染的全部输入：就是 `deriveSidebarState` 的输出本身，
+ * 输出变了才重渲染。
+ */
+export function renderKey(input: AttachmentConversationsState): string {
+  return JSON.stringify(deriveSidebarState(input));
 }

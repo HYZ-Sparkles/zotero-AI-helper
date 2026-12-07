@@ -128,7 +128,7 @@ function parentMetadata(item: Zotero.Item): {
  *
  * 值必须是真值：Zotero 判断 `!this.getAttribute("no-collapse")`，空字符串仍是可折叠。
  */
-function applyNoCollapse(body: HTMLElement): void {
+export function applyNoCollapse(body: HTMLElement): void {
   const host = body.closest("item-pane-custom-section");
   if (!host) {
     return;
@@ -140,8 +140,6 @@ function applyNoCollapse(body: HTMLElement): void {
   }
   section.setAttribute("no-collapse", "true");
   section.setAttribute("open", "");
-  // Zotero 的 twisty 只在 render() 里同步 hidden，属性变了不会自己重绘。
-  section.querySelector<HTMLElement>(".twisty")?.setAttribute("hidden", "");
 }
 
 async function register(): Promise<void> {

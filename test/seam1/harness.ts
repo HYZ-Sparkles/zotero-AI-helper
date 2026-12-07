@@ -2,8 +2,11 @@ import type {
   AskInput,
   AskResult,
 } from "../../src/modules/conversation/service";
-import { ask } from "../../src/modules/conversation/service";
-import type { Conversation } from "../../src/modules/conversation/schema";
+import { ask, beginTurn } from "../../src/modules/conversation/service";
+import type {
+  Conversation,
+  QuestionMaterial,
+} from "../../src/modules/conversation/schema";
 import type { Model, Profile } from "../../src/modules/profiles/schema";
 import type { Transport } from "../../src/modules/pipeline/transport";
 import { ReadableStream } from "node:stream/web";
@@ -179,18 +182,52 @@ let idCounter = 0;
 
 export interface AskOverrides extends Partial<Omit<AskInput, "conversation">> {
   conversation?: Conversation;
+  question?: string;
+  material?: QuestionMaterial;
 }
 
+/** 一轮自发送时成立：先 `beginTurn` 把提问与流式回答放进对话，再发请求。 */
 export function runAsk(overrides: AskOverrides = {}): Promise<AskResult> {
-  return ask({
-    conversation: emptyConversation(),
-    profile: defaultProfile,
-    model: defaultModel,
-    apiKey: "sk-seam1-test-key",
-    question: "什么是注意力机制？",
-    attachment: defaultAttachment,
+  const { question, material, ...input } = overrides;
+  const profile = input.profile ?? defaultProfile;
+  const model = input.model ?? defaultModel;
+  const begun = beginTurn({
+    conversation: input.conversation ?? emptyConversation(),
+    text: question ?? "什么是注意力机制？",
+    ...(material ? { material } : {}),
+    profile,
+    model,
     now: () => 1_700_000_000_000 + idCounter,
     newId: () => `id-${++idCounter}`,
-    ...overrides,
   });
+  return ask({
+    ...input,
+    conversation: begun.conversation,
+    profile,
+    model,
+    apiKey: input.apiKey ?? "sk-seam1-test-key",
+    attachment: input.attachment ?? defaultAttachment,
+  });
+}
+
+export interface UntilOptions {
+  attempts?: number;
+  intervalMs?: number;
+}
+
+/** 轮询到条件成立；默认 200 次 × 20ms，够等一次写盘或一次后台标题请求。 */
+export async function until(
+  predicate: () => boolean | Promise<boolean>,
+  message: string,
+  options: UntilOptions = {},
+): Promise<void> {
+  const attempts = options.attempts ?? 200;
+  const intervalMs = options.intervalMs ?? 20;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (await predicate()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error(message);
 }

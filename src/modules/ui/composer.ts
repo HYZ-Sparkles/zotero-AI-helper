@@ -35,31 +35,6 @@ export function draftImageChips(
   }));
 }
 
-export type SlashCommand =
-  | { kind: "text" }
-  | { kind: "new" }
-  | { kind: "retry" }
-  | { kind: "unknown"; command: string };
-
-/**
- * `/new`、`/retry` 与未知快捷命令的识别：快捷命令本身不发送、不进入对话区，
- * 也不做自动补全。
- */
-export function parseSlashCommand(text: string): SlashCommand {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith("/")) {
-    return { kind: "text" };
-  }
-  const command = trimmed.split(/\s+/)[0] ?? trimmed;
-  if (command === "/new") {
-    return { kind: "new" };
-  }
-  if (command === "/retry") {
-    return { kind: "retry" };
-  }
-  return { kind: "unknown", command };
-}
-
 function usageText(usage: UsageStatus): string {
   if (!usage.hasUsage) {
     return "";

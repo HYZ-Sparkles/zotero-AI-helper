@@ -1,13 +1,17 @@
 import {
   cacheFullText,
+  releaseFullTextReferences,
   type FullTextMaterial,
 } from "../materials/fullTextCache";
 import type { PageTexts } from "../materials/materials";
-import { registerImageReferences } from "../images/store";
+import {
+  registerImageReferences,
+  releaseImageReferences,
+} from "../images/store";
 import type { Model, Profile, ProfilesDocument } from "../profiles/schema";
 import { findProfile } from "../profiles/schema";
 import { resolveModel } from "../profiles/resolve";
-import { streamChat } from "../pipeline/chat";
+import { streamChat, type ChatOutcome } from "../pipeline/chat";
 import { retryDraft, type RetryDraft } from "../pipeline/priorTurns";
 import type { ImageRef } from "../pipeline/requestBuilder";
 import {
@@ -34,12 +38,11 @@ export interface AskProgress {
 }
 
 export interface AskInput {
+  /** 末两轮是这一轮的提问与流式回答，先前的轮次据此回放。 */
   conversation: Conversation;
   profile: Profile;
   model: Model;
   apiKey: string;
-  question: string;
-  material?: QuestionMaterial;
   /** 所在页的页文本，只在本次请求携带，不随提问存档。 */
   pageTexts?: PageTexts;
   attachment: DocumentContext;
@@ -47,13 +50,11 @@ export interface AskInput {
   transport?: Transport;
   signal?: AbortSignal;
   onUpdate?: (progress: AskProgress) => void;
-  /** 提问构造完成后、请求发出前回调一次，供侧边栏先把提问渲染进对话区。 */
-  onQuestion?: (question: QuestionTurn) => void;
   now?: () => number;
-  newId?: () => string;
 }
 
 export interface AskResult {
+  /** 已落回终态的对话。 */
   conversation: Conversation;
   question: QuestionTurn;
   answer: AnswerTurn;
@@ -86,63 +87,244 @@ function buildMaterial(
   return built;
 }
 
-export interface TerminalTurnInput {
+export interface BeginTurnInput {
+  conversation: Conversation;
+  text: string;
+  material?: QuestionMaterial;
+  profile: Profile;
+  model: Model;
+  now?: () => number;
+  newId?: () => string;
+}
+
+export interface BeginTurnResult {
   conversation: Conversation;
   question: QuestionTurn;
   answer: AnswerTurn;
-  now?: () => number;
 }
 
 /**
- * 一轮提问的终态落回对话：首轮临时标题取提问前 30 字，
- * 已有标题（手动或 AI）不被覆盖。
+ * 发送即入对话：提问与一个内容为空、`status: "streaming"` 的回答一起追加，
+ * 两个 id 在此刻生成、终身稳定。首轮临时标题取提问前 30 字，已有标题不被覆盖。
  */
-export function appendTerminalTurn(input: TerminalTurnInput): Conversation {
+export function beginTurn(input: BeginTurnInput): BeginTurnResult {
+  const now = (input.now ?? Date.now)();
+  const newId = input.newId ?? defaultId;
   const conversation = input.conversation;
-  const isFirstQuestion = conversation.turns.length === 0;
-  const title =
-    isFirstQuestion && conversation.titleSource === "temp"
-      ? tempTitle(input.question.text)
-      : conversation.title;
+  const question: QuestionTurn = {
+    kind: "question",
+    id: newId(),
+    text: input.text,
+    createdAt: now,
+    material: buildMaterial(conversation, input.material),
+    profileId: input.profile.id,
+    modelId: input.model.id,
+  };
+  const answer: AnswerTurn = {
+    kind: "answer",
+    id: newId(),
+    content: "",
+    status: "streaming",
+  };
+  const isFirstTurn = conversation.turns.length === 0;
   return {
-    ...conversation,
-    title,
-    updatedAt: (input.now ?? Date.now)(),
-    turns: [...conversation.turns, input.question, input.answer],
+    question,
+    answer,
+    conversation: {
+      ...conversation,
+      title:
+        isFirstTurn && conversation.titleSource === "temp"
+          ? tempTitle(input.text)
+          : conversation.title,
+      updatedAt: now,
+      currentProfileId: question.profileId,
+      modelByProfile: {
+        ...conversation.modelByProfile,
+        [question.profileId]: question.modelId,
+      },
+      turns: [...conversation.turns, question, answer],
+    },
   };
 }
 
-export interface RetractLastTurnInput {
+export interface ApplyAnswerProgressInput {
+  conversation: Conversation;
+  conversationId: string;
+  answerId: string;
+  progress: AskProgress;
+}
+
+/** 流式 delta 只更新在飞的那一条回答，对话的其余部分原样。 */
+export function applyAnswerProgress(
+  input: ApplyAnswerProgressInput,
+): Conversation {
+  if (input.conversation.id !== input.conversationId) {
+    return input.conversation;
+  }
+  return {
+    ...input.conversation,
+    turns: input.conversation.turns.map((turn) =>
+      turn.id === input.answerId && turn.kind === "answer"
+        ? withProgress(turn, input.progress)
+        : turn,
+    ),
+  };
+}
+
+function withProgress(answer: AnswerTurn, progress: AskProgress): AnswerTurn {
+  const next: AnswerTurn = { ...answer, content: progress.content };
+  if (progress.reasoning) {
+    next.reasoning = progress.reasoning;
+  } else {
+    delete next.reasoning;
+  }
+  return next;
+}
+
+export interface SettleAnswerInput {
+  conversation: Conversation;
+  conversationId: string;
+  answerId: string;
+  outcome: ChatOutcome;
+  model: Model;
+}
+
+export interface SettleAnswerResult {
+  /** `conversationId` 对不上时原样返回。 */
+  conversation: Conversation;
+  /** 本次请求的终态回答，形状与落进对话的那一条一致。 */
+  answer: AnswerTurn;
+}
+
+/** 终态落回在飞的那一条回答：状态、正文、思考过程、用量与上下文窗口。 */
+export function settleAnswer(input: SettleAnswerInput): SettleAnswerResult {
+  const answer = settledTurn(input.outcome, input.answerId, input.model);
+  if (input.conversation.id !== input.conversationId) {
+    return { conversation: input.conversation, answer };
+  }
+  return {
+    answer,
+    conversation: {
+      ...input.conversation,
+      turns: input.conversation.turns.map((turn) =>
+        turn.id === answer.id && turn.kind === "answer" ? answer : turn,
+      ),
+    },
+  };
+}
+
+function settledTurn(
+  outcome: ChatOutcome,
+  answerId: string,
+  model: Model,
+): AnswerTurn {
+  const answer: AnswerTurn = {
+    kind: "answer",
+    id: answerId,
+    content: outcome.content,
+    status: outcome.status,
+  };
+  if (outcome.reasoning) {
+    answer.reasoning = outcome.reasoning;
+  }
+  if (outcome.usage) {
+    const usage = { ...outcome.usage };
+    if (typeof model.contextWindow === "number") {
+      usage.contextWindow = model.contextWindow;
+    }
+    answer.usage = usage;
+  }
+  if (outcome.errorText) {
+    answer.errorText = outcome.errorText;
+  }
+  return answer;
+}
+
+/**
+ * 落盘投影：没说完的回答按 `stopped` 写且不带 `errorText`（内存里仍是
+ * `streaming`），一条轮次都没有的对话不进落盘。
+ */
+export function projectForPersist(
+  document: ConversationDocument,
+): ConversationDocument {
+  return {
+    ...document,
+    conversations: document.conversations
+      .filter((conversation) => conversation.turns.length > 0)
+      .map(projectConversation),
+  };
+}
+
+function projectConversation(conversation: Conversation): Conversation {
+  if (
+    !conversation.turns.some(
+      (turn) => turn.kind === "answer" && turn.status === "streaming",
+    )
+  ) {
+    return conversation;
+  }
+  return {
+    ...conversation,
+    turns: conversation.turns.map((turn) => {
+      if (turn.kind !== "answer" || turn.status !== "streaming") {
+        return turn;
+      }
+      const stopped: AnswerTurn = { ...turn, status: "stopped" };
+      delete stopped.errorText;
+      return stopped;
+    }),
+  };
+}
+
+export interface RemoveLastTurnInput {
+  document: ConversationDocument;
   conversation: Conversation;
   now?: () => number;
 }
 
-export interface RetractLastTurnResult {
-  /** 没有成对的提问与回答时为 false，对话原样返回。 */
-  retracted: boolean;
+export interface RemoveLastTurnResult {
+  /** 这次提问登记的图片与全文引用已释放；对话本身由调用方写回。 */
+  document: ConversationDocument;
+  /** 末两轮已移除；首轮被移除且标题不是手动来源时回到临时标题。 */
   conversation: Conversation;
+  /** 被移除那一轮的提问文本、选中文字与图片 hash；没有可移除的一轮时为 null。 */
   draft: RetryDraft | null;
+  /** 引用归零、需要删文件的图片 hash。 */
+  orphanedImages: string[];
 }
 
 /**
- * `/retry`：原子撤回最后一轮的提问与回答，把对话区里可见的材料交回输入区，
- * 只回填不重发。首轮被撤回且标题不是手动来源时恢复临时标题，
- * 新的首轮正常完成后可以再次生成。
+ * 移除末轮：`/retry` 的撤回与「一个字都没收到的失败」共用这一个转移。
+ * 末两轮必须是这一轮的提问与回答；移除时释放这次提问登记的图片与全文引用，
+ * 把对话区里可见的材料交回输入区，只回填不重发。首轮被移除且标题不是手动来源时
+ * 恢复临时标题，新的首轮正常完成后可以再次生成。
  */
-export function retractLastTurn(
-  input: RetractLastTurnInput,
-): RetractLastTurnResult {
+export function removeLastTurn(
+  input: RemoveLastTurnInput,
+): RemoveLastTurnResult {
   const conversation = input.conversation;
   const answer = conversation.turns[conversation.turns.length - 1];
   const question = conversation.turns[conversation.turns.length - 2];
   if (question?.kind !== "question" || answer?.kind !== "answer") {
-    return { retracted: false, conversation, draft: null };
+    return {
+      document: input.document,
+      conversation,
+      draft: null,
+      orphanedImages: [],
+    };
   }
   const turns = conversation.turns.slice(0, -2);
   const backToTemp =
     turns.length === 0 && conversation.titleSource !== "manual";
+  const images = releaseImageReferences(
+    input.document,
+    question.material.imageHashes,
+  );
+  const fullTextHash = question.material.fullTextHash;
   return {
-    retracted: true,
+    document: fullTextHash
+      ? releaseFullTextReferences(images.document, [fullTextHash])
+      : images.document,
     conversation: {
       ...conversation,
       title: backToTemp ? tempTitle(question.text) : conversation.title,
@@ -151,6 +333,7 @@ export function retractLastTurn(
       turns,
     },
     draft: retryDraft(question),
+    orphanedImages: images.orphaned,
   };
 }
 
@@ -451,37 +634,26 @@ export function setCarryFullText(
 }
 
 /**
- * 提问用例：装配 system 与历史 → 发送流式请求 → 以一轮（提问 + 回答）落回对话。
- * 终态写盘由调用方负责，流式 delta 不写盘。
+ * 提问用例：装配 system 与历史 → 发送流式请求 → 把 `ChatOutcome` 落回末轮回答。
+ * 对话的末两轮就是这一轮的提问与流式回答，本函数只把它们更新到终态；写盘由调用方负责。
  */
 export async function ask(input: AskInput): Promise<AskResult> {
-  const now = input.now ?? (() => Date.now());
-  const newId = input.newId ?? defaultId;
   const conversation = input.conversation;
-  const material = buildMaterial(conversation, input.material);
-
-  const question: QuestionTurn = {
-    kind: "question",
-    id: newId(),
-    text: input.question,
-    createdAt: now(),
-    material,
-    profileId: input.profile.id,
-    modelId: input.model.id,
-  };
-
-  const isFirstTurn = conversation.turns.length === 0;
-
-  input.onQuestion?.(question);
+  const turns = conversation.turns;
+  const question = turns[turns.length - 2];
+  const answer = turns[turns.length - 1];
+  if (question?.kind !== "question" || answer?.kind !== "answer") {
+    throw new Error("ask 需要对话的末两轮是这一轮的提问与流式回答");
+  }
 
   const system = buildSystem(input.attachment, {
-    carryFullText: material.carryFullText,
+    carryFullText: question.material.carryFullText,
   });
   const body = buildRequestBody({
     profile: input.profile,
     model: input.model,
     system,
-    priorTurns: conversation.turns,
+    priorTurns: turns.slice(0, -2),
     question,
     images: input.images,
     pageTexts: input.pageTexts,
@@ -496,54 +668,32 @@ export async function ask(input: AskInput): Promise<AskResult> {
     onDelta: input.onUpdate,
   });
 
-  const answer: AnswerTurn = {
-    kind: "answer",
-    id: newId(),
-    content: outcome.content,
-    status: outcome.status,
-  };
-  if (outcome.reasoning) {
-    answer.reasoning = outcome.reasoning;
-  }
-  if (outcome.usage) {
-    const usage = { ...outcome.usage };
-    if (typeof input.model.contextWindow === "number") {
-      usage.contextWindow = input.model.contextWindow;
-    }
-    answer.usage = usage;
-  }
-  if (outcome.status === "error") {
-    answer.errorText = outcome.errorText;
-  }
+  const settled = settleAnswer({
+    conversation,
+    conversationId: conversation.id,
+    answerId: answer.id,
+    outcome,
+    model: input.model,
+  });
 
   const titleTask =
-    isFirstTurn && answer.status === "ok"
+    turns.length === 2 && settled.answer.status === "ok"
       ? requestTitle({
           profile: input.profile,
           model: input.model,
           apiKey: input.apiKey,
           question: question.text,
-          answer: answer.content,
+          answer: settled.answer.content,
           transport: input.transport,
-        }).then((outcome) => (outcome.status === "ok" ? outcome.content : null))
+        }).then((titleOutcome) =>
+          titleOutcome.status === "ok" ? titleOutcome.content : null,
+        )
       : null;
 
   return {
-    conversation: appendTerminalTurn({
-      conversation: {
-        ...conversation,
-        currentProfileId: question.profileId,
-        modelByProfile: {
-          ...conversation.modelByProfile,
-          [question.profileId]: question.modelId,
-        },
-      },
-      question,
-      answer,
-      now,
-    }),
+    conversation: settled.conversation,
     question,
-    answer,
+    answer: settled.answer,
     titleTask,
   };
 }
