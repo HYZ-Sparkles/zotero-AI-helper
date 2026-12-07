@@ -213,7 +213,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
     ).to.equal("断流前的半截回答");
     const footer = probe.thread.querySelector<HTMLElement>(".zah-stopped");
     expect(footer, "未渲染页脚").to.exist;
-    expect(footer?.textContent).to.contain("连接断开，回答未完成：连接断开");
+    expect(footer?.textContent).to.contain("回答未完成：连接断开");
     expect(footer?.textContent).to.contain("输入 /retry 可撤回这一轮重发");
     expect(footer?.textContent).to.contain(
       "该模型可能不接受 temperature，可在模型详情里关闭",
@@ -510,7 +510,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         const footer = body.querySelector<HTMLElement>(".zah-stopped");
         expect(footer, "断流的一轮没有页脚").to.exist;
         expect(footer!.textContent, "页脚没有说明连接断开").to.contain(
-          "连接断开，回答未完成：",
+          "回答未完成：",
         );
         expect(footer!.textContent, "页脚缺少归一化摘要").to.contain(
           settled!.errorText!,
@@ -539,7 +539,7 @@ describe("对话区材料条与没说完的一轮的页脚（Seam 2a）", functi
         expect(
           body.querySelector(".zah-stopped")?.textContent,
           "重开后页脚文案不对",
-        ).to.contain("连接断开，回答未完成：");
+        ).to.contain("回答未完成：");
 
         // 断流之后的下一次提问：回放的是半截正文，不是归一化摘要。
         sendQuestion("断流之后的下一个问题");

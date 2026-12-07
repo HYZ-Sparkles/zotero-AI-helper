@@ -14,7 +14,7 @@ export const FOLLOW_THRESHOLD_PX = 48;
 export const PARAMETER_HINT =
   "该模型可能不接受 temperature，可在模型详情里关闭";
 
-/** 归一化摘要无法可靠区分参数类错误，连接断开时统一补参数与重试两条提示。 */
+/** 归一化摘要无法可靠区分参数类错误，没说完的一轮统一补参数与重试两条提示。 */
 export function answerErrorHints(): string[] {
   return ["输入 /retry 可撤回这一轮重发", PARAMETER_HINT];
 }
@@ -207,9 +207,7 @@ function renderStoppedFooter(doc: Document, errorText: string | null): Element {
   const footer = doc.createElement("div");
   footer.className = "zah-stopped";
   const summary = doc.createElement("div");
-  summary.textContent = errorText
-    ? `连接断开，回答未完成：${errorText}`
-    : "已停止";
+  summary.textContent = errorText ? `回答未完成：${errorText}` : "已停止";
   footer.append(summary);
   if (errorText) {
     for (const text of answerErrorHints()) {
