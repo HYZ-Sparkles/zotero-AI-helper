@@ -4,6 +4,7 @@ prototype/screens/
 # 插件构建与本地开发产物
 node_modules/
 .scaffold/
+.e2e/
 .env
 *.xpi
 .seam2/
