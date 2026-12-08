@@ -1,5 +1,5 @@
 // Seam 2a：真实 Zotero 里的对话区材料条、没说完的一轮的页脚文案与零内容失败的退回。
-// 真实划选与 /retry 的现场操作用 `npm start` 人工检验。
+// 真实停止按钮与 /retry 的现场操作见 stop-retry.test.ts 的侧边栏用例。
 import type {
   AnswerTurn,
   Conversation,

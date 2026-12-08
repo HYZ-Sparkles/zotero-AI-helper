@@ -11,11 +11,18 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
+  CHAIN_BAD_REQUEST_BODY,
+  CHAIN_BAD_REQUEST_MARKER,
+  CHAIN_ROUTE_PREFIX,
+  CHAIN_SLOW_CHUNK_DELAY_MS,
+  CHAIN_SLOW_CHUNKS,
+  CHAIN_SLOW_MARKER,
   DEFAULT_ANSWER_TEXT,
   MARKER_ANSWERS,
   MODEL_ANSWERS,
   MODEL_LIST_DATA,
   REASONING_ROUTES,
+  chainAnswerText,
 } from "./answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
 
@@ -103,11 +110,16 @@ function sseReasoningChunk(field, content) {
   })}\n\n`;
 }
 
-/** 请求体里最后一条 user 消息的文本；多模态 content 只取 text 段。 */
-function lastUserText(parsed) {
+/** 请求体里最后一条 user 消息。 */
+function lastUserMessage(parsed) {
   const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
   const users = messages.filter((message) => message?.role === "user");
-  const content = users[users.length - 1]?.content;
+  return users[users.length - 1];
+}
+
+/** 请求体里最后一条 user 消息的文本；多模态 content 只取 text 段。 */
+function lastUserText(parsed) {
+  const content = lastUserMessage(parsed)?.content;
   if (typeof content === "string") {
     return content;
   }
@@ -156,7 +168,43 @@ function logFailRequest(parsed) {
   console.log(`e2e: /fail/ 请求 messages=${JSON.stringify(parsed.messages)}`);
 }
 
+/** `/chain/` 正常回答要回显的材料：页码标签与附图张数都从请求体里读。 */
+function chainFactsOf(parsed, requests) {
+  const page = lastUserText(parsed).match(/第 (\d+) 页选中文字/);
+  const content = lastUserMessage(parsed)?.content;
+  const imageCount = Array.isArray(content)
+    ? content.filter((part) => part?.type === "image_url").length
+    : 0;
+  return { requests, selectionPage: page ? Number(page[1]) : null, imageCount };
+}
+
+/** 图片的 data URL 太长，只把「第几次请求 + 材料摘要」打到 stdout。 */
+function logChainRequest(facts) {
+  console.log(
+    `e2e: /chain/ 第 ${facts.requests} 次请求 选中文字页=${
+      facts.selectionPage ?? "无"
+    } 图片=${facts.imageCount} 张`,
+  );
+}
+
+/** 客户端点停止后连接已断：后续定时写入直接跳过，免得整轮用例被写已关连接打断。 */
+function writeLive(response, text) {
+  if (response.writableEnded || response.destroyed) {
+    return;
+  }
+  try {
+    if (text === null) {
+      response.end();
+    } else {
+      response.write(text);
+    }
+  } catch {
+    return;
+  }
+}
+
 function startAnswerServer(onError) {
+  let chainRequests = 0;
   const server = http.createServer((request, response) => {
     let body = "";
     request.setEncoding("utf8");
@@ -207,10 +255,49 @@ function startAnswerServer(onError) {
         );
         return;
       }
+      // `/chain/` 的 400 要在写 200 之前定状态码，所以先分派再写头。
+      const chainFacts = request.url.includes(CHAIN_ROUTE_PREFIX)
+        ? chainFactsOf(parsed, (chainRequests += 1))
+        : null;
+      if (chainFacts) {
+        logChainRequest(chainFacts);
+        if (lastUserText(parsed).includes(CHAIN_BAD_REQUEST_MARKER)) {
+          setTimeout(() => {
+            response.writeHead(400, { "content-type": "application/json" });
+            response.end(JSON.stringify(CHAIN_BAD_REQUEST_BODY));
+          }, FAIL_DELAY_MS);
+          return;
+        }
+      }
       response.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
       });
+      // 慢流分块推，留出足够长的窗口给用例真实点击停止按钮。
+      if (chainFacts) {
+        if (lastUserText(parsed).includes(CHAIN_SLOW_MARKER)) {
+          CHAIN_SLOW_CHUNKS.forEach((content, index) => {
+            setTimeout(
+              () => writeLive(response, sseAnswerChunk(content)),
+              CHAIN_SLOW_CHUNK_DELAY_MS * (index + 1),
+            );
+          });
+          setTimeout(
+            () => {
+              writeLive(response, "data: [DONE]\n\n");
+              writeLive(response, null);
+            },
+            CHAIN_SLOW_CHUNK_DELAY_MS * (CHAIN_SLOW_CHUNKS.length + 1),
+          );
+          return;
+        }
+        setTimeout(() => {
+          writeLive(response, sseAnswerChunk(chainAnswerText(chainFacts)));
+          writeLive(response, "data: [DONE]\n\n");
+          writeLive(response, null);
+        }, 200);
+        return;
+      }
       if (request.url.includes("/broken/")) {
         logBrokenRequest(parsed);
         const replayed = replayedAssistantMessages(parsed);

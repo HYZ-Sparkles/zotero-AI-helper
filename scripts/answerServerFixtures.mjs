@@ -45,3 +45,31 @@ export const REASONING_ROUTE = {
 };
 
 export const REASONING_ROUTES = [REASONING_CONTENT_ROUTE, REASONING_ROUTE];
+
+/**
+ * `/chain/` 路由：停止、HTTP 400 与 `/retry` 重发这条链路的服务端行为。
+ * 按提问里的标记句分派——慢流（供真实点击停止）与 400；其余请求正常回答，
+ * 回答里回显服务端在请求体里看到的材料与本路由收到的第几次流式请求。
+ */
+export const CHAIN_ROUTE_PREFIX = "/chain/";
+export const CHAIN_SLOW_MARKER = "【慢流】";
+export const CHAIN_BAD_REQUEST_MARKER = "【四百】";
+export const CHAIN_SLOW_CHUNKS = [
+  "慢流第一块",
+  "慢流第二块",
+  "慢流第三块",
+  "慢流第四块",
+];
+export const CHAIN_SLOW_CHUNK_DELAY_MS = 400;
+export const CHAIN_BAD_REQUEST_BODY = { error: { message: "bad request" } };
+
+/**
+ * `/chain/` 的正常回答：请求序号与材料都来自服务端看到的请求体，
+ * 用例据此断言「改字后恰好一条新请求」与「请求体带上了回填的选中文字与图片」。
+ */
+export function chainAnswerText({ requests, selectionPage, imageCount }) {
+  const selection = selectionPage
+    ? `选中文字在第 ${selectionPage} 页`
+    : "没有选中文字";
+  return `链路第 ${requests} 次请求；${selection}；图片 ${imageCount} 张。`;
+}

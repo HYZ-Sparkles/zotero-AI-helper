@@ -1,5 +1,5 @@
 // Seam 2a：/retry 撤回三种终态、材料回填后重发、不自动发送与首轮标题联动。
-// 真实 Enter 键、输入区 chip 与内联提示只能靠 `npm start` 人工检验。
+// 真实 Enter 键、输入区 chip 与内联提示见 stop-retry.test.ts 的侧边栏用例。
 import {
   applyAiTitle,
   ask,
