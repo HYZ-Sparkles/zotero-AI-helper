@@ -33,7 +33,7 @@ import type { SidebarState } from "../../src/modules/ui/state";
 import { createThread } from "../../src/modules/ui/thread";
 import { imeAnswerText } from "../../scripts/answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
-import { until } from "./harness";
+import { setContextPaneCollapsed, until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
@@ -753,9 +753,7 @@ describe("真实输入事件（S2-8 / S2-9）", function () {
       });
       reader = await Zotero.Reader.open(attachment.id);
       await reader._initPromise;
-      if (win.ZoteroContextPane?.collapsed) {
-        win.ZoteroContextPane.collapsed = false;
-      }
+      await setContextPaneCollapsed(win, false);
       const itemDetails = await waitFor(
         () =>
           doc.querySelector<HTMLElement>(

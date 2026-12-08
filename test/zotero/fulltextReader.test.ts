@@ -27,7 +27,7 @@ import {
   MARKER_ANSWERS,
 } from "../../scripts/answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
-import { until } from "./harness";
+import { setContextPaneCollapsed, until } from "./harness";
 
 /** 只写在正文里的标记句：提问里没有它，回答命中它只能是请求带上了全文。 */
 const MARKER = "ZAH fulltext marker sentence";
@@ -152,9 +152,7 @@ describe("真实阅读器的携带全文（S2-1.3 / S2-4.1 / S2-4.2）", functio
 
     reader = await Zotero.Reader.open(attachment.id);
     await reader._initPromise;
-    if (win.ZoteroContextPane?.collapsed) {
-      win.ZoteroContextPane.collapsed = false;
-    }
+    await setContextPaneCollapsed(win, false);
     const itemDetails = await waitFor(
       () =>
         win.document.querySelector(

@@ -24,8 +24,11 @@ import {
   MODEL_ANSWERS,
   MODEL_LIST_DATA,
   REASONING_ROUTES,
+  SELECTION_CHUNK_DELAY_MS,
+  SELECTION_ROUTE_PREFIX,
   chainAnswerText,
   imeAnswerText,
+  selectionAnswerChunks,
 } from "./answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
 
@@ -220,6 +223,7 @@ function writeLive(response, text) {
 function startAnswerServer(onError) {
   let chainRequests = 0;
   let imeRequests = 0;
+  let selectionRequests = 0;
   const server = http.createServer((request, response) => {
     let body = "";
     request.setEncoding("utf8");
@@ -323,6 +327,27 @@ function startAnswerServer(onError) {
           writeLive(response, "data: [DONE]\n\n");
           writeLive(response, null);
         }, IME_ANSWER_DELAY_MS);
+        return;
+      }
+      // 划选全链路：第一块只报序号，第二块是标记句分派的回答；慢流留出再次划选的窗口。
+      if (request.url.includes(SELECTION_ROUTE_PREFIX)) {
+        selectionRequests += 1;
+        const requests = selectionRequests;
+        console.log(`e2e: /selection/ 第 ${requests} 次请求`);
+        const chunks = selectionAnswerChunks(requests, answerFor(parsed));
+        chunks.forEach((content, index) => {
+          setTimeout(
+            () => writeLive(response, sseAnswerChunk(content)),
+            SELECTION_CHUNK_DELAY_MS * (index + 1),
+          );
+        });
+        setTimeout(
+          () => {
+            writeLive(response, "data: [DONE]\n\n");
+            writeLive(response, null);
+          },
+          SELECTION_CHUNK_DELAY_MS * (chunks.length + 1),
+        );
         return;
       }
       if (request.url.includes("/broken/")) {
