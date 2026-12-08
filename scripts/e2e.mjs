@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   CHAIN_BAD_REQUEST_BODY,
   CHAIN_BAD_REQUEST_MARKER,
@@ -61,6 +61,13 @@ const PHASES = [{ name: RESTART_PHASE_A }, { name: RESTART_PHASE_B }];
 // 所以它的 mtime 是「Zotero 已经不在了、但结果永远不会来」的唯一外部信号。
 const SHUTDOWN_TIME_FILE = resolve(
   ".scaffold/test/profile/Telemetry.ShutdownTime.txt",
+);
+// 阶段 B 的 profile 来自阶段 A 的快照，基线要取快照里那份：拿 .scaffold 里的残留做基线时，
+// 快照比残留新（上一次只跑了阶段 A）就会把「恢复快照」误报成「Zotero 已自行退出」。
+const SNAPSHOT_SHUTDOWN_FILE = resolve(
+  PHASE_SNAPSHOT_DIR,
+  "profile",
+  basename(SHUTDOWN_TIME_FILE),
 );
 const RESULT_FILE = resolve(".e2e/last-run.json");
 
@@ -702,7 +709,11 @@ async function main() {
       pendingLine: "",
       installed: false,
       firstTestOutputAt: undefined,
-      shutdownMtimeAtStart: mtimeOrZero(SHUTDOWN_TIME_FILE),
+      shutdownMtimeAtStart: mtimeOrZero(
+        spec.name === RESTART_PHASE_B
+          ? SNAPSHOT_SHUTDOWN_FILE
+          : SHUTDOWN_TIME_FILE,
+      ),
     };
     const outcome = await runPhase(phase);
     phaseResults.push(outcome.result);
