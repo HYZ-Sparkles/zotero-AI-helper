@@ -65,7 +65,7 @@ rg -n 'S1-2' test/unit       # 选中文字、涉及页与跨页
 - 跨阶段状态：阶段 A 的 Zotero 退出后，驱动脚本把 `.scaffold/test/{profile,data}` 快照到 `.e2e/phase-a`；阶段 B 的 `test:init` hook（scaffold 清空目录**之后**、构建与启动之前）恢复回来。锁文件与可再生缓存不复制。
 - 交接文件：`.e2e/restart-handoff.json`（阶段 A 写、阶段 B 读），形状见 `scripts/restartHandoff.mjs` 与 `test/e2e-restart/handoff.ts`。
 - 阶段 A 开跑前会删掉旧的阶段文件与快照：阶段 A 没写出新文件时阶段 B 必须红。
-- 迭代时只想跑一个阶段：`ZAH_E2E_PHASE=a npm run test:e2e`；`ZAH_E2E_PHASE=b` 需要上一次两阶段留下的快照与阶段文件。
+- 迭代时只想跑一个阶段：`ZAH_E2E_PHASE=a npm run test:e2e`；`ZAH_E2E_PHASE=b` 需要上一次两阶段留下的快照与阶段文件。全量跑完后直接单跑阶段 B 也行：驱动脚本判「Zotero 已自行退出」的基线取快照与目录残留的较大者。
 
 ## 假服务与夹具
 
