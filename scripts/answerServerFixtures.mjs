@@ -69,6 +69,17 @@ export const CHAIN_SLOW_CHUNK_DELAY_MS = 400;
 export const CHAIN_BAD_REQUEST_BODY = { error: { message: "bad request" } };
 
 /**
+ * `/ime/` 路由：输入法组合用例专用。`/chain/` 的计数是全进程共享的，别的用例按绝对序号
+ * 断言，两边互相顶号；这里另起一个计数器，回答里回显本路由收到的第几次流式请求。
+ */
+export const IME_ROUTE_PREFIX = "/ime/";
+export const IME_ANSWER_DELAY_MS = 200;
+
+export function imeAnswerText(requests) {
+  return `输入法用例第 ${requests} 次请求。`;
+}
+
+/**
  * `/chain/` 的正常回答：请求序号与材料都来自服务端看到的请求体，
  * 用例据此断言「改字后恰好一条新请求」与「请求体带上了回填的选中文字与图片」。
  */

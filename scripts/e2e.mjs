@@ -18,11 +18,14 @@ import {
   CHAIN_SLOW_CHUNKS,
   CHAIN_SLOW_MARKER,
   DEFAULT_ANSWER_TEXT,
+  IME_ANSWER_DELAY_MS,
+  IME_ROUTE_PREFIX,
   MARKER_ANSWERS,
   MODEL_ANSWERS,
   MODEL_LIST_DATA,
   REASONING_ROUTES,
   chainAnswerText,
+  imeAnswerText,
 } from "./answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
 
@@ -216,6 +219,7 @@ function writeLive(response, text) {
 
 function startAnswerServer(onError) {
   let chainRequests = 0;
+  let imeRequests = 0;
   const server = http.createServer((request, response) => {
     let body = "";
     request.setEncoding("utf8");
@@ -307,6 +311,18 @@ function startAnswerServer(onError) {
           writeLive(response, "data: [DONE]\n\n");
           writeLive(response, null);
         }, 200);
+        return;
+      }
+      // 输入法用例只要「本路由收到第几次请求」，与 `/chain/` 的计数互不影响。
+      if (request.url.includes(IME_ROUTE_PREFIX)) {
+        imeRequests += 1;
+        const requests = imeRequests;
+        console.log(`e2e: /ime/ 第 ${requests} 次请求`);
+        setTimeout(() => {
+          writeLive(response, sseAnswerChunk(imeAnswerText(requests)));
+          writeLive(response, "data: [DONE]\n\n");
+          writeLive(response, null);
+        }, IME_ANSWER_DELAY_MS);
         return;
       }
       if (request.url.includes("/broken/")) {
