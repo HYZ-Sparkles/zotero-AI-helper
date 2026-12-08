@@ -21,6 +21,9 @@ const SKIP_NAMES = new Set([
 function copyTree(from, to) {
   cpSync(from, to, {
     recursive: true,
+    // 保留 mtime：驱动脚本靠文件的 mtime 判断「Zotero 已自行退出」，
+    // 复制后 mtime 变成「现在」就会让阶段 B 首次 poll 误报。
+    preserveTimestamps: true,
     filter: (source) => !SKIP_NAMES.has(basename(source)),
   });
 }
