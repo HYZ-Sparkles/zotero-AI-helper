@@ -26,9 +26,9 @@
     "lint:fix": "prettier --write . && eslint . --fix",
     "release": "zotero-plugin release",
     "test": "zotero-plugin test",
-    "test:seam1": "vitest run test/seam1",
+    "test:unit": "vitest run test/unit",
     "test:e2e": "node scripts/e2e.mjs",
-    "test:all": "npm run test:seam1 && npm run test:e2e",
+    "test:all": "npm run test:unit && npm run test:e2e",
     "sync:katex": "node scripts/sync-katex.mjs",
     "update-deps": "npm update --save"
   },

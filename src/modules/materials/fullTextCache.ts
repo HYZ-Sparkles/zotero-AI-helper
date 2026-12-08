@@ -65,19 +65,57 @@ interface PdfViewerWindow {
   PDFViewerApplication?: { pdfDocument?: PdfDocumentLike };
 }
 
+/** 阅读器上可能挂 pdf.js 的两层窗口；`_internalReader._primaryView` 是 Zotero 10 的位置。 */
+interface ReaderPdfHost {
+  _iframeWindow?: PdfViewerWindow | null;
+  _internalReader?: {
+    _primaryView?: { _iframeWindow?: PdfViewerWindow | null } | null;
+  } | null;
+}
+
+/** 跨 compartment 取回的值带 Xray 包装，原型上的方法在包装上不可见。 */
+function unwrapped<T>(value: T): T {
+  return ((value as { wrappedJSObject?: T } | null)?.wrappedJSObject ??
+    value) as T;
+}
+
 /**
- * 主窗口当前阅读器的内层 `pdfDocument`；不在阅读器或阅读器尚未就绪时为 null。
+ * 阅读器的内层 `pdfDocument`；阅读器尚未就绪时为 null。全文提取与划选入口共用这一份。
+ * 内层位置与页对象的 Xray 见 docs/agents/zotero-host-constraints.md「Reader 内层 pdfDocument」。
  */
+export function pdfDocumentOfReader(
+  reader: _ZoteroTypes.ReaderInstance | null | undefined,
+): PdfDocumentLike | null {
+  const host = reader as unknown as ReaderPdfHost | null | undefined;
+  const pdfDocument =
+    host?._iframeWindow?.PDFViewerApplication?.pdfDocument ??
+    host?._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication
+      ?.pdfDocument ??
+    null;
+  if (!pdfDocument) {
+    return null;
+  }
+  return {
+    numPages: pdfDocument.numPages,
+    async getPage(pageNumber: number) {
+      const page = unwrapped(await pdfDocument.getPage(pageNumber));
+      return {
+        async getTextContent() {
+          const content = await page.getTextContent();
+          return { items: [...(content.items ?? [])] };
+        },
+      };
+    },
+  };
+}
+
+/** 主窗口当前阅读器的内层 `pdfDocument`；不在阅读器 tab 时为 null。 */
 export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
   const tabs = (win as unknown as ReaderTabHost | null)?.Zotero_Tabs;
   if (!tabs?.selectedID || tabs.selectedType !== "reader") {
     return null;
   }
-  const reader = Zotero.Reader.getByTabID(tabs.selectedID);
-  return (
-    (reader?._iframeWindow as PdfViewerWindow | undefined)?.PDFViewerApplication
-      ?.pdfDocument ?? null
-  );
+  return pdfDocumentOfReader(Zotero.Reader.getByTabID(tabs.selectedID));
 }
 
 /**

@@ -40,13 +40,13 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 ## 仓库 guardrails
 
 - 提交检查：`.githooks/pre-commit` 拒绝冲突标记、空白错误和未列入白名单的二进制文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
-- PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:seam1`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。
+- PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:unit`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。
 - 提交检查（格式）：`.githooks/pre-commit` 对暂存文件跑 `prettier --check`；失败时用 `npx prettier --write <file>` 修好再 `git add`。
 - 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉。
 - 提交检查（术语）：`.githooks/pre-commit` 与 `lint:check` 都跑 `npm run check-terms`，从 `GLOSSARY.md` 的 `_避免_` 派生禁词，只扫 `src` / `test` 的注释与标识符、`docs` 与本文件；**新增术语只改 `GLOSSARY.md`**。用户可见文案不归它管。
 - push 检查：`.githooks/pre-push` 跑 `npm run build`，不通过拒绝 push；绕过用 `git push --no-verify` 并在 PR 正文写明理由。
-- 类型检查：`lint:check` 含 `tsc -p tsconfig.test.json`，覆盖 `test/seam1`。
-- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、Zotero API 或布局的改动另需真机证据。
+- 类型检查：`lint:check` 含 `tsc -p tsconfig.test.json`，覆盖 `test/` 全部（unit、e2e、e2e 重启）。
+- 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、Zotero API 或布局的改动另需 CI e2e 通过。
 - 内测期数据策略：当前为内测版，不做数据向下兼容——遗留格式（旧 schema 版本、废弃字段、迁移代码）用最简方式直接改掉，不写兼容分支。
 
 ## 子代理委派

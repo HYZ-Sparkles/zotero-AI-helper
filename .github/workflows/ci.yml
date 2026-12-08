@@ -34,7 +34,7 @@ jobs:
         run: npm run lint:check
 
       - name: Run request pipeline tests
-        run: npm run test:seam1
+        run: npm run test:unit
 
       - name: Build and typecheck
         run: npm run build
