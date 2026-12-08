@@ -70,15 +70,15 @@ export default zotero({
       },
     },
     {
-      files: ["test/zotero/**/*.ts", "test/restart/**/*.ts"],
-      ignores: ["test/zotero/harness.ts"],
+      files: ["test/e2e/**/*.ts", "test/e2e-restart/**/*.ts"],
+      ignores: ["test/e2e/harness.ts"],
       rules: {
         "no-restricted-syntax": [
           "error",
           {
             selector: "FunctionDeclaration[id.name='until']",
             message:
-              "e2e 的等待统一用 `test/zotero/harness` 的 `until`：超时预算用 `timeoutMs` 显式传，不要本地复制一份。",
+              "e2e 的等待统一用 `test/e2e/harness` 的 `until`：超时预算用 `timeoutMs` 显式传，不要本地复制一份。",
           },
         ],
       },

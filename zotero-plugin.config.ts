@@ -56,7 +56,7 @@ export default defineConfig({
   },
 
   test: {
-    entries: restartPhase ? ["test/restart"] : ["test/zotero"],
+    entries: restartPhase ? ["test/e2e-restart"] : ["test/e2e"],
     waitForPlugin: `() => Zotero.${pkg.config.addonInstance}.data.initialized`,
     watch: false,
     headless: false,

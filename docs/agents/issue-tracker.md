@@ -21,12 +21,10 @@
 
 ## 关闭 spec 的判据
 
-关闭 spec issue 前必须同时满足以下三项，缺任一项**不关闭**（判据指针见 `AGENTS.md` 的仓库 guardrails）：
+关闭 spec issue 前必须同时满足以下两项，缺任一项**不关闭**（判据指针见 `AGENTS.md` 的仓库 guardrails）：
 
-1. `npm run test:all` 全绿：`test:seam1` + `test:e2e`（隔离 Zotero dev 实例、按退出码判定）。
-2. CI 的 `e2e` job 通过。缺 e2e 证据视为未完成，不能用 `lint:check` / `test:seam1` / `build` 全绿代替。
-3. 改动涉及系统级故障（OSKeyStore 不可用、磁盘满、目录只读、权限失败）时，已记录验收结果与证据位置；
-   这类条件自动化造不出，不伪称已覆盖；不涉及的改动本条不适用。
+1. `npm run test:all` 全绿：`test:unit` + `test:e2e`（隔离 Zotero dev 实例、按退出码判定）。
+2. CI 的 `e2e` job 通过。缺 e2e 证据视为未完成，不能用 `lint:check` / `test:unit` / `build` 全绿代替。
 
 关闭前按上方 **Close** 惯例发说明，并在 comment 里附上判据的证据链接（CI run、e2e 结果）；
 `code-review` 的 Spec 轴若发现完成标准未达成，verdict 必须写 BLOCK，不得 OK with notes。

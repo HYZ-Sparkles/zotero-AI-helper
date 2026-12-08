@@ -1,5 +1,5 @@
 // e2e 假 OpenAI 兼容服务的应答契约：脚本侧（scripts/e2e.mjs）按它应答，
-// 测试侧（test/zotero/fakeServer.test.ts）按同一份断言，两边不各写一遍字面量。
+// 测试侧（test/e2e/fakeServer.test.ts）按同一份断言，两边不各写一遍字面量。
 
 /** `GET /v1/models` 的清单，字段形状对齐产品侧 `parseModelList` 读的 `payload.data[]`。 */
 export const MODEL_LIST_DATA = [

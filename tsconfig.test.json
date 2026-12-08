@@ -7,9 +7,9 @@
   "include": [
     "src",
     "typings",
-    "test/seam1",
-    "test/zotero",
-    "test/restart",
+    "test/unit",
+    "test/e2e",
+    "test/e2e-restart",
     "scripts/check-terms",
     "scripts/answerServerFixtures.mjs",
     "scripts/answerServerPort.mjs",
