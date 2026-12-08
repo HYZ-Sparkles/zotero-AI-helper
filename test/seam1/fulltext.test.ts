@@ -30,9 +30,15 @@ const PAGE_2_SENTENCE =
   "SEAM2-FULLTEXT-7Q 第二页正文：注意力机制最早由机器翻译引入。";
 const PAGE_3_SENTENCE = "第三页正文：随后扩展到视觉与语音任务。";
 const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
+const CROSS_PAGE_SELECTED_TEXT =
+  "注意力机制是一种加权求和方法。随后扩展到视觉与语音任务。";
 
 function answered(content = "第二页讲的是机器翻译。") {
   return () => scriptedSSE([sseData(answerChunk(content)), DONE]);
+}
+
+function occurrencesOf(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1;
 }
 
 function fullTextOf(
@@ -166,6 +172,34 @@ describe("携带全文进入前部 system", () => {
     expect(user.content).toContain(SELECTED_TEXT);
     expect(user.content).not.toContain("第 2 页全文");
     expect(user.content).not.toContain(PAGE_2_SENTENCE);
+  });
+
+  it("跨页选中文字 + 携带全文时，两页的页文本都只在全文里出现一次", async () => {
+    const recorded = recordTransport(answered());
+    await runAsk({
+      transport: recorded.transport,
+      conversation: emptyConversation({ carryFullText: true }),
+      attachment: attachment(),
+      question: "这两页在整篇里起什么作用？",
+      material: {
+        selection: { text: CROSS_PAGE_SELECTED_TEXT, pageNumbers: [2, 3] },
+        imageHashes: [],
+        carryFullText: true,
+      },
+      pageTexts: { 2: PAGE_2_SENTENCE, 3: PAGE_3_SENTENCE },
+    });
+
+    const [system, user] = recorded.requests[0].body.messages;
+    expect(system.content).toContain(PAGE_2_SENTENCE);
+    expect(system.content).toContain(PAGE_3_SENTENCE);
+    expect(user.content).toContain("第 2、3 页选中文字");
+    expect(user.content).toContain(CROSS_PAGE_SELECTED_TEXT);
+    expect(user.content).not.toContain("第 2 页全文");
+    expect(user.content).not.toContain("第 3 页全文");
+
+    const request = JSON.stringify(recorded.requests[0].body);
+    expect(occurrencesOf(request, PAGE_2_SENTENCE)).toBe(1);
+    expect(occurrencesOf(request, PAGE_3_SENTENCE)).toBe(1);
   });
 
   it("先前的提问按各自记录的材料回放：早先的选中文字页文本仍在 user 消息里", async () => {
