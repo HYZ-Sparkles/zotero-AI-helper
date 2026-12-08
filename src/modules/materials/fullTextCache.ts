@@ -65,19 +65,51 @@ interface PdfViewerWindow {
   PDFViewerApplication?: { pdfDocument?: PdfDocumentLike };
 }
 
+interface ReaderLike {
+  _iframeWindow?: PdfViewerWindow | null;
+  _internalReader?: {
+    _primaryView?: { _iframeWindow?: PdfViewerWindow | null } | null;
+  } | null;
+}
+
+/** 跨 compartment 取回的值带 Xray 包装，原型上的方法在包装上不可见。 */
+function unwrapped<T>(value: T): T {
+  return ((value as { wrappedJSObject?: T } | null)?.wrappedJSObject ??
+    value) as T;
+}
+
 /**
  * 主窗口当前阅读器的内层 `pdfDocument`；不在阅读器或阅读器尚未就绪时为 null。
+ * 内层位置与页对象的 Xray 见 docs/agents/zotero-host-constraints.md「Reader 内层 pdfDocument」。
  */
 export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
   const tabs = (win as unknown as ReaderTabHost | null)?.Zotero_Tabs;
   if (!tabs?.selectedID || tabs.selectedType !== "reader") {
     return null;
   }
-  const reader = Zotero.Reader.getByTabID(tabs.selectedID);
-  return (
-    (reader?._iframeWindow as PdfViewerWindow | undefined)?.PDFViewerApplication
-      ?.pdfDocument ?? null
-  );
+  const reader = Zotero.Reader.getByTabID(
+    tabs.selectedID,
+  ) as unknown as ReaderLike;
+  const pdfDocument =
+    reader?._iframeWindow?.PDFViewerApplication?.pdfDocument ??
+    reader?._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication
+      ?.pdfDocument ??
+    null;
+  if (!pdfDocument) {
+    return null;
+  }
+  return {
+    numPages: pdfDocument.numPages,
+    async getPage(pageNumber: number) {
+      const page = unwrapped(await pdfDocument.getPage(pageNumber));
+      return {
+        async getTextContent() {
+          const content = await page.getTextContent();
+          return { items: [...(content.items ?? [])] };
+        },
+      };
+    },
+  };
 }
 
 /**

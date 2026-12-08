@@ -53,3 +53,11 @@
 - **规避**：`readerSection.ts#applyNoCollapse` 只写 `no-collapse="true"`（Zotero 自带的 `section.collapsible = false` 等价，写的是 `"false"`），不要手动给 `.twisty` 打 `hidden`。
 - **守卫**：`test/zotero/header-entry.test.ts` 断言挂载后 `twisty.hidden === true`，并在真实 section 上复跑 `applyNoCollapse` 后同步断言箭头仍隐藏——手动打 `hidden` 的写法会在这一步立刻复现。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
+
+## Reader 内层 pdfDocument
+
+- **症状**：携带全文永远打不开，只提示「扫描版 PDF 没有可提取的文字」；`readerPdfDocument` 返回 null，或取到文档但页文本恒为空。
+- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/reader.js:2635` 自己也是经 `_internalReader._primaryView._iframeWindow.PDFViewerApplication` 取 pdf.js 视图——PDF.js 跑在阅读器 app 的 `#primary-view` 嵌套 iframe 里，`reader._iframeWindow`（`reader.html`）上没有 `PDFViewerApplication`。`resource/reader/pdf/web/viewer.mjs:19988` 把它写成窗口上的普通 expando；`getPage()` 返回的页对象跨 compartment 回来时带 Xray 包装，原型上的 `getTextContent` 在包装上不可见（真机：`page.getTextContent === undefined`、`page.wrappedJSObject.getTextContent` 是函数），`getPageText` 的 `catch` 把 `TypeError` 静默吞掉。另有一条时序坑：阅读器刚打开、`webviewerloaded` 还没触发时 `PDFViewerApplication` 也是 undefined，症状相同。
+- **规避**：`fullTextCache.ts#readerPdfDocument` 先取 `_iframeWindow`，再取 `_internalReader._primaryView._iframeWindow`；页对象用 `wrappedJSObject` 解包，由同一函数包一层 `getTextContent`（`pageText.ts` / `extractFullText` / 缓存 / 开关零改动）。
+- **守卫**：`test/zotero/fulltextReader.test.ts`（真实阅读器上三条：标记句回答、`getPage` 计数、纯图片页拒绝）。
+- **版本**：本地与 CI 同版本（10.0.10）复现。
