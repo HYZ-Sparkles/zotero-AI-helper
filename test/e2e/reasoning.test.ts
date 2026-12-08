@@ -1,5 +1,6 @@
 // e2e S2-1.1b：真实 Zotero 里的思考过程条折叠与状态行（两类 reasoning、停止、usage 时序与缺失降级）。
-// 真实重启、真实模型服务返回的 reasoning 时序无法自动化，靠 `npm start` 人工检验。
+// 真实流里的 reasoning 时序由 `test/e2e/fakeServer.test.ts`「S2-1.1b 真实流里的思考过程条」覆盖，
+// 重启后思考过程仍在没有独立用例，读回由本文件的「S2-1.1b 思考过程随回答持久化」覆盖。
 import type {
   AnswerTurn,
   Conversation,

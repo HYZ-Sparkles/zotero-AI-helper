@@ -1,5 +1,7 @@
 // e2e S2-5.4 / S2-10.1：真实 Zotero 里的对话持久化（重启前后的读回、损坏隔离、永久删除清理）。
-// 重启本身与真实 PDF 附件切换/重建用 `npm start` 人工检验。
+// 真进程重启由 `test/e2e-restart/restart.test.ts`「S2-5.1 / 5.4 / 8.5 重启后恢复」覆盖，
+// 交接状态由 `test/e2e/twoPhaseHandoff.test.ts`「S2-5.1 / 5.4 / 8.5 两阶段重启的阶段 A：交接状态」写出，
+// 跨 PDF 附件隔离由本文件与重启阶段的「S2-5.4 另一个 PDF 附件看不到这段对话」两侧各锁一次。
 import { cleanupDeletedAttachmentConversations } from "../../src/modules/conversation/attachmentKey";
 import { CONVERSATION_SCHEMA_VERSION } from "../../src/modules/conversation/schema";
 import type {

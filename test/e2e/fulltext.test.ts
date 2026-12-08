@@ -1,6 +1,6 @@
 // e2e S2-4：真实 Zotero 里的携带全文开关、全文落盘与扫描版拒绝的开关注册点。
-// 真实 Reader 其他页的测试句子被发送、重启后不重复提取、扫描版真实 PDF 的拒绝提示
-// 用 `npm start` 人工检验。
+// 真实阅读器的页文本提取、缓存不重提与纯图片页拒绝由 `test/e2e/fulltextReader.test.ts`
+// 「S2-1.3 / 4.1 / 4.2 真实阅读器的携带全文」覆盖。
 import type {
   Conversation,
   ConversationDocument,

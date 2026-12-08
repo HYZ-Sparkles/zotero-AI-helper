@@ -1,5 +1,7 @@
 // e2e S2-7：真实 Zotero 内验证「已添加」与「添加模型」两个内部视图、拉取、勾选添加、
-// 拉取不覆盖与测试默认模型的就近反馈。真实偏好面板渲染与密钥库故障靠 `npm start` 人工检验。
+// 拉取不覆盖与测试默认模型的就近反馈。真实偏好面板窗口由 `test/e2e/prefs-window.test.ts`
+// 「S2-7 真实偏好面板窗口里的供应商配置」覆盖，密钥库不可用由 `test/e2e/storage-faults.test.ts`
+// 「S2-5.3 密钥落盘原文与密钥库不可用（US 25–26）」覆盖。
 import {
   ADD_MODELS_ID,
   MODEL_TEST_STATUS_ID,

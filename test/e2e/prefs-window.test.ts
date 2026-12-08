@@ -1204,8 +1204,8 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     );
     const utils = (win as any).windowUtils;
     expect(utils, "Zotero 主窗口没有 windowUtils").to.exist;
-    // 部分构建缺 windowUtils.sendMouseEvent（Zotero 差异，非插件 API）：
-    // 能力检测后跳过，Zotero 机制证据只能由 `npm start` 人工检验承载。
+    // 部分构建缺 windowUtils.sendMouseEvent（Zotero 差异，非插件 API）：能力检测后跳过，
+    // 这些构建上的可信指针路径没有覆盖。
     if (typeof utils.sendMouseEvent !== "function") {
       this.skip();
     }

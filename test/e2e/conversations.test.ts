@@ -1,5 +1,7 @@
 // e2e S2-6：对话列表 popover、快捷命令识别与按 PDF 附件 key 落盘的模型记忆。
-// 真实点击 header 标题/加号、流式中新建的停止落盘与重启用 `npm start` 人工检验。
+// 真实点击 header 标题与加号由 `test/e2e/header-entry.test.ts`「S2-6.3 / 9.2 section 头部的入口」与
+// `test/e2e/layout-entries.test.ts`「S2-6.1 / 6.2 header 加号与 /new 一致，空新建无操作」覆盖；
+// 真进程重启由 `test/e2e-restart/restart.test.ts`「S2-5.1 / 5.4 / 8.5 重启后恢复」覆盖。
 import {
   newConversation,
   rename,

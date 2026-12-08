@@ -1,5 +1,7 @@
 // e2e S2-8：真实 Zotero 里的图片压缩、图片区落盘与输入区粘贴 / 选图。
-// 真实系统粘贴板、文件选择对话框、重启后的界面恢复用 `npm start` 人工检验。
+// 真实系统剪贴板与真 `ClipboardEvent` 由 `test/e2e/inputEvents.test.ts`「S2-8.1 真实剪贴板与粘贴」覆盖，
+// 重启后图片恢复由 `test/e2e-restart/restart.test.ts`「S2-8.5 重启后图片恢复」覆盖；
+// 系统文件选择对话框本身不打开（只断言按钮开的是支持多选的图片 `input`）。
 import { addImageRefs } from "../../src/modules/conversation/service";
 import type { ConversationDocument } from "../../src/modules/conversation/schema";
 import {

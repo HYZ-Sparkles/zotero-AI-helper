@@ -1,4 +1,6 @@
-// e2e S2-5.3 / S2-7.3 / S2-7.6：真实 Zotero 内的供应商配置、默认模型、回退与密钥落盘。重启与密钥库故障靠 `npm start` 人工检验。
+// e2e S2-5.3 / S2-7.3 / S2-7.6：真实 Zotero 内的供应商配置、默认模型、回退与密钥落盘。
+// 重启后恢复由 `test/e2e-restart/restart.test.ts`「S2-5.1 / 5.4 / 8.5 重启后恢复」覆盖，
+// 密钥库不可用由 `test/e2e/storage-faults.test.ts`「S2-5.3 密钥落盘原文与密钥库不可用（US 25–26）」覆盖。
 import {
   createModel,
   createProfile,

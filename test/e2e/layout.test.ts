@@ -1,5 +1,6 @@
 // e2e S2-9：在真实 Zotero 主窗口里量 320 / 372 / 620 三档布局、跟随与键盘行为。
-// 视觉、动效、reduced-motion 与 header 换行靠 `npm start` 人工检验。
+// reduced-motion 由 `test/e2e/inputEvents.test.ts`「S2-9.5 强制 reduced-motion 后的回到最新」覆盖；
+// 像素级视觉、动效手感与 header 换行不作验收口径。
 import { createComposer } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";

@@ -1,5 +1,6 @@
 // Q1 验收：AI Helper section 的滚动链隔离与高度撑满；合成 WheelEvent 不触发浏览器
-// 默认滚动链，Zotero 的 scrollTop 断言仅作回归保护，真实滚轮手感靠 `npm start` 人工检验。
+// 默认滚动链，Zotero 的 scrollTop 断言仅作回归保护，可信滚轮由 `test/e2e/inputEvents.test.ts`
+// 「S2-9.4 / 9.5 可信滚轮下的滚动隔离」覆盖。
 import { createThread } from "../../src/modules/ui/thread";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";

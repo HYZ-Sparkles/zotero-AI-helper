@@ -1,5 +1,6 @@
 // e2e S2-2.3：真实 Zotero 主窗口里的输入草稿选中文字 chip、材料条与提问材料。
-// 收起侧边栏后展开、输入框聚焦、真实划选、流式中划选与重启恢复靠 `npm start` 人工检验。
+// 收起后展开、输入区聚焦、真实划选与流式中再次划选由 `test/e2e/selectionChain.test.ts`
+// 「S2-2.1–2.6 / 1.2 划选「问 AI」全链路」覆盖。
 import {
   createSelectionMaterial,
   selectionQuestionMaterial,

@@ -1,5 +1,7 @@
 // e2e S2-6.4 / S2-6.5 / S2-6.6 / S2-10.1：真实 Zotero 里的对话回收站、数据清理与损坏恢复。
-// 磁盘满 / 权限失败 / OSKeyStore 不可用无法稳定制造，用 `npm start` 人工检验。
+// 磁盘满、权限失败与密钥库不可用由 `test/e2e/storage-faults.test.ts`
+// 「S2-10 / US 50 写盘失败只出一次可读提示，技术细节只进日志」与
+// 「S2-5.3 密钥落盘原文与密钥库不可用（US 25–26）」覆盖。
 import { cleanupDeletedAttachmentConversations } from "../../src/modules/conversation/attachmentKey";
 import type {
   AnswerTurn,

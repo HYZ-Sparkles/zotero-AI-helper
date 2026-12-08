@@ -1,5 +1,5 @@
-// e2e S2-6.7：清空全部对话后已挂载的侧边栏回到空状态，后续写盘不再把已删对话写回。
-// 真实重启后的现场核对用 `npm start` 人工检验（偏好面板的清空入口已由 #29 移除）。
+// e2e：清空全部对话后已挂载的侧边栏回到空状态，后续写盘不再把已删对话写回。
+// 清空入口已由 #29 从偏好面板移除，它不存在由 `test/e2e/prefs-window.test.ts`「单页无编号无引导」断言。
 import type {
   AnswerTurn,
   Conversation,
@@ -87,7 +87,7 @@ function documentOf(item: Conversation): ConversationDocument {
   };
 }
 
-describe("S2-6.7 清空全部对话后的侧边栏", function () {
+describe("清空全部对话后的侧边栏", function () {
   this.timeout(30000);
 
   let win: any;

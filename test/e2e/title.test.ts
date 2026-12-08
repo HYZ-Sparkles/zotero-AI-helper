@@ -1,5 +1,6 @@
 // e2e：真实 Zotero 里的 AI 标题请求与落地（成功、失败、手动改名竞态、落盘读回）。
-// 重启后标题仍在与真实 header/列表刷新靠 `npm start` 人工检验。
+// 读回后标题仍在由 `test/e2e/conversations.test.ts`「S2-5.1 模型记忆随 PDF 附件文件恢复（重启前状态）」覆盖，
+// 真实点击标题打开列表由 `test/e2e/header-entry.test.ts`「S2-6.3 / 9.2 section 头部的入口」覆盖。
 import {
   ask,
   applyAiTitle,
