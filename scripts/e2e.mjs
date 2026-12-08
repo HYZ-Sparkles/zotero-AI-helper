@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -31,6 +32,18 @@ import {
   selectionAnswerChunks,
 } from "./answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
+import {
+  RESTART_HANDOFF_DIR,
+  RESTART_HANDOFF_FILE,
+  RESTART_PHASE_A,
+  RESTART_PHASE_B,
+  RESTART_PHASE_ENV,
+} from "./restartHandoff.mjs";
+import {
+  clearPhaseSnapshot,
+  PHASE_SNAPSHOT_DIR,
+  snapshotTesterState,
+} from "./restartPhase.mjs";
 
 const COMPLETION_MARK = "Test run completed";
 const COMPLETION_COUNTS =
@@ -39,7 +52,11 @@ const INSTALL_MARK = "as a temporary add-on";
 const TEST_OUTPUT_MARK = /→|✔|✖/;
 const TAIL_LINES = 30;
 const SHUTDOWN_POLL_MS = 2000;
+// 每个阶段各算一份：阶段 A 跑现有套件，阶段 B 只跑重启用例。
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** 两阶段重启：阶段 A 写交接状态并快照，阶段 B 读回并断言重启后恢复。 */
+const PHASES = [{ name: RESTART_PHASE_A }, { name: RESTART_PHASE_B }];
 // Zotero 退出时写这个文件；scaffold 只在 tester 窗口回传结果后才收工，
 // 所以它的 mtime 是「Zotero 已经不在了、但结果永远不会来」的唯一外部信号。
 const SHUTDOWN_TIME_FILE = resolve(
@@ -408,114 +425,118 @@ if (bin) {
   env.ZOTERO_PLUGIN_ZOTERO_BIN_PATH = bin;
 }
 
-const timeoutMs = Number(process.env.ZAH_E2E_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
+/** 每个阶段各自计时：到点只杀掉当前阶段的进程树。 */
+const phaseTimeoutMs =
+  Number(process.env.ZAH_E2E_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
 const startedAt = Date.now();
-const shutdownMtimeAtStart = mtimeOrZero(SHUTDOWN_TIME_FILE);
+const phaseResults = [];
+const handoffFile = resolve(RESTART_HANDOFF_DIR, RESTART_HANDOFF_FILE);
 
-let buffer = "";
-let pendingLine = "";
-let installed = false;
-let firstTestOutputAt;
-let settled = false;
-let timeoutTimer;
-let pollTimer;
+// 当前阶段的状态：输出缓冲、计数与退出时间基线都由它持有，阶段之间不继承。
+let phase = null;
+let answerServer = null;
 
-const answerServer = startAnswerServer((error) => {
-  fail([
-    `e2e: 本地应答服务无法监听 127.0.0.1:${ANSWER_SERVER_PORT}：${error.message}`,
-  ]);
-});
-
-const child = spawn("npm test", {
-  env,
-  shell: true,
-  stdio: ["inherit", "pipe", "pipe"],
-  // 非 Windows 走独立进程组，保底退出时整组杀掉，不留下 npm / Zotero。
-  detached: process.platform !== "win32",
-});
-
-function elapsedMs() {
+function totalElapsedMs() {
   return Date.now() - startedAt;
 }
 
-function scanLine(line) {
+function scanLine(state, line) {
   if (line.includes(INSTALL_MARK)) {
-    installed = true;
+    state.installed = true;
   } else if (
-    installed &&
-    firstTestOutputAt === undefined &&
+    state.installed &&
+    state.firstTestOutputAt === undefined &&
     TEST_OUTPUT_MARK.test(line)
   ) {
     // scaffold 装完 addon 才打开 tester 窗口，其后首个 mocha 标记行即首条用例输出。
-    firstTestOutputAt = elapsedMs();
+    state.firstTestOutputAt = Date.now() - state.startedAt;
   }
 }
 
-function record(target, chunk) {
+function record(state, target, chunk) {
   target.write(chunk);
   const text = chunk.toString("utf8");
-  buffer += text;
-  pendingLine += text;
-  const lines = pendingLine.split("\n");
-  pendingLine = lines.pop() ?? "";
-  for (const line of lines) scanLine(line);
+  state.buffer += text;
+  state.pendingLine += text;
+  const lines = state.pendingLine.split("\n");
+  state.pendingLine = lines.pop() ?? "";
+  for (const line of lines) scanLine(state, line);
 }
 
-function tailText() {
-  return buffer.split("\n").slice(-TAIL_LINES).join("\n");
+function tailText(state) {
+  return state.buffer.split("\n").slice(-TAIL_LINES).join("\n");
 }
 
-function reportFirstTestOutput() {
-  if (firstTestOutputAt === undefined) {
+function reportFirstTestOutput(state) {
+  if (state.firstTestOutputAt === undefined) {
     console.log(
-      `e2e: 首条用例输出未出现（已运行 ${Math.round(elapsedMs() / 1000)} 秒）`,
+      `e2e: 阶段 ${state.name} 的首条用例输出未出现（已运行 ${Math.round(
+        (Date.now() - state.startedAt) / 1000,
+      )} 秒）`,
     );
   } else {
     console.log(
-      `e2e: 首条用例输出在启动后 ${(firstTestOutputAt / 1000).toFixed(1)} 秒`,
+      `e2e: 阶段 ${state.name} 的首条用例输出在启动后 ${(
+        state.firstTestOutputAt / 1000
+      ).toFixed(1)} 秒`,
     );
   }
 }
 
-function testCounts() {
-  const match = buffer.match(COMPLETION_COUNTS);
+function testCounts(state) {
+  const match = state.buffer.match(COMPLETION_COUNTS);
   return {
     passed: match ? Number(match[1]) : 0,
     failedCount: match?.[2] ? Number(match[2]) : 0,
   };
 }
 
-function failedLines() {
-  return buffer
+function failedLines(state) {
+  return state.buffer
     .split("\n")
     .map((line) => line.trimStart())
     .filter((line) => line.startsWith("✖"));
 }
 
-// 写不进去只打日志：结果文件是给人/agent 看的，不该改掉测试本身的退出码。
-function writeResult(ok) {
-  const { passed } = testCounts();
-  const result = {
+function phaseResult(state, ok) {
+  const { passed } = testCounts(state);
+  return {
+    name: state.name,
     ok,
     passed,
-    failed: failedLines(),
-    elapsedMs: elapsedMs(),
-    firstTestOutputMs: firstTestOutputAt ?? null,
+    failed: failedLines(state),
+    elapsedMs: Date.now() - state.startedAt,
+    firstTestOutputMs: state.firstTestOutputAt ?? null,
+  };
+}
+
+// 写不进去只打日志：结果文件是给人/agent 看的，不该改掉测试本身的退出码。
+function writeResult(ok) {
+  const result = {
+    ok,
+    passed: phaseResults.reduce((sum, entry) => sum + entry.passed, 0),
+    failed: phaseResults.flatMap((entry) => entry.failed),
+    elapsedMs: totalElapsedMs(),
+    firstTestOutputMs: phaseResults[0]?.firstTestOutputMs ?? null,
     finishedAt: new Date().toISOString(),
+    phases: phaseResults,
   };
   try {
     mkdirSync(dirname(RESULT_FILE), { recursive: true });
     writeFileSync(RESULT_FILE, `${JSON.stringify(result, null, 2)}\n`);
     const seconds = (result.elapsedMs / 1000).toFixed(1);
+    const counts = phaseResults
+      .map((entry) => `${entry.name}: ${entry.passed} passed`)
+      .join(" / ");
     console.log(
-      `e2e: 结果写入 .e2e/last-run.json（${passed} passed, ${seconds} 秒）`,
+      `e2e: 结果写入 .e2e/last-run.json（${counts}，共 ${seconds} 秒）`,
     );
   } catch (error) {
     console.log(`e2e: 写 .e2e/last-run.json 失败：${error.message}`);
   }
 }
 
-function killTree() {
+function killTree(child) {
   if (child.pid === undefined) return;
   if (child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32") {
@@ -532,79 +553,182 @@ function killTree() {
 }
 
 function fail(diagnostic) {
-  if (settled) return;
-  settled = true;
-  clearTimeout(timeoutTimer);
-  clearTimeout(pollTimer);
   for (const line of diagnostic) console.log(line);
-  console.log(`e2e: 最后 ${TAIL_LINES} 行输出：`);
-  console.log(tailText());
-  reportFirstTestOutput();
+  if (phase) {
+    console.log(`e2e: 阶段 ${phase.name} 的最后 ${TAIL_LINES} 行输出：`);
+    console.log(tailText(phase));
+    reportFirstTestOutput(phase);
+  }
   writeResult(false);
-  killTree();
-  answerServer.close();
+  answerServer?.close();
   process.exit(1);
 }
 
 // scaffold 每次跑测试都 emptyDir 清空 profile，文件消失（mtime 0）属正常，
-// 只有它重新出现才说明 Zotero 真的退出过。
-function shutdownTimeChange() {
+// 只有它重新出现才说明 Zotero 真的退出过。基线按阶段重取；
+// 阶段 B 单跑时 profile 来自快照，写入时间可能比基线更早，所以只认「比基线新」。
+function shutdownTimeChange(state) {
   const mtime = mtimeOrZero(SHUTDOWN_TIME_FILE);
-  if (mtime === 0 || mtime === shutdownMtimeAtStart) return undefined;
+  if (mtime === 0 || mtime <= state.shutdownMtimeAtStart) return undefined;
   return mtime;
 }
 
-function selfQuitDiagnostic(mtime) {
+function selfQuitDiagnostic(state, mtime) {
   return [
-    `e2e: Zotero 已自行退出：${SHUTDOWN_TIME_FILE} 的写入时间从 ${formatMtime(
-      shutdownMtimeAtStart,
+    `e2e: 阶段 ${state.name}：Zotero 已自行退出：${SHUTDOWN_TIME_FILE} 的写入时间从 ${formatMtime(
+      state.shutdownMtimeAtStart,
     )} 变为 ${new Date(mtime).toLocaleString()}，但输出里没有「${COMPLETION_MARK}」。`,
     "e2e: tester 等待 Zotero.ZoteroAIHelper.data.initialized 最多 10 秒，超时后 bootstrap 调 Zotero.Utilities.Internal.quit(0) 自退；scaffold 察觉不到就会一直等结果。",
     "e2e: Zotero 刚升级、或测试数据目录需要升级时，首跑可能这样；重跑一次通常就正常。",
   ];
 }
 
-function pollShutdown() {
-  const mtime = shutdownTimeChange();
-  if (mtime !== undefined && !buffer.includes(COMPLETION_MARK)) {
-    fail(selfQuitDiagnostic(mtime));
-  }
-  if (!settled) pollTimer = setTimeout(pollShutdown, SHUTDOWN_POLL_MS);
+/** 跑一个阶段的 `npm test`；成功时 resolve 该阶段的结果，失败时带着诊断信息 resolve。 */
+function runPhase(state) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timeoutTimer;
+    let pollTimer;
+
+    const finish = (outcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutTimer);
+      clearTimeout(pollTimer);
+      resolve(outcome);
+    };
+
+    const failWith = (diagnostic) => {
+      const result = phaseResult(state, false);
+      killTree(child);
+      finish({ ok: false, result, diagnostic });
+    };
+
+    const child = spawn("npm test", {
+      // 每次 spawn 一个新进程，`zotero-plugin.config.ts` 因此读到本阶段的 test.entries。
+      env: { ...env, [RESTART_PHASE_ENV]: state.name },
+      shell: true,
+      stdio: ["inherit", "pipe", "pipe"],
+      // 非 Windows 走独立进程组，保底退出时整组杀掉，不留下 npm / Zotero。
+      detached: process.platform !== "win32",
+    });
+
+    child.stdout.on("data", (chunk) => record(state, process.stdout, chunk));
+    child.stderr.on("data", (chunk) => record(state, process.stderr, chunk));
+
+    child.on("error", (error) => {
+      failWith([
+        `e2e: 阶段 ${state.name}：启动 npm test 失败：${error.message}`,
+      ]);
+    });
+
+    child.on("close", (code) => {
+      if (settled) return;
+      if (state.buffer.includes(COMPLETION_MARK)) {
+        const result = phaseResult(state, testCounts(state).failedCount === 0);
+        reportFirstTestOutput(state);
+        finish({ ok: result.ok, result, diagnostic: [] });
+        return;
+      }
+      const mtime = shutdownTimeChange(state);
+      failWith(
+        mtime === undefined
+          ? [
+              `e2e: 阶段 ${state.name}：子进程以退出码 ${code} 结束，但输出里没有「${COMPLETION_MARK}」，按失败处理。`,
+            ]
+          : selfQuitDiagnostic(state, mtime),
+      );
+    });
+
+    timeoutTimer = setTimeout(() => {
+      failWith([
+        `e2e: 阶段 ${state.name} 超时：npm test 已运行 ${Math.round(
+          phaseTimeoutMs / 1000,
+        )} 秒，仍未出现「${COMPLETION_MARK}」，已杀掉整个进程树。`,
+        `e2e: 每个阶段的上限默认 10 分钟，可用 ZAH_E2E_TIMEOUT_MS 覆盖（当前 ${phaseTimeoutMs} ms）。`,
+      ]);
+    }, phaseTimeoutMs);
+
+    const poll = () => {
+      if (settled) return;
+      const mtime = shutdownTimeChange(state);
+      if (mtime !== undefined && !state.buffer.includes(COMPLETION_MARK)) {
+        failWith(selfQuitDiagnostic(state, mtime));
+        return;
+      }
+      pollTimer = setTimeout(poll, SHUTDOWN_POLL_MS);
+    };
+    poll();
+  });
 }
 
-child.stdout.on("data", (chunk) => record(process.stdout, chunk));
-child.stderr.on("data", (chunk) => record(process.stderr, chunk));
-
-child.on("error", (error) => {
-  fail([`e2e: 启动 npm test 失败：${error.message}`]);
-});
-
-child.on("close", (code) => {
-  if (settled) return;
-  clearTimeout(timeoutTimer);
-  clearTimeout(pollTimer);
-  if (buffer.includes(COMPLETION_MARK)) {
-    settled = true;
-    reportFirstTestOutput();
-    writeResult(testCounts().failedCount === 0);
-    answerServer.close();
-    process.exit(code ?? 1);
+/**
+ * 默认两阶段：阶段 A 跑现有套件并把交接状态写进阶段文件，退出后快照隔离 profile 与数据目录；
+ * 阶段 B 只跑重启用例，靠 test:init hook 把快照恢复回来。`ZAH_E2E_PHASE=a|b` 只跑一个阶段，
+ * 供迭代时省时间——阶段 B 单跑需要上一次两阶段留下的快照。
+ */
+async function main() {
+  const requested = process.env[RESTART_PHASE_ENV];
+  const selected = requested
+    ? PHASES.filter((candidate) => candidate.name === requested)
+    : PHASES;
+  if (selected.length === 0) {
+    fail([
+      `e2e: ${RESTART_PHASE_ENV}=${requested} 不是已知阶段（只能是 ${PHASES.map(
+        (candidate) => candidate.name,
+      ).join(" 或 ")}）。`,
+    ]);
+    return;
   }
-  const mtime = shutdownTimeChange();
-  fail(
-    mtime === undefined
-      ? [
-          `e2e: 子进程以退出码 ${code} 结束，但输出里没有「${COMPLETION_MARK}」，按失败处理。`,
-        ]
-      : selfQuitDiagnostic(mtime),
-  );
+
+  // 阶段 A 要跑就把旧的阶段文件与快照一律作废：阶段 A 没写出新文件时，阶段 B 必须红。
+  // 只跑阶段 B 时两者都要留着——它就是上一次两阶段留下的交接状态。
+  if (selected.some((candidate) => candidate.name === RESTART_PHASE_A)) {
+    clearPhaseSnapshot();
+    rmSync(handoffFile, { force: true });
+  }
+
+  answerServer = startAnswerServer((error) => {
+    fail([
+      `e2e: 本地应答服务无法监听 127.0.0.1:${ANSWER_SERVER_PORT}：${error.message}`,
+    ]);
+  });
+
+  for (const spec of selected) {
+    phase = {
+      name: spec.name,
+      startedAt: Date.now(),
+      buffer: "",
+      pendingLine: "",
+      installed: false,
+      firstTestOutputAt: undefined,
+      shutdownMtimeAtStart: mtimeOrZero(SHUTDOWN_TIME_FILE),
+    };
+    const outcome = await runPhase(phase);
+    phaseResults.push(outcome.result);
+    if (!outcome.ok) {
+      fail(outcome.diagnostic);
+      return;
+    }
+    if (spec.name === RESTART_PHASE_A && selected.length > 1) {
+      if (!existsSync(handoffFile)) {
+        fail([
+          `e2e: 阶段 ${RESTART_PHASE_A} 通过，但没有写出阶段文件 ${handoffFile}；阶段 ${RESTART_PHASE_B} 没有可读回的交接状态。`,
+        ]);
+        return;
+      }
+      snapshotTesterState();
+      console.log(
+        `e2e: 阶段 ${RESTART_PHASE_A} 的 profile 与数据目录已快照到 ${PHASE_SNAPSHOT_DIR}（阶段 ${RESTART_PHASE_B} 的 test:init 恢复它）`,
+      );
+    }
+  }
+
+  writeResult(true);
+  answerServer.close();
+  process.exit(0);
+}
+
+main().catch((error) => {
+  fail([`e2e: 驱动脚本异常：${error.stack ?? error.message}`]);
 });
-
-timeoutTimer = setTimeout(() => {
-  fail([
-    `e2e: 超时：npm test 已运行 ${Math.round(timeoutMs / 1000)} 秒，仍未出现「${COMPLETION_MARK}」，已杀掉整个进程树。`,
-    `e2e: 超时上限默认 10 分钟，可用 ZAH_E2E_TIMEOUT_MS 覆盖（当前 ${timeoutMs} ms）。`,
-  ]);
-}, timeoutMs);
-
-pollShutdown();

@@ -9,9 +9,11 @@
     "typings",
     "test/seam1",
     "test/zotero",
+    "test/restart",
     "scripts/check-terms",
     "scripts/answerServerFixtures.mjs",
-    "scripts/answerServerPort.mjs"
+    "scripts/answerServerPort.mjs",
+    "scripts/restartHandoff.mjs"
   ],
   "exclude": ["build", "addon"]
 }

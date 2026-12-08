@@ -70,7 +70,7 @@ export default zotero({
       },
     },
     {
-      files: ["test/zotero/**/*.ts"],
+      files: ["test/zotero/**/*.ts", "test/restart/**/*.ts"],
       ignores: ["test/zotero/harness.ts"],
       rules: {
         "no-restricted-syntax": [
