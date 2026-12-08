@@ -1,5 +1,6 @@
 // e2e：清空全部对话后已挂载的侧边栏回到空状态，后续写盘不再把已删对话写回。
-// 清空入口已由 #29 从偏好面板移除，它不存在由 `test/e2e/prefs-window.test.ts`「单页无编号无引导」断言。
+// 清空入口已由 #29 从偏好面板移除，它不存在由 `test/e2e/prefs-window.test.ts`「单页无编号无引导」断言；
+// 清空后重启读回没有用例。
 import type {
   AnswerTurn,
   Conversation,
