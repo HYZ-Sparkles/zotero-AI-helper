@@ -54,10 +54,18 @@
 - **守卫**：`test/e2e/header-entry.test.ts` 断言挂载后 `twisty.hidden === true`，并在真实 section 上复跑 `applyNoCollapse` 后同步断言箭头仍隐藏——手动打 `hidden` 的写法会在这一步立刻复现。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
+## 可信输入事件与系统剪贴板
+
+- **症状**：合成事件走不进真实输入路径——`new Event("paste")` 的 `clipboardData` 是 null；`windowUtils.sendKeyEvent` 一调就抛「不是函数」；只发一个带 `ctrlKey: true` 的 `v`，输入框里出现字面量「v」（修饰键没生效）；想把图片写进系统剪贴板再粘，写进去的剪贴板被清空。
+- **证据**（Windows 11 + 10.0.10 / Gecko 140 实测）：`win.windowUtils.sendKeyEvent` 的 `typeof` 为 `undefined`；`nsITextInputProcessor` 派发 Ctrl+V 必须先单独 `keydown` / `keyup` 一次 `Control`，否则 TIP 只看到一次普通 `v`；`new ClipboardEvent("paste", { clipboardData })` 的 init 被忽略——`event.clipboardData !== dt`、`files` 恒为 `[]`、`types` 为 `[]`（主窗口、测试页、内容 iframe 三处一致）；`navigator.clipboard.writeText` / `readText` 可写可读，但 `ClipboardItem({ "image/png" })` 的 promise resolve 而剪贴板被清空（`hasDataMatchingFlavors(["image/png"]) === false`、`read()` 返回 `[]`），`nsIClipboard.setData` 的 imgIContainer / 字符串流 / `application/x-moz-file` 路由同样写不进，同一个 transferable 同时带 text 与 png 时只留下文本 flavor。另有一条影响几何用例的事实：主窗口是 chrome 文档，`windowUtils.sendWheelEvent` 派发的滚轮在这里**不跨滚动容器链式滚动**（同一结构放进内容 iframe 才会链式滚），所以「外层不跟着滚」在本环境由 Gecko 侧保证，CSS 变异造不出红。
+- **规避**：文字走 `navigator.clipboard.writeText()` 写真系统剪贴板 + `nsITextInputProcessor` 派发可信 Ctrl+V，由平台自己发出 trusted `paste`；图片没有可用路由，走真 `ClipboardEvent` + 真 `DataTransfer`，只把 `clipboardData` 用 `Object.defineProperty` 绑到那个真 `DataTransfer` 上；滚轮用 `windowUtils.sendWheelEvent`。
+- **守卫**：`test/e2e/inputEvents.test.ts`（`S2-8.1 真实剪贴板与粘贴`、`S2-8.6 输入法组合序列`、`S2-9.4 / 9.5 可信滚轮下的滚动隔离`）。
+- **版本**：Windows 11 + 10.0.10 / Gecko 140 实测；CI（windows-latest）同版本跑同一用例。
+
 ## Reader 内层 pdfDocument
 
 - **症状**：携带全文永远打不开，只提示「扫描版 PDF 没有可提取的文字」；`readerPdfDocument` 返回 null，或取到文档但页文本恒为空。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/reader.js:2635` 自己也是经 `_internalReader._primaryView._iframeWindow.PDFViewerApplication` 取 pdf.js 视图——PDF.js 跑在阅读器 app 的 `#primary-view` 嵌套 iframe 里，`reader._iframeWindow`（`reader.html`）上没有 `PDFViewerApplication`。`resource/reader/pdf/web/viewer.mjs:19988` 把它写成窗口上的普通 expando；`getPage()` 返回的页对象跨 compartment 回来时带 Xray 包装，原型上的 `getTextContent` 在包装上不可见（真机：`page.getTextContent === undefined`、`page.wrappedJSObject.getTextContent` 是函数），`getPageText` 的 `catch` 把 `TypeError` 静默吞掉。另有一条时序坑：阅读器刚打开、`webviewerloaded` 还没触发时 `PDFViewerApplication` 也是 undefined，症状相同。
-- **规避**：`fullTextCache.ts#readerPdfDocument` 先取 `_iframeWindow`，再取 `_internalReader._primaryView._iframeWindow`；页对象用 `wrappedJSObject` 解包，由同一函数包一层 `getTextContent`（`pageText.ts` / `extractFullText` / 缓存 / 开关零改动）。
-- **守卫**：`test/e2e/fulltextReader.test.ts`（真实阅读器上三条：标记句回答、页文本提取计数、纯图片页拒绝）。
+- **规避**：`fullTextCache.ts#pdfDocumentOfReader` 先取 `_iframeWindow`，再取 `_internalReader._primaryView._iframeWindow`；页对象用 `wrappedJSObject` 解包，由同一函数包一层 `getTextContent`（`pageText.ts` / `extractFullText` / 缓存 / 开关零改动）。两个入口都委托它：`readerPdfDocument(win)` 从主窗口当前阅读器 tab 拿 reader 再转交，划选入口 `selectionEntry.ts` 直接传自己手里的 reader。首分支（`_iframeWindow`）是 Zotero API 的回退路径，当前版本走 `_primaryView`。
+- **守卫**：`test/e2e/fulltextReader.test.ts`（真实阅读器上三条：标记句回答、页文本提取计数、纯图片页拒绝）与 `test/e2e/selectionChain.test.ts`（划选复用同一实现：annotation 的页码与矩形都从内层 `pdfDocument` 的页文本项里取）。
 - **版本**：本地与 CI 同版本（10.0.10）复现。
