@@ -1037,21 +1037,34 @@ describe("S2-8 / 9 真实输入事件", function () {
       return { samples, target };
     }
 
+    const REDUCED_MOTION_PREF = "ui.prefersReducedMotion";
+    let originalPref: number | null = null;
+
     before(async function () {
       win = Zotero.getMainWindow();
       expect(win, "未取到主窗口").to.exist;
       doc = win.document as Document;
+      originalPref = Services.prefs.prefHasUserValue(REDUCED_MOTION_PREF)
+        ? Services.prefs.getIntPref(REDUCED_MOTION_PREF)
+        : null;
       addonGlobal();
       await ensureStyles();
     });
 
     after(async function () {
-      Services.prefs.clearUserPref("ui.prefersReducedMotion");
-      await waitForMatch(
-        win,
-        false,
-        "清除 pref 后 prefers-reduced-motion 没有回到原值",
-      );
+      if (originalPref === null) {
+        Services.prefs.clearUserPref(REDUCED_MOTION_PREF);
+      } else {
+        Services.prefs.setIntPref(REDUCED_MOTION_PREF, originalPref);
+      }
+      // 0 是「跟随系统」，还原后取值由系统设置决定，只有强制值才能断言。
+      if (originalPref === 1 || originalPref === 2) {
+        await waitForMatch(
+          win,
+          originalPref === 1,
+          "还原 pref 后 prefers-reduced-motion 没有回到原值",
+        );
+      }
       dropAddonGlobal();
       for (const style of Array.from<Element>(
         doc.querySelectorAll("link[data-zah-input-events]"),
@@ -1069,10 +1082,12 @@ describe("S2-8 / 9 真实输入事件", function () {
         );
         expect(button, "回到最新按钮缺失").to.exist;
 
-        // 基线：没强制 reduced-motion 时是平滑滚动，过渡时长非零。
+        // 基线：显式强制「无偏好」，不依赖系统设置（CI runner 默认就是 reduce）。
+        Services.prefs.setIntPref(REDUCED_MOTION_PREF, 2);
+        await waitForMatch(win, false, "强制无偏好后仍是 reduced-motion");
         expect(
           win.matchMedia("(prefers-reduced-motion: reduce)").matches,
-          "跑用例前系统已经在 reduced-motion，基线做不了",
+          "强制无偏好后系统仍在 reduced-motion，基线做不了",
         ).to.equal(false);
         const baseDurations = transitionDurations(win, button!);
         expect(
@@ -1086,7 +1101,7 @@ describe("S2-8 / 9 真实输入事件", function () {
         ).to.be.below(baseline.target - 100);
 
         // 强制 reduced-motion：媒体查询真的翻转（环境对齐），过渡时长归零，回底不再平滑。
-        Services.prefs.setIntPref("ui.prefersReducedMotion", 1);
+        Services.prefs.setIntPref(REDUCED_MOTION_PREF, 1);
         await waitForMatch(win, true, "prefers-reduced-motion 没有生效");
         expect(
           transitionDurations(win, button!),
