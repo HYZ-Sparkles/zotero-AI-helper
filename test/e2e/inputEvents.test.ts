@@ -1,7 +1,7 @@
 // S2-8 / S2-9：真实输入事件——系统剪贴板与可信 Ctrl+V、输入法组合序列、可信滚轮下的滚动隔离、
 // 强制 reduced-motion 后的「回到最新」。
-// 剪贴板写图片在 Windows + Zotero 10 上写不进系统剪贴板（见 T6 报告的实测表），
-// 所以图片那半条走真 `ClipboardEvent` + 真 `DataTransfer`；文字那半条走真 Ctrl+V。
+// 剪贴板与可信按键的平台限制见 `docs/agents/zotero-host-constraints.md`「可信输入事件与系统剪贴板」：
+// 图片写不进系统剪贴板，图片那半条走真 `ClipboardEvent` + 真 `DataTransfer`，文字那半条走真 Ctrl+V。
 import type { ConversationDocument } from "../../src/modules/conversation/schema";
 import {
   conversationFilePath,
@@ -33,13 +33,11 @@ import type { SidebarState } from "../../src/modules/ui/state";
 import { createThread } from "../../src/modules/ui/thread";
 import { imeAnswerText } from "../../scripts/answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
+import { box, decodeBase64, PLAIN_PDF_BASE64 } from "./fixtures";
 import { setContextPaneCollapsed, until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
-
-const PDF_BASE64 =
-  "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0OSA+PgpzdHJlYW0KQlQgL0YxIDE4IFRmIDMwIDEwMCBUZCAoWkFIIHJlcHJvIHBhZ2Ugb25lKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDM0MCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQxMAolJUVPRgo=";
 
 /** 把上方原生 section 撑到超过上下文面板高度，滚轮用例才有可滚动的外层。 */
 const ABSTRACT = Array.from(
@@ -63,15 +61,6 @@ const STYLE_SHEETS = [
   "answer.css",
 ];
 
-function decodeBase64(win: any, base64: string): Uint8Array {
-  const binary = win.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
-
 async function waitFor<T>(
   probe: () => T | null | undefined,
   timeoutMs: number,
@@ -88,25 +77,6 @@ async function waitFor<T>(
     }
     await Zotero.Promise.delay(50);
   }
-}
-
-function box(element: Element): {
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
-  width: number;
-  height: number;
-} {
-  const rect = element.getBoundingClientRect();
-  return {
-    top: Math.round(rect.top),
-    bottom: Math.round(rect.bottom),
-    left: Math.round(rect.left),
-    right: Math.round(rect.right),
-    width: Math.round(rect.width),
-    height: Math.round(rect.height),
-  };
 }
 
 interface PasteRecord {
@@ -134,9 +104,8 @@ function recordPastes(win: any, textarea: HTMLTextAreaElement): PasteRecord[] {
 }
 
 /**
- * 真 Ctrl+V。Zotero 10 的 `windowUtils` 已经没有 `sendKeyEvent`（实测 `typeof` 为
- * `undefined`），可信按键改由 `nsITextInputProcessor` 派发；修饰键要单独按下再抬起，
- * 否则 TIP 只看到一次普通 `v` 按键（实测：文本框里出现字面量「v」）。
+ * 真 Ctrl+V。`windowUtils.sendKeyEvent` 在本版本已不存在，可信按键改由 `nsITextInputProcessor` 派发；
+ * 修饰键要单独按下再抬起，否则 TIP 只看到一次普通 `v` 按键（见台账「可信输入事件与系统剪贴板」）。
  */
 function pressCtrlV(win: any): void {
   const processor = (Components.classes as any)[
@@ -744,7 +713,7 @@ describe("S2-8 / 9 真实输入事件", function () {
         (PathUtils as any).tempDir,
         `zah-input-events-${Date.now()}.pdf`,
       );
-      await IOUtils.write(filePath, decodeBase64(win, PDF_BASE64));
+      await IOUtils.write(filePath, decodeBase64(win, PLAIN_PDF_BASE64));
       attachment = await Zotero.Attachments.linkFromFile({
         file: filePath,
         parentItemID: parent.id,

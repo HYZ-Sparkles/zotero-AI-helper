@@ -27,30 +27,19 @@ import {
   MARKER_ANSWERS,
 } from "../../scripts/answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
+import {
+  decodeBase64,
+  IMAGE_PDF_BASE64,
+  MARKER_PDF_BASE64,
+  waitForPdfJs,
+} from "./fixtures";
 import { setContextPaneCollapsed, until } from "./harness";
 
 /** 只写在正文里的标记句：提问里没有它，回答命中它只能是请求带上了全文。 */
 const MARKER = "ZAH fulltext marker sentence";
 
-/** 一页正文，正文就是标记句。 */
-const TEXT_PDF_BASE64 =
-  "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA1OSA+PgpzdHJlYW0KQlQgL0YxIDE0IFRmIDIwIDE1MCBUZCAoWkFIIGZ1bGx0ZXh0IG1hcmtlciBzZW50ZW5jZSkgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzNTAgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MjAKJSVFT0YK";
-
-/** 一页纯图片，没有任何文本对象。 */
-const IMAGE_PDF_BASE64 =
-  "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAyMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvWE9iamVjdCA8PCAvSW0xIDUgMCBSID4+ID4+ID4+CmVuZG9iago0IDAgb2JqCjw8IC9MZW5ndGggMzIgPj4Kc3RyZWFtCnEgMTAwIDAgMCAxMDAgNTAgNTAgY20gL0ltMSBEbyBRCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvWE9iamVjdCAvU3VidHlwZSAvSW1hZ2UgL1dpZHRoIDEgL0hlaWdodCAxIC9Db2xvclNwYWNlIC9EZXZpY2VHcmF5IC9CaXRzUGVyQ29tcG9uZW50IDggL0xlbmd0aCAxID4+CnN0cmVhbQqACmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQ1IDAwMDAwIG4gCjAwMDAwMDAzMjcgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0NzEKJSVFT0YK";
-
 const ANSWER_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/v1`;
 const QUESTION = "这篇文献的结论是什么？";
-
-function decodeBase64(win: any, base64: string): Uint8Array {
-  const binary = win.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
 
 async function waitFor<T>(
   probe: () => T | null | undefined,
@@ -177,27 +166,6 @@ describe("S2-1.3 / 4.1 / 4.2 真实阅读器的携带全文", function () {
     return section;
   }
 
-  /** 真实 pdf.js 的内层 `pdfDocument`；同时是「阅读器已就绪」这条前提。 */
-  function pdfDocument(): any {
-    return (
-      reader?._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication
-        ?.pdfDocument ?? null
-    );
-  }
-
-  async function waitForPdfJs(): Promise<any> {
-    const document = await waitFor(
-      pdfDocument,
-      20000,
-      "阅读器的 pdf.js 没有就绪：`_primaryView._iframeWindow.PDFViewerApplication.pdfDocument` 取不到",
-    );
-    expect(
-      document.numPages,
-      "前提不成立：阅读器里的 PDF 页数为 0",
-    ).to.be.above(0);
-    return document;
-  }
-
   function toggle(): HTMLButtonElement {
     const found = section!.querySelector<HTMLButtonElement>(
       ".zah-fulltext-toggle",
@@ -243,8 +211,8 @@ describe("S2-1.3 / 4.1 / 4.2 真实阅读器的携带全文", function () {
   }
 
   it("S2-1.3 打开携带全文后提问，回答来自只有正文里才有的标记句", async function () {
-    await openReaderPanel(TEXT_PDF_BASE64);
-    await waitForPdfJs();
+    await openReaderPanel(MARKER_PDF_BASE64);
+    await waitForPdfJs(reader, 1);
 
     // 生产里唯一的全文提取入口在真实阅读器上真能取到正文。
     const material = await extractReaderFullText(win);
@@ -285,8 +253,8 @@ describe("S2-1.3 / 4.1 / 4.2 真实阅读器的携带全文", function () {
   });
 
   it("S2-4.1 首次提取后缓存：后续提问不再提取页文本", async function () {
-    await openReaderPanel(TEXT_PDF_BASE64);
-    const document = await waitForPdfJs();
+    await openReaderPanel(MARKER_PDF_BASE64);
+    const document = (await waitForPdfJs(reader, 1)).pdfDocument;
     const pages = document.numPages as number;
 
     // 页文本提取次数：`getPage` 不是提取路径独有的——pdf.js 自己渲染、Zotero 的缩略图初始化
@@ -336,7 +304,7 @@ describe("S2-1.3 / 4.1 / 4.2 真实阅读器的携带全文", function () {
 
   it("S2-4.2 纯图片页 PDF 提取为空，开关打不开，请求体不带全文", async function () {
     await openReaderPanel(IMAGE_PDF_BASE64);
-    await waitForPdfJs();
+    await waitForPdfJs(reader, 1);
 
     // 夹具前提：这份 PDF 真的没有文本层。
     expect(

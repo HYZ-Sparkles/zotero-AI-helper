@@ -1,23 +1,13 @@
 // e2e S2-9.2：真实阅读器的上下文面板里，AI Helper section 不被上方的原生 section 压成 0 高；
 // 依据见 docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」。
+import { box, decodeBase64, PLAIN_PDF_BASE64 } from "./fixtures";
 import { setContextPaneCollapsed } from "./harness";
-const PDF_BASE64 =
-  "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0OSA+PgpzdHJlYW0KQlQgL0YxIDE4IFRmIDMwIDEwMCBUZCAoWkFIIHJlcHJvIHBhZ2Ugb25lKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDM0MCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQxMAolJUVPRgo=";
 
 const ABSTRACT = Array.from(
   { length: 40 },
   (_, index) =>
     `第 ${index + 1} 句摘要，用来把上方原生 section 撑到超过上下文面板高度。`,
 ).join("");
-
-function decodeBase64(win: any, base64: string): Uint8Array {
-  const binary = win.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
 
 async function waitFor<T>(
   probe: () => T | null | undefined,
@@ -35,19 +25,6 @@ async function waitFor<T>(
     }
     await Zotero.Promise.delay(100);
   }
-}
-
-function box(element: Element): {
-  top: number;
-  bottom: number;
-  height: number;
-} {
-  const rect = element.getBoundingClientRect();
-  return {
-    top: Math.round(rect.top),
-    bottom: Math.round(rect.bottom),
-    height: Math.round(rect.height),
-  };
 }
 
 describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function () {
@@ -92,7 +69,7 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
       (PathUtils as any).tempDir,
       `zah-reader-pane-${Date.now()}.pdf`,
     );
-    await IOUtils.write(filePath, decodeBase64(win, PDF_BASE64));
+    await IOUtils.write(filePath, decodeBase64(win, PLAIN_PDF_BASE64));
     attachment = await Zotero.Attachments.linkFromFile({
       file: filePath,
       parentItemID: parent.id,

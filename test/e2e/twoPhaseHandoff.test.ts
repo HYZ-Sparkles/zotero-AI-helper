@@ -30,12 +30,10 @@ import { writeRestartHandoff } from "../e2e-restart/handoff";
 import {
   createPdfAttachment,
   openReaderSection,
-  waitForPdfJs,
-  PLAIN_PDF_BASE64,
-  TEXT_PDF_BASE64,
   type PdfAttachment,
   type ReaderSectionProbe,
 } from "../e2e-restart/readerSection";
+import { MARKER_PDF_BASE64, PLAIN_PDF_BASE64, waitForPdfJs } from "./fixtures";
 import { until } from "./harness";
 
 const ANSWER_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/v1`;
@@ -160,7 +158,7 @@ describe("S2-5.1 / 5.4 / 8.5 两阶段重启的阶段 A：交接状态", functio
 
     attachment = await createPdfAttachment(win, {
       title: "重启探针（有对话）",
-      base64: TEXT_PDF_BASE64,
+      base64: MARKER_PDF_BASE64,
     });
     otherAttachment = await createPdfAttachment(win, {
       title: "重启探针（另一个附件）",
@@ -175,7 +173,7 @@ describe("S2-5.1 / 5.4 / 8.5 两阶段重启的阶段 A：交接状态", functio
 
   it("提问、贴图、切模型、打开携带全文，并把交接状态写进阶段文件", async function () {
     probe = await openReaderSection(win, attachment!.attachmentID);
-    await waitForPdfJs(probe);
+    await waitForPdfJs(probe.reader, 1);
 
     // 1. 默认模型 Alpha 的一问。
     await send(QUESTION_ALPHA, 1);

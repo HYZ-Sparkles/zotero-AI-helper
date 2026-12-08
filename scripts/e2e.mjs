@@ -53,7 +53,6 @@ const INSTALL_MARK = "as a temporary add-on";
 const TEST_OUTPUT_MARK = /→|✔|✖/;
 const TAIL_LINES = 30;
 const SHUTDOWN_POLL_MS = 2000;
-// 每个阶段各算一份：阶段 A 跑现有套件，阶段 B 只跑重启用例。
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** 两阶段重启：阶段 A 写交接状态并快照，阶段 B 读回并断言重启后恢复。 */
@@ -186,13 +185,6 @@ function replayedAssistantMessages(parsed) {
   return messages.filter((message) => message?.role === "assistant");
 }
 
-/** 把回放的 assistant 消息原样当正文返回，用例据此断言半截内容真的发回来了。 */
-function writeReplay(response, assistantMessages) {
-  response.write(sseAnswerChunk(JSON.stringify(assistantMessages)));
-  response.write("data: [DONE]\n\n");
-  response.end();
-}
-
 // `/fail/` 一律回 429 与 OpenAI 形状的错误体：零内容失败的一轮不该留在对话里。
 // 先挂一会儿再回，让「发送后输入区被清空」在 DOM 上可观察。
 const FAIL_DELAY_MS = 300;
@@ -236,6 +228,13 @@ function writeLive(response, text) {
   } catch {
     return;
   }
+}
+
+/** 推完正文块后发 `[DONE]` 并收尾；客户端可能已断开，所以经 `writeLive` 兜住。 */
+function finishStream(response, ...chunks) {
+  for (const chunk of chunks) writeLive(response, chunk);
+  writeLive(response, "data: [DONE]\n\n");
+  writeLive(response, null);
 }
 
 function startAnswerServer(onError) {
@@ -320,19 +319,16 @@ function startAnswerServer(onError) {
             );
           });
           setTimeout(
-            () => {
-              writeLive(response, "data: [DONE]\n\n");
-              writeLive(response, null);
-            },
+            () => finishStream(response),
             CHAIN_SLOW_CHUNK_DELAY_MS * (CHAIN_SLOW_CHUNKS.length + 1),
           );
           return;
         }
-        setTimeout(() => {
-          writeLive(response, sseAnswerChunk(chainAnswerText(chainFacts)));
-          writeLive(response, "data: [DONE]\n\n");
-          writeLive(response, null);
-        }, 200);
+        setTimeout(
+          () =>
+            finishStream(response, sseAnswerChunk(chainAnswerText(chainFacts))),
+          200,
+        );
         return;
       }
       // 输入法用例只要「本路由收到第几次请求」，与 `/chain/` 的计数互不影响。
@@ -340,11 +336,10 @@ function startAnswerServer(onError) {
         imeRequests += 1;
         const requests = imeRequests;
         console.log(`e2e: /ime/ 第 ${requests} 次请求`);
-        setTimeout(() => {
-          writeLive(response, sseAnswerChunk(imeAnswerText(requests)));
-          writeLive(response, "data: [DONE]\n\n");
-          writeLive(response, null);
-        }, IME_ANSWER_DELAY_MS);
+        setTimeout(
+          () => finishStream(response, sseAnswerChunk(imeAnswerText(requests))),
+          IME_ANSWER_DELAY_MS,
+        );
         return;
       }
       // 划选全链路：第一块报序号与所在页页文本的证据，第二块是标记句分派的回答；
@@ -368,10 +363,7 @@ function startAnswerServer(onError) {
           );
         });
         setTimeout(
-          () => {
-            writeLive(response, "data: [DONE]\n\n");
-            writeLive(response, null);
-          },
+          () => finishStream(response),
           SELECTION_CHUNK_DELAY_MS * (chunks.length + 1),
         );
         return;
@@ -380,7 +372,8 @@ function startAnswerServer(onError) {
         logBrokenRequest(parsed);
         const replayed = replayedAssistantMessages(parsed);
         if (replayed.length) {
-          writeReplay(response, replayed);
+          // 把回放的 assistant 消息原样当正文返回，用例据此断言半截内容真的发回来了。
+          finishStream(response, sseAnswerChunk(JSON.stringify(replayed)));
           return;
         }
         BROKEN_CHUNKS.forEach((content, index) => {
@@ -405,19 +398,17 @@ function startAnswerServer(onError) {
             sseReasoningChunk(reasoningRoute.field, reasoningRoute.text),
           );
         }, REASONING_DELAY_MS);
-        setTimeout(() => {
-          response.write(sseAnswerChunk(answerFor(parsed)));
-          response.write("data: [DONE]\n\n");
-          response.end();
-        }, REASONING_ANSWER_DELAY_MS);
+        setTimeout(
+          () => finishStream(response, sseAnswerChunk(answerFor(parsed))),
+          REASONING_ANSWER_DELAY_MS,
+        );
         return;
       }
       // 先挂 400ms，让「提问先上屏」与「回答到齐」在 DOM 上分得开。
-      setTimeout(() => {
-        response.write(sseAnswerChunk(answerFor(parsed)));
-        response.write("data: [DONE]\n\n");
-        response.end();
-      }, 400);
+      setTimeout(
+        () => finishStream(response, sseAnswerChunk(answerFor(parsed))),
+        400,
+      );
     });
   });
   server.on("error", onError);

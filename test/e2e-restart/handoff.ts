@@ -6,29 +6,23 @@ import {
   RESTART_HANDOFF_FILE,
 } from "../../scripts/restartHandoff.mjs";
 
-export interface RestartHandoff {
+/** 阶段文件的字段表：字段名与类型只在这里定义一次，缺字段校验从它派生。 */
+const HANDOFF_FIELDS = {
   /** 有对话的那个 PDF 附件。 */
-  attachmentKey: string;
+  attachmentKey: "",
   /** 另一个 PDF 附件：重启后仍不该看到这段对话。 */
-  otherAttachmentKey: string;
-  conversationId: string;
-  profileId: string;
-  modelId: string;
-  imageHash: string;
-  questions: string[];
-  answers: string[];
-}
+  otherAttachmentKey: "",
+  conversationId: "",
+  profileId: "",
+  modelId: "",
+  imageHash: "",
+  questions: [] as string[],
+  answers: [] as string[],
+};
 
-const REQUIRED_FIELDS: (keyof RestartHandoff)[] = [
-  "attachmentKey",
-  "otherAttachmentKey",
-  "conversationId",
-  "profileId",
-  "modelId",
-  "imageHash",
-  "questions",
-  "answers",
-];
+export type RestartHandoff = typeof HANDOFF_FIELDS;
+
+const REQUIRED_FIELDS = Object.keys(HANDOFF_FIELDS) as (keyof RestartHandoff)[];
 
 function handoffPath(): string {
   let root = Zotero.DataDirectory.dir as string;

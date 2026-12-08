@@ -31,6 +31,7 @@ import {
   selectionAnswerChunks,
 } from "../../scripts/answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
+import { decodeBase64, waitForPdfJs } from "./fixtures";
 import { setContextPaneCollapsed, until } from "./harness";
 
 /**
@@ -60,15 +61,6 @@ function describeNode(node: Element | null): string {
   }
   const className = node.getAttribute("class");
   return className ? `${node.tagName}.${className}` : node.tagName;
-}
-
-function decodeBase64(win: any, base64: string): Uint8Array {
-  const binary = win.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
 }
 
 async function waitForElement<T extends Element>(
@@ -195,19 +187,6 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
   /** 阅读器当前显示第几页：读 pdf.js 自己的页码，不是我们写进去的值。 */
   function currentPage(app: any): number {
     return Number(waive(app.pdfViewer)?.currentPageNumber ?? app.page);
-  }
-
-  async function waitForPdfJs(): Promise<any> {
-    await until(
-      () => pdfViewerApp()?.pdfDocument != null,
-      "阅读器的 pdf.js 没有就绪：`_primaryView._iframeWindow.PDFViewerApplication.pdfDocument` 取不到",
-      { timeoutMs: 20000 },
-    );
-    const app = pdfViewerApp();
-    expect(app.pdfDocument.numPages, "前提不成立：夹具 PDF 不是两页").to.equal(
-      2,
-    );
-    return app;
   }
 
   /** 某一页真实文本项的页码与矩形：annotation 只从这里来，不手写坐标。 */
@@ -392,7 +371,7 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
     // 前提：上下文面板收起（Zotero 的默认状态；别的用例可能把它留在展开）。
     await setContextPaneCollapsed(win, true);
     await openReader();
-    const app = await waitForPdfJs();
+    await waitForPdfJs(reader, 2);
 
     // 阅读器停在第二页：页码断言才有意义，第 1 页与默认值重合。
     // pdf.js 刚就绪时第一次设页码会不生效（实测偶发），所以按等待重试。
@@ -417,7 +396,7 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
     ).to.equal(true);
 
     const popup = mountSelectionPopup();
-    const annotation = await annotationForPage(currentPage(app));
+    const annotation = await annotationForPage(currentPage(pdfViewerApp()));
     expect(annotation.text, "第 2 页的正文不是标记句").to.equal(SELECTION_TEXT);
     const trigger = dispatchSelectionPopup(popup, annotation);
     expect(trigger.textContent, "划选弹窗里的入口文案不对").to.equal("问 AI");

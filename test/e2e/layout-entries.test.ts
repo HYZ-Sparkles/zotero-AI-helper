@@ -21,10 +21,8 @@ import {
   writeProfiles,
 } from "../../src/modules/profiles/store";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
+import { box, decodeBase64, PLAIN_PDF_BASE64 } from "./fixtures";
 import { setContextPaneCollapsed, until } from "./harness";
-
-const PDF_BASE64 =
-  "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMjAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0OSA+PgpzdHJlYW0KQlQgL0YxIDE4IFRmIDMwIDEwMCBUZCAoWkFIIHJlcHJvIHBhZ2Ugb25lKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDM0MCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQxMAolJUVPRgo=";
 
 /** 把上方原生 section 撑到超过上下文面板高度；压不过的话「贴底」在任何实现下都会恒真。 */
 const ABSTRACT = Array.from(
@@ -38,15 +36,6 @@ const PROFILE_NAME = "node 假服务 · 布局与入口";
 const FIRST_QUESTION = "这篇文献的结论是什么？";
 const SECOND_QUESTION = "换个说法：它的方法是什么？";
 const THIRD_QUESTION = "再问一句：它用了哪些实验？";
-
-function decodeBase64(win: any, base64: string): Uint8Array {
-  const binary = win.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
 
 async function waitFor<T>(
   probe: () => T | null | undefined,
@@ -64,27 +53,6 @@ async function waitFor<T>(
     }
     await Zotero.Promise.delay(100);
   }
-}
-
-interface Box {
-  top: number;
-  bottom: number;
-  height: number;
-  width: number;
-  left: number;
-  right: number;
-}
-
-function box(element: Element): Box {
-  const rect = element.getBoundingClientRect();
-  return {
-    top: Math.round(rect.top),
-    bottom: Math.round(rect.bottom),
-    height: Math.round(rect.height),
-    width: Math.round(rect.width),
-    left: Math.round(rect.left),
-    right: Math.round(rect.right),
-  };
 }
 
 interface ReaderPanel {
@@ -200,7 +168,7 @@ describe("S2-9 / 6 布局与入口", function () {
       (PathUtils as any).tempDir,
       `zah-layout-entries-${Date.now()}.pdf`,
     );
-    await IOUtils.write(filePath, decodeBase64(win, PDF_BASE64));
+    await IOUtils.write(filePath, decodeBase64(win, PLAIN_PDF_BASE64));
     attachment = await Zotero.Attachments.linkFromFile({
       file: filePath,
       parentItemID: parent.id,
