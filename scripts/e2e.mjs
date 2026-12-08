@@ -53,6 +53,8 @@ const INSTALL_MARK = "as a temporary add-on";
 const TEST_OUTPUT_MARK = /→|✔|✖/;
 const TAIL_LINES = 30;
 const SHUTDOWN_POLL_MS = 2000;
+// cpSync 只保留到毫秒，同一文件的亚毫秒差不是变化；真自退的 mtime 差一个启动周期（秒级）。
+const SHUTDOWN_MTIME_TOLERANCE_MS = 1000;
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** 两阶段重启：阶段 A 写交接状态并快照，阶段 B 读回并断言重启后恢复。 */
@@ -62,8 +64,8 @@ const PHASES = [{ name: RESTART_PHASE_A }, { name: RESTART_PHASE_B }];
 const SHUTDOWN_TIME_FILE = resolve(
   ".scaffold/test/profile/Telemetry.ShutdownTime.txt",
 );
-// 阶段 B 的 profile 来自阶段 A 的快照，基线要取快照里那份：拿 .scaffold 里的残留做基线时，
-// 快照比残留新（上一次只跑了阶段 A）就会把「恢复快照」误报成「Zotero 已自行退出」。
+// 阶段 B 的基线还要看阶段 A 的快照：恢复快照会把快照的 mtime 写回 .scaffold，
+// 只拿残留做基线时，快照比残留新就会把「恢复快照」误报成「Zotero 已自行退出」。
 const SNAPSHOT_SHUTDOWN_FILE = resolve(
   PHASE_SNAPSHOT_DIR,
   "profile",
@@ -571,12 +573,29 @@ function fail(diagnostic) {
   process.exit(1);
 }
 
+/** 阶段 B 的基线取快照与残留的较大者：profile 会被快照覆盖，而目录里可能还留着上一次的残留。 */
+function shutdownBaseline(name) {
+  if (name !== RESTART_PHASE_B) {
+    return mtimeOrZero(SHUTDOWN_TIME_FILE);
+  }
+  // 残留可能是上一次阶段 B 自己写的退出时间（比快照晚一个阶段），取较大者才不会把它当成这次的自退。
+  return Math.max(
+    mtimeOrZero(SNAPSHOT_SHUTDOWN_FILE),
+    mtimeOrZero(SHUTDOWN_TIME_FILE),
+  );
+}
+
 // scaffold 每次跑测试都 emptyDir 清空 profile，文件消失（mtime 0）属正常，
 // 只有它重新出现才说明 Zotero 真的退出过。基线按阶段重取；
 // 阶段 B 单跑时 profile 来自快照，写入时间可能比基线更早，所以只认「比基线新」。
 function shutdownTimeChange(state) {
   const mtime = mtimeOrZero(SHUTDOWN_TIME_FILE);
-  if (mtime === 0 || mtime <= state.shutdownMtimeAtStart) return undefined;
+  if (
+    mtime === 0 ||
+    mtime <= state.shutdownMtimeAtStart + SHUTDOWN_MTIME_TOLERANCE_MS
+  ) {
+    return undefined;
+  }
   return mtime;
 }
 
@@ -709,11 +728,7 @@ async function main() {
       pendingLine: "",
       installed: false,
       firstTestOutputAt: undefined,
-      shutdownMtimeAtStart: mtimeOrZero(
-        spec.name === RESTART_PHASE_B
-          ? SNAPSHOT_SHUTDOWN_FILE
-          : SHUTDOWN_TIME_FILE,
-      ),
+      shutdownMtimeAtStart: shutdownBaseline(spec.name),
     };
     const outcome = await runPhase(phase);
     phaseResults.push(outcome.result);
