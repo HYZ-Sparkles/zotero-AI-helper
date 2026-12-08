@@ -10,6 +10,7 @@
     "test/seam1",
     "test/zotero",
     "scripts/check-terms",
+    "scripts/answerServerFixtures.mjs",
     "scripts/answerServerPort.mjs"
   ],
   "exclude": ["build", "addon"]

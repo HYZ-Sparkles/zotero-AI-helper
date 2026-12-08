@@ -10,6 +10,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import {
+  DEFAULT_ANSWER_TEXT,
+  MARKER_ANSWERS,
+  MODEL_ANSWERS,
+  MODEL_LIST_DATA,
+  REASONING_ROUTES,
+} from "./answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
 
 const COMPLETION_MARK = "Test run completed";
@@ -67,15 +74,17 @@ function formatMtime(mtime) {
 /**
  * 侧边栏发送成功路径要用真 `fetch` 打真 HTTP：脚本化 transport 返回的 promise
  * 在插件侧不会兑现（跨 compartment 的 resolve 无反应），只有服务端真发 SSE 才测得到。
- * 端口与测试侧共用 `scripts/answerServerPort.mjs` 里的那一份。
+ * 端口与测试侧共用 `scripts/answerServerPort.mjs`，应答文案与 `scripts/answerServerFixtures.mjs`。
  */
-const ANSWER_TEXT = "注意力机制是一种加权求和方法。";
 const TITLE_TEXT = "注意力机制入门";
 // `/broken/` 路径分两次推正文，随后直接销毁连接（不发 `[DONE]`），模拟流中途断开；
 // 带 assistant 消息的请求（断流之后的下一次提问）改为把那些消息原样回放后正常收尾。
 const BROKEN_CHUNKS = ["断流前的", "半截回答"];
 const BROKEN_CHUNK_DELAY_MS = 150;
 const BROKEN_DESTROY_DELAY_MS = 600;
+// 思考过程路径：先发思考过程，隔一段再发正文，让用例来得及断言流式中的展开状态。
+const REASONING_DELAY_MS = 150;
+const REASONING_ANSWER_DELAY_MS = 900;
 
 /** 断流用例要能核对「下一轮发的是半截正文」，请求体打到 stdout 供人查看。 */
 function logBrokenRequest(parsed) {
@@ -86,6 +95,42 @@ function sseAnswerChunk(content) {
   return `data: ${JSON.stringify({
     choices: [{ index: 0, delta: { content }, finish_reason: null }],
   })}\n\n`;
+}
+
+function sseReasoningChunk(field, content) {
+  return `data: ${JSON.stringify({
+    choices: [{ index: 0, delta: { [field]: content }, finish_reason: null }],
+  })}\n\n`;
+}
+
+/** 请求体里最后一条 user 消息的文本；多模态 content 只取 text 段。 */
+function lastUserText(parsed) {
+  const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+  const users = messages.filter((message) => message?.role === "user");
+  const content = users[users.length - 1]?.content;
+  if (typeof content === "string") {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part?.text === "string" ? part.text : ""))
+      .join("");
+  }
+  return "";
+}
+
+/**
+ * 标记句优先于 model：标记句证明回答来自全文的哪一处，与当时选的是哪个模型无关。
+ * model 分派的回答本身就是「请求体 model 字段正确」的证据。
+ */
+function answerFor(parsed) {
+  const text = lastUserText(parsed);
+  for (const [marker, answer] of Object.entries(MARKER_ANSWERS)) {
+    if (text.includes(marker)) {
+      return answer;
+    }
+  }
+  return MODEL_ANSWERS[parsed.model] ?? DEFAULT_ANSWER_TEXT;
 }
 
 /** 断流之后的下一次提问带回了 assistant 消息，说明客户端把半截回答当历史发回来了。 */
@@ -125,10 +170,11 @@ function startAnswerServer(onError) {
       } catch {
         // 非 JSON 请求体按流式请求处理
       }
+      const model = JSON.stringify(parsed.model);
       console.log(
         `e2e: 应答服务收到 ${request.method} ${request.url} stream=${String(
           parsed.stream,
-        )} body=${body.length}`,
+        )} model=${model} body=${body.length}`,
       );
       if (request.url.includes("/fail/")) {
         logFailRequest(parsed);
@@ -136,6 +182,12 @@ function startAnswerServer(onError) {
           response.writeHead(429, { "content-type": "application/json" });
           response.end(JSON.stringify(FAIL_BODY));
         }, FAIL_DELAY_MS);
+        return;
+      }
+      // `GET /models` 没有请求体、`stream` 为 undefined，必须在非流式与流式分支之前分派。
+      if (request.method === "GET" && request.url.endsWith("/models")) {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ object: "list", data: MODEL_LIST_DATA }));
         return;
       }
       if (parsed.stream === false) {
@@ -178,9 +230,26 @@ function startAnswerServer(onError) {
         setTimeout(() => response.destroy(), BROKEN_DESTROY_DELAY_MS);
         return;
       }
+      // 思考过程先到、正文后到，中间那段时间正是「流式中默认展开」的可观察窗口。
+      const reasoningRoute = REASONING_ROUTES.find((route) =>
+        request.url.includes(route.prefix),
+      );
+      if (reasoningRoute) {
+        setTimeout(() => {
+          response.write(
+            sseReasoningChunk(reasoningRoute.field, reasoningRoute.text),
+          );
+        }, REASONING_DELAY_MS);
+        setTimeout(() => {
+          response.write(sseAnswerChunk(answerFor(parsed)));
+          response.write("data: [DONE]\n\n");
+          response.end();
+        }, REASONING_ANSWER_DELAY_MS);
+        return;
+      }
       // 先挂 400ms，让「提问先上屏」与「回答到齐」在 DOM 上分得开。
       setTimeout(() => {
-        response.write(sseAnswerChunk(ANSWER_TEXT));
+        response.write(sseAnswerChunk(answerFor(parsed)));
         response.write("data: [DONE]\n\n");
         response.end();
       }, 400);
