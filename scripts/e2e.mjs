@@ -117,9 +117,9 @@ function lastUserMessage(parsed) {
   return users[users.length - 1];
 }
 
-/** 请求体里最后一条 user 消息的文本；多模态 content 只取 text 段。 */
-function lastUserText(parsed) {
-  const content = lastUserMessage(parsed)?.content;
+/** 一条消息的文本；多模态 content 只取 text 段。 */
+function messageText(message) {
+  const content = message?.content;
   if (typeof content === "string") {
     return content;
   }
@@ -131,12 +131,23 @@ function lastUserText(parsed) {
   return "";
 }
 
+/** 请求体里最后一条 user 消息的文本。 */
+function lastUserText(parsed) {
+  return messageText(lastUserMessage(parsed));
+}
+
+/** 请求体全部消息的文本：文献全文进的是 system，标记句可能落在那里。 */
+function allMessagesText(parsed) {
+  const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+  return messages.map(messageText).join("\n");
+}
+
 /**
  * 标记句优先于 model：标记句证明回答来自全文的哪一处，与当时选的是哪个模型无关。
  * model 分派的回答本身就是「请求体 model 字段正确」的证据。
  */
 function answerFor(parsed) {
-  const text = lastUserText(parsed);
+  const text = allMessagesText(parsed);
   for (const [marker, answer] of Object.entries(MARKER_ANSWERS)) {
     if (text.includes(marker)) {
       return answer;

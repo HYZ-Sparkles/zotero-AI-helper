@@ -23,9 +23,14 @@ export const MODEL_ANSWERS = {
   "fake-beta": "模型 Beta 的回答：注意力机制把查询与键做点积归一化。",
 };
 
-/** user 内容含该标记句时的回答，优先于 model 分派；用来断言回答来自全文的哪一处。 */
+/**
+ * 请求体（含 system）里出现该标记句时的回答，优先于 model 分派；
+ * 用来断言回答来自全文的哪一处——全文进的是 system，所以按全部消息匹配。
+ */
 export const MARKER_ANSWERS = {
   "标记句·结论": "标记句命中：本文的结论是注意力机制有效。",
+  "ZAH fulltext marker sentence":
+    "全文标记句命中：这篇文献的结论是注意力机制有效。",
 };
 
 /**
