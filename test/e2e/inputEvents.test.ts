@@ -1010,10 +1010,12 @@ describe("S2-8 / 9 真实输入事件", function () {
       }
     }
 
-    /** 上翻到顶部露出「回到最新」，点它并按帧采样滚动位置。 */
-    async function clickBackToLatest(
-      probe: Probe,
-    ): Promise<{ samples: number[]; target: number }> {
+    /** 上翻到顶部露出「回到最新」，点它并记录滚动请求与按帧采样的滚动位置。 */
+    async function clickBackToLatest(probe: Probe): Promise<{
+      samples: number[];
+      target: number;
+      calls: Array<{ top?: number; behavior?: string }>;
+    }> {
       probe.thread.dispatchEvent(
         new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
       );
@@ -1026,6 +1028,14 @@ describe("S2-8 / 9 真实输入事件", function () {
       expect(button!.hidden, "回到最新仍然隐藏").to.equal(false);
 
       const target = probe.thread.scrollHeight - probe.thread.clientHeight;
+      // 是否真的对 smooth 请求做动画由平台决定（CI runner 关掉了系统动画），
+      // 所以平滑性只锁「向平台请求了什么」，不锁帧序列。
+      const calls: Array<{ top?: number; behavior?: string }> = [];
+      const scrollTo = probe.thread.scrollTo.bind(probe.thread);
+      probe.thread.scrollTo = ((options: ScrollToOptions) => {
+        calls.push({ top: options?.top, behavior: options?.behavior });
+        scrollTo(options);
+      }) as typeof probe.thread.scrollTo;
       button!.click();
       const samples: number[] = [];
       for (let index = 0; index < 12; index += 1) {
@@ -1034,7 +1044,7 @@ describe("S2-8 / 9 真实输入事件", function () {
         });
         samples.push(Math.round(probe.thread.scrollTop));
       }
-      return { samples, target };
+      return { samples, target, calls };
     }
 
     const REDUCED_MOTION_PREF = "ui.prefersReducedMotion";
@@ -1096,9 +1106,12 @@ describe("S2-8 / 9 真实输入事件", function () {
         ).to.equal(true);
         const baseline = await clickBackToLatest(probe);
         expect(
-          baseline.samples[0],
-          "基线第一帧就已经到底，平滑滚动断言无法区分",
-        ).to.be.below(baseline.target - 100);
+          baseline.calls.at(-1),
+          "无偏好时没有向平台请求平滑滚动",
+        ).to.deep.equal({
+          top: probe.thread.scrollHeight,
+          behavior: "smooth",
+        });
 
         // 强制 reduced-motion：媒体查询真的翻转（环境对齐），过渡时长归零，回底不再平滑。
         Services.prefs.setIntPref(REDUCED_MOTION_PREF, 1);
