@@ -62,6 +62,14 @@
 - **守卫**：`test/e2e/inputEvents.test.ts`（`S2-8.1 真实剪贴板与粘贴`、`S2-8.6 输入法组合序列`、`S2-9.4 / 9.5 可信滚轮下的滚动隔离`）。
 - **版本**：Windows 11 + 10.0.10 / Gecko 140 实测；CI（windows-latest）同版本跑同一用例。
 
+## 平滑滚动与 reduced-motion
+
+- **症状**：本地与 CI 对同一条「回到最新」用例给出不同的帧序列；CI 上即使把 `ui.prefersReducedMotion` 强制成 2（无偏好），点一下也第一帧就到到底。
+- **证据**（windows-latest 与本地同为 10.0.10）：`ui.prefersReducedMotion` 的 0 / 1 / 2 分别对应「跟随系统」/「强制 reduce」/「强制无偏好」，但**是否真的做平滑动画**由平台另判——CI runner 关掉了系统动画，Gecko 直接跳到目标位置；本地开着系统动画才有中间帧。另：CI runner 的系统设置本身就是 reduce，所以拿「系统默认值」当基线在 CI 上必红。
+- **规避**：`test/e2e/inputEvents.test.ts` 的 reduced-motion 用例显式写 `ui.prefersReducedMotion=2` 建基线、`=1` 验证，结束时还原原值；平滑性只锁「向平台请求了什么」（记录 `scrollTo` 的参数为 `{ top: scrollHeight, behavior: "smooth" }`）与「reduce 下第一帧就到到底」、过渡时长归零，不锁帧序列。
+- **守卫**：`test/e2e/inputEvents.test.ts` 的 `S2-9.5` 用例（改 `behavior` 为 `auto` 立刻红）。
+- **版本**：本地（开系统动画）与 CI（关系统动画）都跑同一用例，两侧断言一致。
+
 ## Reader 内层 pdfDocument
 
 - **症状**：携带全文永远打不开，只提示「扫描版 PDF 没有可提取的文字」；`readerPdfDocument` 返回 null，或取到文档但页文本恒为空。
