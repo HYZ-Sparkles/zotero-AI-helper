@@ -30,6 +30,7 @@ import {
   chainAnswerText,
   imeAnswerText,
   selectionAnswerChunks,
+  selectionPageTextEvidence,
 } from "./answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
 import {
@@ -346,12 +347,20 @@ function startAnswerServer(onError) {
         }, IME_ANSWER_DELAY_MS);
         return;
       }
-      // 划选全链路：第一块只报序号，第二块是标记句分派的回答；慢流留出再次划选的窗口。
+      // 划选全链路：第一块报序号与所在页页文本的证据，第二块是标记句分派的回答；
+      // 慢流留出再次划选的窗口。
       if (request.url.includes(SELECTION_ROUTE_PREFIX)) {
         selectionRequests += 1;
         const requests = selectionRequests;
-        console.log(`e2e: /selection/ 第 ${requests} 次请求`);
-        const chunks = selectionAnswerChunks(requests, answerFor(parsed));
+        const pageText = selectionPageTextEvidence(lastUserText(parsed));
+        console.log(
+          `e2e: /selection/ 第 ${requests} 次请求 页文本=${pageText}`,
+        );
+        const chunks = selectionAnswerChunks(
+          requests,
+          answerFor(parsed),
+          pageText,
+        );
         chunks.forEach((content, index) => {
           setTimeout(
             () => writeLive(response, sseAnswerChunk(content)),

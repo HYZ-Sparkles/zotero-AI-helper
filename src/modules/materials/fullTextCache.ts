@@ -65,7 +65,8 @@ interface PdfViewerWindow {
   PDFViewerApplication?: { pdfDocument?: PdfDocumentLike };
 }
 
-interface ReaderLike {
+/** 阅读器上可能挂 pdf.js 的两层窗口；`_internalReader._primaryView` 是 Zotero 10 的位置。 */
+interface ReaderPdfHost {
   _iframeWindow?: PdfViewerWindow | null;
   _internalReader?: {
     _primaryView?: { _iframeWindow?: PdfViewerWindow | null } | null;
@@ -79,20 +80,16 @@ function unwrapped<T>(value: T): T {
 }
 
 /**
- * 主窗口当前阅读器的内层 `pdfDocument`；不在阅读器或阅读器尚未就绪时为 null。
+ * 阅读器的内层 `pdfDocument`；阅读器尚未就绪时为 null。全文提取与划选入口共用这一份。
  * 内层位置与页对象的 Xray 见 docs/agents/zotero-host-constraints.md「Reader 内层 pdfDocument」。
  */
-export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
-  const tabs = (win as unknown as ReaderTabHost | null)?.Zotero_Tabs;
-  if (!tabs?.selectedID || tabs.selectedType !== "reader") {
-    return null;
-  }
-  const reader = Zotero.Reader.getByTabID(
-    tabs.selectedID,
-  ) as unknown as ReaderLike;
+export function pdfDocumentOfReader(
+  reader: _ZoteroTypes.ReaderInstance | null | undefined,
+): PdfDocumentLike | null {
+  const host = reader as unknown as ReaderPdfHost | null | undefined;
   const pdfDocument =
-    reader?._iframeWindow?.PDFViewerApplication?.pdfDocument ??
-    reader?._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication
+    host?._iframeWindow?.PDFViewerApplication?.pdfDocument ??
+    host?._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication
       ?.pdfDocument ??
     null;
   if (!pdfDocument) {
@@ -110,6 +107,15 @@ export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
       };
     },
   };
+}
+
+/** 主窗口当前阅读器的内层 `pdfDocument`；不在阅读器 tab 时为 null。 */
+export function readerPdfDocument(win: Window | null): PdfDocumentLike | null {
+  const tabs = (win as unknown as ReaderTabHost | null)?.Zotero_Tabs;
+  if (!tabs?.selectedID || tabs.selectedType !== "reader") {
+    return null;
+  }
+  return pdfDocumentOfReader(Zotero.Reader.getByTabID(tabs.selectedID));
 }
 
 /**

@@ -4,7 +4,8 @@ import {
   pageLabelText,
   type SelectionAnnotation,
 } from "../materials/materials";
-import { getPageText, type PdfDocumentLike } from "../materials/pageText";
+import { pdfDocumentOfReader } from "../materials/fullTextCache";
+import { getPageText } from "../materials/pageText";
 import type { Selection } from "../draft/draft";
 import { sidebarFor } from "../ui/sidebar";
 import { sectionHost, sectionPaneKey } from "./readerSection";
@@ -20,15 +21,6 @@ type MainWindow = _ZoteroTypes.MainWindow;
 interface SidenavButton {
   getAttribute(name: string): string | null;
   dispatchEvent(event: Event): boolean;
-}
-
-function readerPdfDocument(reader: ReaderInstance): PdfDocumentLike | null {
-  const view = reader._iframeWindow as
-    | (Window & {
-        PDFViewerApplication?: { pdfDocument?: PdfDocumentLike };
-      })
-    | undefined;
-  return view?.PDFViewerApplication?.pdfDocument ?? null;
 }
 
 /** 只主窗口的阅读器有可展开的上下文面板，独立阅读器窗口不提供入口。 */
@@ -101,7 +93,7 @@ async function selectionMaterial(
   annotation: SelectionAnnotation,
 ): Promise<Selection | null> {
   const pageNumbers = annotationPageNumbers(annotation);
-  const pageTexts = await getPageText(readerPdfDocument(reader), pageNumbers);
+  const pageTexts = await getPageText(pdfDocumentOfReader(reader), pageNumbers);
   return createSelectionMaterial(annotation.text ?? "", pageNumbers, pageTexts);
 }
 

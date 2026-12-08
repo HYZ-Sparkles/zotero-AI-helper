@@ -284,49 +284,54 @@ describe("真实阅读器的携带全文（S2-1.3 / S2-4.1 / S2-4.2）", functio
     ).to.equal(fullTexts[0].hash);
   });
 
-  it("S2-4.1 首次提取后缓存：后续提问不再调用 getPage", async function () {
+  it("S2-4.1 首次提取后缓存：后续提问不再提取页文本", async function () {
     await openReaderPanel(TEXT_PDF_BASE64);
     const document = await waitForPdfJs();
     const pages = document.numPages as number;
 
-    // 真实 pdf.js 的页提取次数：包住同一份 pdfDocument 的 getPage。
-    let getPageCalls = 0;
-    const originalGetPage = document.getPage;
-    document.getPage = function counting(this: any, pageNumber: number) {
-      getPageCalls += 1;
-      return originalGetPage.call(this, pageNumber);
-    };
-    try {
-      toggle().click();
-      await until(
-        () => toggle().getAttribute("aria-checked") === "true",
-        "打开携带全文失败：开关没有变成打开",
-        { timeoutMs: 20000 },
-      );
-      expect(getPageCalls, "打开携带全文时没有按页提取").to.equal(pages);
-
-      send(QUESTION);
-      await until(
-        () => answers().length === 1 && answers()[0] !== "",
-        "第一次提问没有上屏",
-        {
-          timeoutMs: 20000,
-        },
-      );
-      expect(getPageCalls, "第一次提问又提取了一遍全文").to.equal(pages);
-
-      send(QUESTION);
-      await until(
-        () => answers().length === 2 && answers()[1] !== "",
-        "第二次提问没有上屏",
-        {
-          timeoutMs: 20000,
-        },
-      );
-      expect(getPageCalls, "第二次提问又提取了一遍全文").to.equal(pages);
-    } finally {
-      document.getPage = originalGetPage;
+    // 页文本提取次数：`getPage` 不是提取路径独有的——pdf.js 自己渲染、Zotero 的缩略图初始化
+    // （`PDFThumbnails._init` 在首页渲染后取第 1 页）都会调它，且时机跨过了断言窗口。
+    // 接着向页对象要文本的只有提取路径：pdf.js 的文本层走 `streamTextContent`。
+    // pdf.js 按页缓存同一个页对象，所以先取到每一页、包住它的取文本即可。
+    let extractions = 0;
+    for (let pageNumber = 1; pageNumber <= pages; pageNumber += 1) {
+      const page: any = await document.getPage(pageNumber);
+      const raw = page?.wrappedJSObject ?? page;
+      const originalTextContent = raw.getTextContent;
+      // 提取路径按无参形式取文本；跨 compartment 的数组参数会被拒绝访问，所以不转发参数。
+      raw.getTextContent = function (this: any) {
+        extractions += 1;
+        return originalTextContent.call(this);
+      };
     }
+
+    toggle().click();
+    await until(
+      () => toggle().getAttribute("aria-checked") === "true",
+      "打开携带全文失败：开关没有变成打开",
+      { timeoutMs: 20000 },
+    );
+    expect(extractions, "打开携带全文时没有逐页提取页文本").to.equal(pages);
+
+    send(QUESTION);
+    await until(
+      () => answers().length === 1 && answers()[0] !== "",
+      "第一次提问没有上屏",
+      {
+        timeoutMs: 20000,
+      },
+    );
+    expect(extractions, "第一次提问又提取了一遍页文本").to.equal(pages);
+
+    send(QUESTION);
+    await until(
+      () => answers().length === 2 && answers()[1] !== "",
+      "第二次提问没有上屏",
+      {
+        timeoutMs: 20000,
+      },
+    );
+    expect(extractions, "第二次提问又提取了一遍页文本").to.equal(pages);
   });
 
   it("S2-4.2 纯图片页 PDF 提取为空，开关打不开，请求体不带全文", async function () {

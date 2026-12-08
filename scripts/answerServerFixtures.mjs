@@ -82,15 +82,29 @@ export function imeAnswerText(requests) {
 }
 
 /**
- * `/selection/` 路由：划选全链路专用。第一块只报序号——序号是 1 就说明点击「问 AI」
- * 与写入输入草稿都没有发请求；第二块是标记句分派的回答。慢流留出「流式中再次划选」的窗口。
+ * `/selection/` 路由：划选全链路专用。第一块报序号与请求体里所在页页文本的证据——序号是 1
+ * 就说明点击「问 AI」与写入输入草稿都没有发请求，页文本证据说明划选提问带上了所在页的页文本；
+ * 第二块是标记句分派的回答。慢流留出「流式中再次划选」的窗口。
  * 不复用 `/chain/`：那边的计数被停止 / `/retry` 用例按绝对序号断言。
  */
 export const SELECTION_ROUTE_PREFIX = "/selection/";
 export const SELECTION_CHUNK_DELAY_MS = 900;
 
-export function selectionAnswerChunks(requests, answer) {
-  return [`第 ${requests} 次请求：`, answer];
+/** 只写在第二页正文、不在选中文字里：请求体带上它只能是所在页的页文本。 */
+export const SELECTION_PAGE_TEXT_MARKER = "ZAH page two tail";
+export const SELECTION_PAGE_TEXT_PRESENT = `页文本命中 ${SELECTION_PAGE_TEXT_MARKER}`;
+export const SELECTION_PAGE_TEXT_MISSING = "没有页文本";
+
+/** 请求体里所在页页文本的证据：`第 N 页全文：` 块只在本轮真的取到页文本时才拼进请求。 */
+export function selectionPageTextEvidence(userText) {
+  const block = userText.match(/第 \d+ 页全文：([\s\S]*?)(?:\n\n|$)/);
+  return block?.[1].includes(SELECTION_PAGE_TEXT_MARKER)
+    ? SELECTION_PAGE_TEXT_PRESENT
+    : SELECTION_PAGE_TEXT_MISSING;
+}
+
+export function selectionAnswerChunks(requests, answer, pageTextEvidence) {
+  return [`第 ${requests} 次请求：${pageTextEvidence}`, answer];
 }
 
 /**
