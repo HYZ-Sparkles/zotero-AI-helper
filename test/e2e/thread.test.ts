@@ -65,16 +65,40 @@ function profilesOf(): ProfilesDocument {
   };
 }
 
-function questionTurn(carryFullText: boolean): QuestionTurn {
+const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
+
+function questionTurn(
+  carryFullText: boolean,
+  selection?: { text: string; pageNumbers: number[] },
+): QuestionTurn {
   return {
     kind: "question",
     id: "question-1",
     text: "这篇文献的结论是什么？",
     createdAt: 1_700_000_000_000,
-    material: { imageHashes: [], carryFullText },
+    material: {
+      imageHashes: [],
+      carryFullText,
+      ...(selection ? { selection } : {}),
+    },
     profileId: profile.id,
     modelId: model.id,
   };
+}
+
+function answerTurn(overrides: Partial<AnswerTurn> = {}): AnswerTurn {
+  return {
+    kind: "answer",
+    id: "answer-1",
+    content: "结论是注意力机制是一种加权求和方法。",
+    status: "ok",
+    ...overrides,
+  };
+}
+
+/** 对话区子元素的类名，用来锁回答块与提问块的块内顺序。 */
+function childClassesOf(parent: Element | null): string[] {
+  return Array.from(parent?.children ?? []).map((child) => child.className);
 }
 
 function conversationOf(
@@ -143,22 +167,38 @@ describe("S2-1.1a 对话区材料条与没说完的一轮的页脚", function ()
     probe.remove();
   });
 
-  it("携带全文的那一轮在材料条里显示纯文字状态", function () {
-    probe.render(stateOf(conversationOf(questionTurn(true), null)));
+  it("携带全文的轮次不再在提问块显示任何材料行", function () {
+    probe.render(stateOf(conversationOf(questionTurn(true), answerTurn())));
 
-    const note = probe.thread.querySelector<HTMLElement>(".zah-materials-note");
-    expect(note, "未渲染携带全文状态").to.exist;
-    expect(note?.textContent).to.equal("携带全文");
+    const question = probe.thread.querySelector(".zah-question");
+    expect(childClassesOf(question), "提问块里只剩提问正文").to.deep.equal([
+      "zah-question-text",
+    ]);
+    expect(
+      question?.querySelector(".zah-materials, .zah-materials-note"),
+      "提问块里仍有材料行",
+    ).to.equal(null);
+    expect(
+      probe.thread.textContent,
+      "屏上仍有「携带全文」纯文字",
+    ).to.not.contain("携带全文");
   });
 
-  it("没有携带全文的那一轮不显示该状态", function () {
-    probe.render(stateOf(conversationOf(questionTurn(false), null)));
+  it("没有选中文字的轮次回答块不出现空的材料条", function () {
+    probe.render(stateOf(conversationOf(questionTurn(false), answerTurn())));
 
-    expect(probe.thread.querySelector(".zah-materials-note")).to.equal(null);
+    expect(
+      childClassesOf(probe.thread.querySelector(".zah-answer")),
+      "回答块里多了材料条",
+    ).to.deep.equal(["zah-answer-body"]);
+    expect(probe.thread.querySelector(".zah-materials")).to.equal(null);
   });
 
-  it("流式中的提问块排在思考过程条与回答之前", function () {
-    const question = questionTurn(false);
+  it("流式中的一轮：回答块依次是选中文字条、思考过程条与回答正文", function () {
+    const question = questionTurn(false, {
+      text: SELECTED_TEXT,
+      pageNumbers: [3],
+    });
     const streamingState = deriveSidebarState({
       conversation: {
         ...conversationOf(question, null),
@@ -183,19 +223,58 @@ describe("S2-1.1a 对话区材料条与没说完的一轮的页脚", function ()
     probe.render(streamingState);
 
     expect(
-      Array.from(probe.thread.children).map((child) => child.className),
+      childClassesOf(probe.thread),
       "提问块必须排在流式回答之前",
     ).to.deep.equal(["zah-question", "zah-answer"]);
+    expect(
+      childClassesOf(probe.thread.querySelector(".zah-question")),
+      "提问块里只剩提问正文",
+    ).to.deep.equal(["zah-question-text"]);
+    expect(
+      childClassesOf(probe.thread.querySelector(".zah-answer")),
+      "回答块的顺序应是选中文字条、思考过程条、回答正文",
+    ).to.deep.equal([
+      "zah-materials",
+      "zah-reasoning zah-reasoning-live",
+      "zah-answer-body",
+    ]);
     expect(
       probe.thread.querySelector(".zah-question-text")?.textContent,
     ).to.equal(question.text);
     expect(
-      probe.thread
-        .querySelector(".zah-answer")
-        ?.firstElementChild?.classList.contains("zah-reasoning"),
-      "思考过程条在回答正文之上",
-    ).to.equal(true);
+      probe.thread.querySelector(".zah-materials-toggle")?.textContent,
+      "选中文字条的折叠文案变了",
+    ).to.equal("选中文字 · 第 3 页");
     expect(probe.thread.textContent).to.contain("思考中…");
+  });
+
+  it("停止的一轮页脚排在回答正文之后", function () {
+    const question = questionTurn(false, {
+      text: SELECTED_TEXT,
+      pageNumbers: [3],
+    });
+    probe.render(
+      stateOf(
+        conversationOf(
+          question,
+          answerTurn({
+            status: "stopped",
+            reasoning: "先看摘要，再给结论。",
+            errorText: "连接断开",
+          }),
+        ),
+      ),
+    );
+
+    expect(
+      childClassesOf(probe.thread.querySelector(".zah-answer")),
+      "页脚必须排在回答正文之后",
+    ).to.deep.equal([
+      "zah-materials",
+      "zah-reasoning",
+      "zah-answer-body",
+      "zah-stopped",
+    ]);
   });
 
   it("连接断开的一轮保留半截正文，页脚给出摘要与两条提示", function () {

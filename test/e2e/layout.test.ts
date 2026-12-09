@@ -74,9 +74,7 @@ function panelState(draft: string, streaming = false): SidebarState {
         kind: "question",
         id: "question-1",
         text: "多头注意力里每头的维度是多少？请给出复杂度与公式。",
-        selection: null,
         images: [],
-        carryFullText: false,
       },
       {
         kind: "answer",
@@ -85,6 +83,8 @@ function panelState(draft: string, streaming = false): SidebarState {
         status: "ok",
         errorText: null,
         reasoning: { text: "先看文献的公式定义。", state: "done" },
+        selection: null,
+        carryFullText: false,
       },
     ],
     composer: {
@@ -262,9 +262,7 @@ function jitterTurns(turns: number, reasoning: string): TurnView[] {
       kind: "question",
       id: `question-${index + 1}`,
       text: JITTER_QUESTION,
-      selection: null,
       images: [],
-      carryFullText: false,
     },
     {
       kind: "answer",
@@ -273,6 +271,8 @@ function jitterTurns(turns: number, reasoning: string): TurnView[] {
       status: "ok",
       errorText: null,
       reasoning: { text: reasoning, state: "done" },
+      selection: null,
+      carryFullText: false,
     },
   ]).flat();
 }

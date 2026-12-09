@@ -1,5 +1,6 @@
 import type {
   AnswerStatus,
+  AnswerTurn,
   Conversation,
   ImageEntry,
   QuestionTurn,
@@ -38,9 +39,7 @@ export type TurnView =
       kind: "question";
       id: string;
       text: string;
-      selection: SelectionChip | null;
       images: ImageChip[];
-      carryFullText: boolean;
     }
   | {
       kind: "answer";
@@ -49,6 +48,9 @@ export type TurnView =
       status: AnswerStatus;
       errorText: string | null;
       reasoning: ReasoningView | null;
+      /** 材料属于这一轮的回答：取紧邻它前面那一轮提问的提问材料。 */
+      selection: SelectionChip | null;
+      carryFullText: boolean;
     };
 
 export interface ModelChoice {
@@ -94,18 +96,11 @@ function questionView(
     kind: "question",
     id: turn.id,
     text: turn.text,
-    selection: turn.material.selection
-      ? {
-          text: turn.material.selection.text,
-          pageNumbers: [...turn.material.selection.pageNumbers],
-        }
-      : null,
     images: turn.material.imageHashes.map((hash) => ({
       hash,
       byteLength: images[hash]?.byteLength ?? 0,
       sent: multimodal,
     })),
-    carryFullText: turn.material.carryFullText,
   };
 }
 
@@ -116,14 +111,17 @@ function reasoningState(status: AnswerStatus): ReasoningView["state"] {
   return status === "stopped" ? "stopped" : "done";
 }
 
-function turnView(
-  turn: Turn,
-  multimodal: boolean,
-  images: Record<string, ImageEntry>,
+function selectionChip(turn: QuestionTurn | null): SelectionChip | null {
+  const selection = turn?.material.selection;
+  return selection
+    ? { text: selection.text, pageNumbers: [...selection.pageNumbers] }
+    : null;
+}
+
+function answerView(
+  turn: AnswerTurn,
+  materialOf: QuestionTurn | null,
 ): TurnView {
-  if (turn.kind === "question") {
-    return questionView(turn, multimodal, images);
-  }
   return {
     kind: "answer",
     id: turn.id,
@@ -133,6 +131,8 @@ function turnView(
     reasoning: turn.reasoning
       ? { text: turn.reasoning, state: reasoningState(turn.status) }
       : null,
+    selection: selectionChip(materialOf),
+    carryFullText: materialOf?.material.carryFullText ?? false,
   };
 }
 
@@ -224,9 +224,12 @@ export function deriveSidebarState(
       conversation.currentProfileId,
       conversation.modelByProfile[conversation.currentProfileId],
     )?.model.multimodal === true;
-  const turns = conversation.turns.map((turn) =>
-    turnView(turn, multimodal, input.images),
-  );
+  const turns = conversation.turns.map((turn, index) => {
+    const previous = conversation.turns[index - 1];
+    return turn.kind === "question"
+      ? questionView(turn, multimodal, input.images)
+      : answerView(turn, previous?.kind === "question" ? previous : null);
+  });
   const current = modelChoice(profiles, conversation);
   const needsProfileSetup = current === null;
   const streaming = lastTurnStreaming(conversation.turns);

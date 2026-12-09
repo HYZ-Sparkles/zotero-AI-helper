@@ -69,7 +69,7 @@ function replaceWithHtml(doc: Document, target: Element, html: string): void {
   target.replaceChildren(fragment);
 }
 
-/** 材料条：提问固定携带的选中文字可在这里核对，展开后才显示原文。 */
+/** 选中文字条：挂在回答块顶部，展开后才显示选中原文。 */
 function renderSelectionMaterial(
   doc: Document,
   selection: SelectionChip,
@@ -110,9 +110,6 @@ function renderQuestion(
   text.className = "zah-question-text";
   text.textContent = turn.text;
   block.append(text);
-  if (turn.selection) {
-    block.append(renderSelectionMaterial(doc, turn.selection));
-  }
   if (turn.images.length) {
     const images = doc.createElement("div");
     images.className = "zah-question-images";
@@ -121,12 +118,6 @@ function renderQuestion(
       thumbnail: (hash) =>
         options.imageThumbnail?.(hash) ?? Promise.resolve(null),
     })(turn.images);
-  }
-  if (turn.carryFullText) {
-    const carried = doc.createElement("div");
-    carried.className = "zah-materials-note";
-    carried.textContent = "携带全文";
-    block.append(carried);
   }
   return block;
 }
@@ -223,6 +214,9 @@ function renderAnswer(
   const block = doc.createElement("div");
   block.className = "zah-answer";
   block.dataset.turnId = turn.id;
+  if (turn.selection) {
+    block.append(renderSelectionMaterial(doc, turn.selection));
+  }
   if (turn.reasoning && showReasoning) {
     block.append(
       renderReasoning(doc, turn.id, turn.reasoning, reasoningOverrides),

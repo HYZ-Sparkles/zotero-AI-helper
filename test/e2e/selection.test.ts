@@ -50,9 +50,7 @@ function panelState(
         kind: "question",
         id: "question-selection",
         text: "这段说的什么？",
-        selection,
         images: [],
-        carryFullText: false,
       },
       {
         kind: "answer",
@@ -61,6 +59,8 @@ function panelState(
         status: "ok",
         errorText: null,
         reasoning: null,
+        selection,
+        carryFullText: false,
       },
     ],
     composer: {
@@ -251,11 +251,11 @@ describe("S2-2.3 划选「问 AI」的输入草稿材料", function () {
       panelState({ text: SELECTED_TEXT, pageNumbers: [3] }, emptyDraft()),
     );
 
-    const toggle = probe.thread.querySelector<HTMLElement>(
-      ".zah-materials-toggle",
-    );
-    const text = probe.thread.querySelector<HTMLElement>(".zah-materials-text");
-    expect(toggle, "未渲染材料条").to.exist;
+    const answer = probe.thread.querySelector(".zah-answer");
+    expect(answer, "未渲染回答块").to.exist;
+    const toggle = answer?.querySelector<HTMLElement>(".zah-materials-toggle");
+    const text = answer?.querySelector<HTMLElement>(".zah-materials-text");
+    expect(toggle, "未在回答块里渲染材料条").to.exist;
     expect(text, "未渲染选中原文").to.exist;
     expect(toggle?.getAttribute("aria-expanded")).to.equal("false");
     expect(toggle?.textContent).to.contain("选中文字 · 第 3 页");
@@ -272,6 +272,10 @@ describe("S2-2.3 划选「问 AI」的输入草稿材料", function () {
     probe.render(panelState(null));
 
     expect(probe.thread.querySelector(".zah-materials")).to.equal(null);
+    expect(
+      probe.thread.querySelector(".zah-answer")?.firstElementChild?.className,
+      "回答块顶部应是回答正文",
+    ).to.equal("zah-answer-body");
   });
 
   it("划选入口把选中文字放进已挂载侧边栏的输入草稿，清空后 chip 消失", async function () {

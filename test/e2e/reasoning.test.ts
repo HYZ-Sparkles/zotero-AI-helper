@@ -374,6 +374,18 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
       const materials = collapseBoxOf(win, materialsBar(probe.thread));
       const value = JSON.stringify({ reasoning, materials });
 
+      const answer = probe.thread.querySelector(".zah-answer");
+      expect(
+        [materialsBar(probe.thread), reasoningBar(probe.thread)].map(
+          (bar) => bar.parentElement === answer,
+        ),
+        `两条折叠条没有落在同一个回答块里 ${value}`,
+      ).to.deep.equal([true, true]);
+      expect(
+        probe.thread.querySelector(".zah-question .zah-materials"),
+        "提问块里还有材料条",
+      ).to.equal(null);
+
       expect(
         { ...materials, height: 0 },
         `两条折叠条折叠态不是同一个盒子 ${value}`,

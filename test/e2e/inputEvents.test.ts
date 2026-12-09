@@ -882,9 +882,7 @@ describe("S2-8 / 9 真实输入事件", function () {
             kind: "question",
             id: "question-1",
             text: "这篇文献的结论是什么？",
-            selection: null,
             images: [],
-            carryFullText: false,
           },
           {
             kind: "answer",
@@ -893,6 +891,8 @@ describe("S2-8 / 9 真实输入事件", function () {
             status: "ok",
             errorText: null,
             reasoning: { text: "", state: "done" },
+            selection: null,
+            carryFullText: false,
           },
         ],
         composer: {
