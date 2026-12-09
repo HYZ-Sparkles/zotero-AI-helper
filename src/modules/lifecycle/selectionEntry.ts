@@ -13,6 +13,17 @@ import { sectionHost, sectionPaneKey } from "./readerSection";
 const TRIGGER_LABEL = "问 AI";
 const FOCUS_RETRY_MS = 50;
 const FOCUS_RETRY_LIMIT = 40;
+/** 对齐窗口的帧数上限：约 0.75 秒，够 Zotero 把异步渲染的行落定。 */
+const ALIGN_FRAME_BUDGET = 45;
+/** 连续多少帧布局指纹不变算「落定」。 */
+const ALIGN_STABLE_FRAMES = 2;
+/** 用户自己动了条目面板的手势：窗口期内出现就取消对齐，不把视图拽回去。 */
+const USER_SCROLL_EVENTS = [
+  "wheel",
+  "pointerdown",
+  "keydown",
+  "touchstart",
+] as const;
 
 type ReaderInstance = _ZoteroTypes.ReaderInstance;
 type MainWindow = _ZoteroTypes.MainWindow;
@@ -89,29 +100,54 @@ function sectionFullyVisible(section: HTMLElement, pane: HTMLElement): boolean {
 /**
  * Zotero 的 `scrollToPane` 按重排前的布局落位，section 会差出十几 px，见
  * docs/agents/zotero-host-constraints.md「上下文面板展开后条目面板还会重排」：等布局稳定后
- * 补一次对齐，已经在可视区里就不动，且只盯点击后的一小段时间。
+ * 补一次对齐，已经在可视区里就不动，且只盯点击后的一小段时间；用户自己滚了就取消。
  */
-function keepSectionAligned(win: MainWindow, frames = 45): void {
+function keepSectionAligned(win: MainWindow): void {
+  const anchor = sectionHost(itemDetails(win));
+  const pane = anchor?.closest("#zotero-view-item") as HTMLElement | null;
+  if (!pane) {
+    return;
+  }
+  let remaining = ALIGN_FRAME_BUDGET;
+  let frame = 0;
   let signature = "";
   let stableFrames = 0;
+  const stop = (): void => {
+    win.cancelAnimationFrame(frame);
+    for (const type of USER_SCROLL_EVENTS) {
+      pane.removeEventListener(type, stop);
+    }
+  };
   const tick = (): void => {
-    frames -= 1;
+    remaining -= 1;
+    // 展开上下文面板会重渲染 section，每帧重新取。
     const section = sectionHost(itemDetails(win));
-    const pane = section?.closest("#zotero-view-item") as HTMLElement | null;
-    if (!section || !pane || frames < 0) {
+    const view = section?.closest("#zotero-view-item") as HTMLElement | null;
+    if (!section || !view) {
+      stop();
       return;
     }
-    const current = layoutSignature(section, pane);
+    const current = layoutSignature(section, view);
     stableFrames = current === signature ? stableFrames + 1 : 0;
     signature = current;
-    if (stableFrames >= 2 && !sectionFullyVisible(section, pane)) {
+    if (
+      stableFrames >= ALIGN_STABLE_FRAMES &&
+      !sectionFullyVisible(section, view)
+    ) {
       section.scrollIntoView({ block: "start" });
       stableFrames = 0;
-      signature = layoutSignature(section, pane);
+      signature = layoutSignature(section, view);
     }
-    win.requestAnimationFrame(tick);
+    if (remaining <= 0) {
+      stop();
+      return;
+    }
+    frame = win.requestAnimationFrame(tick);
   };
-  win.requestAnimationFrame(tick);
+  for (const type of USER_SCROLL_EVENTS) {
+    pane.addEventListener(type, stop, { passive: true, once: true });
+  }
+  frame = win.requestAnimationFrame(tick);
 }
 
 /** 走 Zotero 的 sidenav 自己的点击处理，激活 AI Helper section。 */
