@@ -2,6 +2,7 @@ import { createIcon } from "./icons";
 import { pageLabelText } from "../materials/materials";
 import { createImageChips } from "./imageChips";
 import { createHtmlSanitizer, renderAnswerHtml } from "./markdown";
+import { threadStructure } from "./threadStructure";
 import type {
   FullTextView,
   SidebarState,
@@ -68,6 +69,138 @@ function replaceWithHtml(doc: Document, target: Element, html: string): void {
     }
   }
   target.replaceChildren(fragment);
+}
+
+const TEXT_NODE = 3;
+
+function textNodesOf(root: Node, found: Node[] = []): Node[] {
+  for (let node = root.firstChild; node; node = node.nextSibling) {
+    if (node.nodeType === TEXT_NODE) {
+      found.push(node);
+    } else {
+      textNodesOf(node, found);
+    }
+  }
+  return found;
+}
+
+/** 选中文字的端点相对容器开头的字符偏移；端点不在容器内时返回 null。 */
+function offsetWithin(
+  doc: Document,
+  container: Node,
+  node: Node,
+  offset: number,
+): number | null {
+  if (node !== container && !container.contains(node)) {
+    return null;
+  }
+  const range = doc.createRange();
+  range.selectNodeContents(container);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+
+interface TextPoint {
+  node: Node;
+  offset: number;
+}
+
+function pointAt(container: Node, offset: number): TextPoint | null {
+  let remaining = offset;
+  for (const node of textNodesOf(container)) {
+    const length = node.textContent?.length ?? 0;
+    if (remaining <= length) {
+      return { node, offset: remaining };
+    }
+    remaining -= length;
+  }
+  return null;
+}
+
+interface SelectionOffsets {
+  anchor: number;
+  focus: number;
+}
+
+/**
+ * 正文重写会摧毁容器里的节点，选中的文字跟着失效。流式正文只追加，所以把端点记成
+ * 容器内的字符偏移、重写后按偏移找回同一段文字。
+ */
+function saveSelection(
+  doc: Document,
+  container: Node,
+): SelectionOffsets | null {
+  const selection = doc.getSelection();
+  if (!selection?.anchorNode || !selection.focusNode) {
+    return null;
+  }
+  const anchor = offsetWithin(
+    doc,
+    container,
+    selection.anchorNode,
+    selection.anchorOffset,
+  );
+  const focus = offsetWithin(
+    doc,
+    container,
+    selection.focusNode,
+    selection.focusOffset,
+  );
+  return anchor === null || focus === null ? null : { anchor, focus };
+}
+
+function restoreSelection(
+  doc: Document,
+  container: Node,
+  saved: SelectionOffsets | null,
+): void {
+  if (!saved) {
+    return;
+  }
+  const selection = doc.getSelection();
+  const anchor = pointAt(container, saved.anchor);
+  const focus = pointAt(container, saved.focus);
+  if (!selection || !anchor || !focus) {
+    return;
+  }
+  selection.setBaseAndExtent(
+    anchor.node,
+    anchor.offset,
+    focus.node,
+    focus.offset,
+  );
+}
+
+/**
+ * 结构未变时只重写最后一轮的正文与思考过程正文。正文仍整段重新解析 Markdown
+ * （流式片段不完整，拼不了），但正文容器与思考过程正文的节点不换，
+ * 因此滚动位置、选中的文字与展开态都保住。
+ */
+function updateLastAnswer(
+  doc: Document,
+  root: HTMLElement,
+  turn: Extract<TurnView, { kind: "answer" }>,
+  sanitize: ReturnType<typeof createHtmlSanitizer>,
+): void {
+  const answer = root.lastElementChild;
+  if (!answer?.classList.contains("zah-answer")) {
+    return;
+  }
+  const reasoning = answer.querySelector(".zah-reasoning-body");
+  if (reasoning && turn.reasoning) {
+    reasoning.textContent = turn.reasoning.text;
+  }
+  const body = answer.querySelector(".zah-answer-body");
+  if (!body) {
+    return;
+  }
+  const caret = body.querySelector(".zah-stream-caret");
+  const saved = saveSelection(doc, body);
+  replaceWithHtml(doc, body, renderAnswerHtml(turn.content, sanitize));
+  if (caret) {
+    body.append(caret);
+  }
+  restoreSelection(doc, body, saved);
 }
 
 /** 回答块顶部的一条折叠条：折叠态只有一行标签，展开后才显示正文。 */
@@ -318,6 +451,7 @@ export function createThread(
   let following = true;
   let lastConversationId = "";
   let lastTurnCount = -1;
+  let lastStructure = "";
   let userScrolling = false;
 
   const manualReasoning = new Map<string, boolean>();
@@ -383,6 +517,8 @@ export function createThread(
   root.addEventListener("click", onClick);
 
   const render = (state: SidebarState) => {
+    const structure = threadStructure(state);
+    const restructured = structure !== lastStructure;
     if (
       state.conversation.id !== lastConversationId ||
       state.turns.length !== lastTurnCount
@@ -394,27 +530,35 @@ export function createThread(
     }
     lastConversationId = state.conversation.id;
     lastTurnCount = state.turns.length;
+    lastStructure = structure;
 
-    root.replaceChildren();
-    if (!state.turns.length) {
-      root.append(renderEmpty(doc));
+    const last = state.turns[state.turns.length - 1];
+    if (!restructured) {
+      if (last?.kind === "answer") {
+        updateLastAnswer(doc, root, last, sanitize);
+      }
     } else {
-      const lastIndex = state.turns.length - 1;
-      const showReasoning = state.models.current?.showReasoning ?? true;
-      state.turns.forEach((turn, index) => {
-        root.append(
-          turn.kind === "question"
-            ? renderQuestion(doc, turn, options)
-            : renderAnswer(
-                doc,
-                turn,
-                sanitize,
-                state.composer.streaming && index === lastIndex,
-                showReasoning,
-                reasoningOverrides,
-              ),
-        );
-      });
+      root.replaceChildren();
+      if (!state.turns.length) {
+        root.append(renderEmpty(doc));
+      } else {
+        const lastIndex = state.turns.length - 1;
+        const showReasoning = state.models.current?.showReasoning ?? true;
+        state.turns.forEach((turn, index) => {
+          root.append(
+            turn.kind === "question"
+              ? renderQuestion(doc, turn, options)
+              : renderAnswer(
+                  doc,
+                  turn,
+                  sanitize,
+                  state.composer.streaming && index === lastIndex,
+                  showReasoning,
+                  reasoningOverrides,
+                ),
+          );
+        });
+      }
     }
 
     if (following) {

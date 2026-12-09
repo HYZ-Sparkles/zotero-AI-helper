@@ -6,7 +6,7 @@
 | ---- | ----------------------------- | ------------------------------------------------------ |
 | 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                     |
 | 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段   |
-| 规模 | 345 用例，实测 1.5 秒         | 213 + 4 用例，实测 95 秒（阶段 A 87 秒 / 阶段 B 8 秒） |
+| 规模 | 362 用例，实测 1.5 秒         | 238 + 5 用例，实测 92 秒（阶段 A 84 秒 / 阶段 B 7 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
@@ -18,10 +18,10 @@ unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM�
 
 ```text
 test/
-├── unit/          33 个用例文件 + harness.ts（记录请求的 transport、SSE 分块
+├── unit/          35 个用例文件 + harness.ts（记录请求的 transport、SSE 分块
 │                   构造器、默认配置与对话夹具、until）
 │                   + hostStorage.ts（内存存储后端）
-├── e2e/           30 个用例文件 + harness.ts（until、setContextPaneCollapsed）
+├── e2e/           35 个用例文件 + harness.ts（until、setContextPaneCollapsed）
 │                   + fixtures.ts（三份内联 PDF、waitForPdfJs、几何量测）
 │                   + sidebarHost.ts（离屏侧边栏根元素）
 └── e2e-restart/   restart.test.ts + handoff.ts（阶段文件形状）
@@ -39,7 +39,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 
 ## 用例清单
 
-### unit（34 文件）
+### unit（35 文件）
 
 | 文件                          | 锁什么                                                                                                 |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -75,10 +75,11 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `systemPrompt.test.ts`        | 固定指令整段等值、分段顺序、「只有指令」边界                                                           |
 | `title.test.ts`               | AI 标题请求、落地、失败与超时降级                                                                      |
 | `trash.test.ts`               | 回收站视图、恢复、彻底删除、30 天懒清理                                                                |
+| `threadStructure.test.ts`     | 对话区的结构签名：正文增长不改签名，轮数、状态、材料条、思考过程开关、流式光标与对话切换都改签名       |
 | `turnMaterials.test.ts`       | 回答支从紧邻前一轮提问取材料、全文按指纹取回、条目缺失不带全文、孤儿回答、材料不外溢到后面的回答       |
 | `usage.test.ts`               | 逐 chunk 顶层 usage、状态行按真实 usage 计算                                                           |
 
-### e2e（30 文件）
+### e2e（35 文件）
 
 | 文件                          | 锁什么                                                               |
 | ----------------------------- | -------------------------------------------------------------------- |
@@ -113,6 +114,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `stop-retry.test.ts`          | 真实点击停止、HTTP 400 的零内容失败、`/retry` 回填、改字重发         |
 | `storage-faults.test.ts`      | 损坏文件提示、密钥落盘原文、密钥库不可用、写盘失败的可见结果         |
 | `thread.test.ts`              | 材料条与页脚、携带全文条、经真侧边栏发送一轮、断流、零内容失败       |
+| `threadIncremental.test.ts`   | 流式增量更新：节点身份、滚动、文本选中、跟随与结构变化时的重建       |
 | `title.test.ts`               | AI 标题在真实对话里的落地与降级                                      |
 | `trash-recovery.test.ts`      | 回收站、数据清理、损坏恢复、PDF 附件删除后的清理                     |
 | `twoPhaseHandoff.test.ts`     | 阶段 A：写交接状态（**必须排在本目录最后**）                         |
