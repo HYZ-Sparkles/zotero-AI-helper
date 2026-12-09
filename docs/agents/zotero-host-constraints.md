@@ -51,9 +51,17 @@
 
 - **症状**：点标题本想打开对话列表，侧边栏反而被收起来（折叠状态下点标题则被展开）；或者插件想关掉折叠，twisty 还在，用户点了什么也不发生。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/elements/collapsibleSection.js`：折叠的点击监听挂在 `.head` 上（`_handleClick` 403-407 行，`this.open = !this.open`），`.twisty` 只是 `.head` 里的一个 `toolbarbutton`，点它靠冒泡走同一个监听，插件不需要也不应该自己处理 twisty；`collapsible` 取 `!this.getAttribute("no-collapse")`（110-112 行），`no-collapse` 在 `observedAttributes` 里（136-138 行），属性一改同步 `render()`，`render()` 末尾写 `twisty.hidden = … || !this.collapsible`（497 行）。开合状态存在 pref `panes.<命名空间化 paneID>.open` 里（`_saveOpenState` 364 行 / `_restoreOpenState` 369-377 行，203 行用 `registerObserver` 监听同一个 pref）：**按 section 记、不按条目**，所以切条目后折叠状态保持，插件不需要也不应该自己存。XUL 的 `hidden` 只认 `"true"`（同目录 Gecko `omni.ja` 的 `chrome/toolkit/content/global/xul.css:25` `[hidden="true"]`）：`setAttribute("hidden", "")` 不隐藏，还会覆盖 `render()` 写好的 `"true"`，要等下一次 `render()` 才收回。
-- **规避**：插件不写 `no-collapse`、不强制 `open`、不碰 `.twisty`，决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。标题是**对话列表**入口，`ui/sidebar.ts#onHeaderClick` 在 `.title` 上 `stopPropagation()`，事件到不了 `.head` 的折叠监听；twisty 的点击照常冒泡到 `.head`，由 Zotero 开合。
-- **守卫**：`test/e2e/header-entry.test.ts` 断言 `no-collapse` 未被写、twisty 可见；`test/e2e/readerPane.test.ts` 真点击 twisty 断言折叠后只剩 header、再展开回到原高度，点标题后折叠状态不变，切条目后折叠状态保持。
+- **规避**：插件不写 `no-collapse`、不强制 `open`、不碰 `.twisty`，决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。标题是**对话列表**入口，`ui/sidebar.ts#onHeaderClick` 在 `.title` 上 `stopPropagation()`，事件到不了 `.head` 的折叠监听；twisty 的点击照常冒泡到 `.head`，由 Zotero 开合。要**展开**它也走同一个监听（`selectionEntry#expandSection` 点 `.head`，先看 `open` 属性，已展开就不动），因此开合状态始终只有 Zotero 一份。
+- **守卫**：`test/e2e/header-entry.test.ts` 断言 `no-collapse` 未被写、twisty 可见；`test/e2e/readerPane.test.ts` 真点击 twisty 断言折叠后只剩 header、再展开回到原高度，点标题后折叠状态不变，切条目后折叠状态保持；`test/e2e/selectionChain.test.ts` 的 `S2-9.7` 断言折叠状态下点「问 AI」后 section 真的展开（内容区不被 `max-height` 裁着）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
+
+## 上下文面板展开后条目面板还会重排
+
+- **症状**：折叠状态下点「问 AI」，section 展开了、也滚进了视野，但整块差十几 px 没到条目面板顶边、底部露出缺口（实测 section 底边 615 超出条目面板底边 600），输入区下沿被裁掉。
+- **证据**（Windows 11 + 10.0.10 实测）：`elements/contextPane.js#handleCollapse` 在上下文面板展开时调 `itemContext.render()`，整列 section 重渲染；上方原生 section 里有异步渲染的行，落地比这一帧晚——实测 `attachments-box` 从 35 长到 56（+21px，点击后 10–40ms）。Zotero 的 `scrollToPane`（`elements/itemPaneContainerBase.mjs:210`）在点击那一刻就算 `_makeSpaceForPane` 与 `scrollIntoView`，用的是重排前的布局，于是 section 落位差 21px；同文件的 `_beforeScrollToPane` / `_afterScrollToPane`（203 / 208 行）在本版本没有实现者，不会补滚。
+- **规避**：`selectionEntry#keepSectionAligned` 在点击后按帧盯条目面板滚动容器 `#zotero-view-item` 的布局指纹（section 上下边 + `scrollTop` + `scrollHeight`），连续两帧不变后若 section 没有整个落在可视区里就 `scrollIntoView({ block: "start" })` 补一次；已经整个在可视区里就什么都不做（展开状态下点「问 AI」不能抖）。只盯 45 帧，之后不再干预用户的滚动。
+- **守卫**：`test/e2e/selectionChain.test.ts` 的 `S2-9.7` 断言折叠状态点「问 AI」后 section 顶边贴条目面板顶边、底边不出可视区、下方余量 ≤ 8px、侧边栏高 = 条目面板可视高 − header − 8；`S2-9.8` 断言已展开时点「问 AI」`scrollTop` 不变且条目面板一次 `scroll` 事件都没有。去掉 `keepSectionAligned` 后 `S2-9.7` 三次跑红两次，失败信息正是 section 135..615 / 条目面板 114..600。
+- **版本**：本地 10.0.10 实测；CI 同版本跑同一用例。
 
 ## 可信输入事件与系统剪贴板
 

@@ -2,11 +2,11 @@
 
 ## 两层
 
-|      | unit                          | e2e                                                     |
-| ---- | ----------------------------- | ------------------------------------------------------- |
-| 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                      |
-| 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段    |
-| 规模 | 342 用例，实测 2.3 秒         | 212 + 4 用例，实测 102 秒（阶段 A 92 秒 / 阶段 B 8 秒） |
+|      | unit                          | e2e                                                    |
+| ---- | ----------------------------- | ------------------------------------------------------ |
+| 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                     |
+| 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段   |
+| 规模 | 342 用例，实测 2.3 秒         | 214 + 4 用例，实测 96 秒（阶段 A 87 秒 / 阶段 B 8 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
@@ -103,7 +103,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `sandbox-globals.test.ts`    | 沙箱缺 `AbortController` 时仍能发送                                |
 | `section.test.ts`            | Reader section 的父条目场景                                        |
 | `selection.test.ts`          | 划选「问 AI」的输入草稿材料                                        |
-| `selectionChain.test.ts`     | 划选全链路：收起 → 展开 → 页码 → 聚焦 → 提问 → 流式中再划选        |
+| `selectionChain.test.ts`     | 划选全链路：收起 → 展开 → 页码 → 聚焦 → 提问；折叠时展开并占满一屏 |
 | `sidebar-mount-race.test.ts` | 同一 body 两次挂载不互相清空 DOM                                   |
 | `sidebar-refresh.test.ts`    | 无关配置写盘不动已挂载侧边栏的 DOM                                 |
 | `smoke.test.ts`              | 侧载冒烟：插件初始化、section 与 pane 已注册                       |

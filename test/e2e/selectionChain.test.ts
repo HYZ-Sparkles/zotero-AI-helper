@@ -31,7 +31,7 @@ import {
   selectionAnswerChunks,
 } from "../../scripts/answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
-import { decodeBase64, waitForPdfJs } from "./fixtures";
+import { box, decodeBase64, waitForPdfJs } from "./fixtures";
 import { setContextPaneCollapsed, until } from "./harness";
 
 /**
@@ -46,6 +46,9 @@ const FIRST_PAGE_TEXT = "ZAH selection page one";
 const SELECTION_TEXT = "ZAH selection marker sentence";
 const QUESTION = "这段说的什么？";
 const ANSWER_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/selection/v1`;
+/** 一屏高度下方留的余量，口径同 `test/e2e/readerPane.test.ts` 与 docs/adr/0004-sidebar-as-scrolling-section.md。 */
+const SECTION_BOTTOM_MARGIN_PX = 8;
+const HEIGHT_TOLERANCE_PX = 1;
 
 /** 与 `SelectionAnnotation` 同形：页码与矩形都来自阅读器当前页的真实文本层。 */
 interface SelectionAnnotation {
@@ -125,6 +128,17 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
       popup.remove();
     }
     popups = [];
+    // 折叠状态存在 Zotero 的 pref（`panes.<pane>.open`）里：用例失败时也要还原成展开，
+    // 否则会泄漏到后续文件的阅读器。
+    for (const section of Array.from<HTMLElement>(
+      win.document.querySelectorAll(
+        'item-pane-custom-section[data-pane$="aisidebar"] collapsible-section',
+      ),
+    )) {
+      if (!section.hasAttribute("open")) {
+        (section as unknown as { open: boolean }).open = true;
+      }
+    }
     reader?.close();
     reader = null;
     if (attachment) {
@@ -216,6 +230,27 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
         rects: [[x, y, x + item.width, y + item.height]],
       },
     };
+  }
+
+  /**
+   * 翻到某一页：pdf.js 刚就绪时第一次设页码会不生效（实测偶发），所以按等待重试。
+   */
+  async function showPage(pageNumber: number): Promise<void> {
+    await until(
+      () => {
+        const app = pdfViewerApp();
+        if (!app) {
+          return false;
+        }
+        if (currentPage(app) === pageNumber) {
+          return true;
+        }
+        app.page = pageNumber;
+        return false;
+      },
+      `阅读器没有翻到第 ${pageNumber} 页`,
+      { timeoutMs: 20000, intervalMs: 200 },
+    );
   }
 
   /**
@@ -317,6 +352,223 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
     );
   }
 
+  function collapsibleOf(section: HTMLElement): HTMLElement {
+    return section.querySelector("collapsible-section") as HTMLElement;
+  }
+
+  function headOf(section: HTMLElement): HTMLElement {
+    return collapsibleOf(section).querySelector(".head") as HTMLElement;
+  }
+
+  function bodyOf(section: HTMLElement): HTMLElement {
+    return collapsibleOf(section).querySelector(
+      '[data-type="body"]',
+    ) as HTMLElement;
+  }
+
+  function twistyOf(section: HTMLElement): HTMLElement {
+    return collapsibleOf(section).querySelector(".twisty") as HTMLElement;
+  }
+
+  function sidebarOf(section: HTMLElement): HTMLElement {
+    return section.querySelector(".zah-sidebar") as HTMLElement;
+  }
+
+  /** 头部与内容之间的间距由 Zotero 的 flex gap 决定，两种状态下都能量到。 */
+  function headGapOf(section: HTMLElement): number {
+    return box(bodyOf(section)).top - box(headOf(section)).bottom;
+  }
+
+  function clickOn(target: HTMLElement): void {
+    target.dispatchEvent(
+      new win.MouseEvent("click", { bubbles: true, detail: 1 }),
+    );
+  }
+
+  /** 侧边栏高度口径同 `test/e2e/readerPane.test.ts` 的 `expectSidebarFillsPane`：条目面板可视高 − header − 8。 */
+  function expectedSidebarHeight(section: HTMLElement): number {
+    return (
+      paneParent(section).clientHeight -
+      headOf(section).getBoundingClientRect().height -
+      SECTION_BOTTOM_MARGIN_PX
+    );
+  }
+
+  function measureSection(section: HTMLElement): string {
+    const pane = paneParent(section);
+    return JSON.stringify({
+      pane: {
+        ...box(pane),
+        clientHeight: pane.clientHeight,
+        scrollHeight: pane.scrollHeight,
+        scrollTop: pane.scrollTop,
+      },
+      expectedSidebar: expectedSidebarHeight(section),
+      open: collapsibleOf(section).hasAttribute("open"),
+      openHeight:
+        collapsibleOf(section).style.getPropertyValue("--open-height"),
+      bodyMaxHeight: win.getComputedStyle(bodyOf(section)).maxHeight,
+      section: box(section),
+      head: box(headOf(section)),
+      body: box(bodyOf(section)),
+      sidebar: box(sidebarOf(section)),
+    });
+  }
+
+  /**
+   * 环境对齐（每条都必须能失败）：标准模式、Zotero 基础样式表已载入且生效、产品样式表生效、
+   * header 贴住 section 顶边、条目面板真的能滚——否则下面的几何在错前提上也会「恰好通过」。
+   */
+  function expectEnvironmentAligned(section: HTMLElement): void {
+    expect(
+      win.document.compatMode,
+      `探针文档不是标准模式：compatMode=${win.document.compatMode}`,
+    ).to.equal("CSS1Compat");
+    const doc = win.document as Document;
+    const zoteroSheet = Array.from(doc.styleSheets).find((sheet) =>
+      (sheet.href ?? "").startsWith("chrome://zotero/skin/zotero.css"),
+    );
+    expect(
+      zoteroSheet,
+      "Zotero 基础样式表未载入：主窗口里找不到 chrome://zotero/skin/zotero.css",
+    ).to.exist;
+    expect(
+      zoteroSheet!.cssRules.length,
+      "Zotero 基础样式表没有生效：读不到任何规则",
+    ).to.be.above(0);
+    expect(
+      win.getComputedStyle(sidebarOf(section)).display,
+      "侧边栏不是 flex 容器：产品样式表未生效",
+    ).to.equal("flex");
+    const headTop = box(headOf(section)).top - box(section).top;
+    expect(
+      Math.abs(headTop),
+      `section 顶部内边距没被收掉：产品样式表的 :has 锚点没生效 ${measureSection(section)}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
+    const pane = paneParent(section);
+    expect(
+      pane.scrollHeight,
+      `前提不成立：条目面板没有滚动空间 ${measureSection(section)}`,
+    ).to.be.above(pane.clientHeight);
+  }
+
+  /** 前提：section 在条目面板可视区外——不滚就看不到，「滚进视野」才有意义。 */
+  function sectionOutOfView(section: HTMLElement): boolean {
+    const paneRect = box(paneParent(section));
+    const rect = box(section);
+    return rect.top >= paneRect.bottom || rect.bottom <= paneRect.top;
+  }
+
+  /** 前提：section 只剩 header（点它自己的 twisty 折叠，走 Zotero 的折叠路径）。 */
+  async function expectCollapsedSection(
+    section: HTMLElement,
+    label: string,
+  ): Promise<void> {
+    const expected = box(headOf(section)).height + headGapOf(section);
+    await until(
+      () => Math.abs(box(section).height - expected) <= HEIGHT_TOLERANCE_PX,
+      `${label}：section 没有收成只剩 header ${measureSection(section)}`,
+      { timeoutMs: 5000 },
+    );
+    const value = measureSection(section);
+    expect(
+      collapsibleOf(section).hasAttribute("open"),
+      `${label}：section 仍标记为展开 ${value}`,
+    ).to.equal(false);
+    expect(
+      box(bodyOf(section)).height,
+      `${label}：折叠后内容区还占着高度 ${value}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
+  }
+
+  /**
+   * 「屏幕上正好被它占满」的四条：高度按 `readerPane.test.ts` 的口径、内容区没被折叠的
+   * `max-height` 裁着（真的展开了）、section 完全在条目面板可视区里、下方只留 `SECTION_BOTTOM_MARGIN_PX`。
+   * 展开走 Zotero 自己的 `max-height` 过渡，所以量之前要等它落定。
+   */
+  function fillsPane(section: HTMLElement): boolean {
+    const paneRect = box(paneParent(section));
+    const rect = box(section);
+    const sidebarHeight = box(sidebarOf(section)).height;
+    return (
+      Math.abs(sidebarHeight - expectedSidebarHeight(section)) <=
+        HEIGHT_TOLERANCE_PX &&
+      Math.abs(box(bodyOf(section)).height - sidebarHeight) <=
+        HEIGHT_TOLERANCE_PX &&
+      rect.top >= paneRect.top - HEIGHT_TOLERANCE_PX &&
+      rect.bottom <= paneRect.bottom + HEIGHT_TOLERANCE_PX &&
+      paneRect.bottom - rect.bottom <= SECTION_BOTTOM_MARGIN_PX
+    );
+  }
+
+  async function expectSectionFillsPane(
+    section: HTMLElement,
+    label: string,
+  ): Promise<void> {
+    try {
+      await until(
+        () => fillsPane(section),
+        `${label}：section 没有占满条目面板可视区`,
+        {
+          timeoutMs: 10000,
+        },
+      );
+    } catch (error) {
+      throw new Error(
+        `${(error as Error).message} ${measureSection(section)}`,
+        {
+          cause: error,
+        },
+      );
+    }
+    const value = measureSection(section);
+    const expected = expectedSidebarHeight(section);
+    const paneRect = box(paneParent(section));
+    const rect = box(section);
+    const sidebarHeight = box(sidebarOf(section)).height;
+    expect(
+      Math.abs(sidebarHeight - expected),
+      `${label}：侧边栏高度不是「条目面板可视高 − header − 余量」（期望 ${expected}）${value}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
+    expect(
+      box(bodyOf(section)).height,
+      `${label}：内容区被折叠的 max-height 裁着，section 没有真的展开 ${value}`,
+    ).to.be.at.least(sidebarHeight - HEIGHT_TOLERANCE_PX);
+    expect(
+      rect.top,
+      `${label}：section 被滚过了条目面板可视区顶边 ${value}`,
+    ).to.be.at.least(paneRect.top - HEIGHT_TOLERANCE_PX);
+    expect(
+      rect.bottom,
+      `${label}：section 底边超出条目面板可视区 ${value}`,
+    ).to.be.at.most(paneRect.bottom + HEIGHT_TOLERANCE_PX);
+    expect(
+      paneRect.bottom - rect.bottom,
+      `${label}：section 没有占满一屏，下方余量超过 ${SECTION_BOTTOM_MARGIN_PX}px ${value}`,
+    ).to.be.at.most(SECTION_BOTTOM_MARGIN_PX);
+    expect(
+      collapsibleOf(section).hasAttribute("open"),
+      `${label}：section 没有标记为展开 ${value}`,
+    ).to.equal(true);
+  }
+
+  /**
+   * 等条目面板的滚动停下来：连续两次取样相同才算稳定。平滑滚动中途取样会让前后的对比失真。
+   */
+  async function waitForScrollSettled(pane: HTMLElement): Promise<void> {
+    let last = Number.NaN;
+    await until(
+      () => {
+        const current = pane.scrollTop;
+        const settled = current === last;
+        last = current;
+        return settled;
+      },
+      "条目面板的滚动没有稳定下来",
+      { timeoutMs: 5000, intervalMs: 60 },
+    );
+  }
+
   function composerTextarea(section: HTMLElement): HTMLTextAreaElement {
     const textarea =
       section.querySelector<HTMLTextAreaElement>(".zah-textarea");
@@ -328,6 +580,13 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
     return (
       section.querySelector(".zah-selection-chip-label")?.textContent ?? ""
     );
+  }
+
+  /** 输入草稿里有没有选中文字看 chip 行的 `hidden`：移除后 label 文本会留着。 */
+  function chipRowHidden(section: HTMLElement): boolean {
+    const row = section.querySelector<HTMLElement>(".zah-chips");
+    expect(row, "输入区缺少 chip 行").to.exist;
+    return Boolean((row as HTMLElement).hidden);
   }
 
   function chipTitle(section: HTMLElement): string {
@@ -374,22 +633,7 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
     await waitForPdfJs(reader, 2);
 
     // 阅读器停在第二页：页码断言才有意义，第 1 页与默认值重合。
-    // pdf.js 刚就绪时第一次设页码会不生效（实测偶发），所以按等待重试。
-    await until(
-      () => {
-        const current = pdfViewerApp();
-        if (!current) {
-          return false;
-        }
-        if (currentPage(current) === 2) {
-          return true;
-        }
-        current.page = 2;
-        return false;
-      },
-      "阅读器没有翻到第二页",
-      { timeoutMs: 20000, intervalMs: 200 },
-    );
+    await showPage(2);
     expect(
       win.ZoteroContextPane.collapsed,
       "S2-2.1 前提不成立：上下文面板没有收起",
@@ -521,5 +765,138 @@ describe("S2-2.1–2.6 / 1.2 划选「问 AI」全链路", function () {
     );
     expect(question?.material.selection?.pageNumbers).to.deep.equal([2]);
     expect(question?.material.selection?.text).to.equal(SELECTION_TEXT);
+  });
+
+  it("S2-9.7 侧边栏折叠时点击「问 AI」展开 section、滚进视野并正好占满一屏，选中文字进输入草稿", async function () {
+    await setContextPaneCollapsed(win, false);
+    await openReader();
+    await waitForPdfJs(reader, 2);
+    await showPage(2);
+    const section = await waitForSection();
+    expectEnvironmentAligned(section);
+
+    // 前提：section 折叠、且不在可视区里——不展开、不滚就看不到。
+    clickOn(twistyOf(section));
+    await expectCollapsedSection(section, "折叠后");
+    expect(
+      sectionOutOfView(section),
+      `前提不成立：折叠的 section 已在可视区里 ${measureSection(section)}`,
+    ).to.equal(true);
+    await setContextPaneCollapsed(win, true);
+
+    const popup = mountSelectionPopup();
+    const annotation = await annotationForPage(2);
+    expect(annotation.text, "第 2 页的正文不是标记句").to.equal(SELECTION_TEXT);
+    dispatchSelectionPopup(popup, annotation).click();
+
+    await until(
+      () => win.ZoteroContextPane.collapsed === false,
+      "点击「问 AI」后上下文面板没有展开",
+      { timeoutMs: 10000 },
+    );
+    // 展开上下文面板会重渲染 section，重新取一次。
+    const revealed = await waitForSection();
+    await until(
+      () => sectionScrolledToTop(revealed),
+      "点击「问 AI」后折叠的 section 没有被展开并滚到上下文面板可视区",
+      { timeoutMs: 10000 },
+    );
+    await expectSectionFillsPane(revealed, "点击「问 AI」后");
+
+    // 选中文字进输入草稿，与折叠前点「问 AI」一致（口径同 S2-2.1–2.6）。
+    await until(
+      () => !chipRowHidden(revealed) && chipLabel(revealed) !== "",
+      "输入区没有出现选中文字 chip",
+      { timeoutMs: 10000 },
+    );
+    expect(chipLabel(revealed), "chip 的页码不对").to.equal(
+      "选中文字 · 第 2 页",
+    );
+    expect(chipTitle(revealed), "chip 摘要不是第 2 页的选中文字").to.contain(
+      `第 2 页 · ${SELECTION_TEXT}`,
+    );
+    const textarea = composerTextarea(revealed);
+    const active = win.document.activeElement as HTMLElement | null;
+    expect(
+      active === textarea,
+      `点击「问 AI」后输入区没有聚焦：activeElement=${describeNode(active)}`,
+    ).to.equal(true);
+  });
+
+  it("S2-9.8 侧边栏已展开且在视野内时点击「问 AI」不产生额外滚动", async function () {
+    await setContextPaneCollapsed(win, false);
+    await openReader();
+    await waitForPdfJs(reader, 2);
+    const section = await waitForSection();
+    expectEnvironmentAligned(section);
+    const pane = paneParent(section);
+
+    // 第一次划选：section 已展开，点击把它滚进视野并稳定下来。
+    const annotation = await annotationForPage(currentPage(pdfViewerApp()));
+    expect(annotation.text, "第 1 页的正文不是夹具里的第一页文本").to.equal(
+      FIRST_PAGE_TEXT,
+    );
+    dispatchSelectionPopup(mountSelectionPopup(), annotation).click();
+    await until(
+      () => !chipRowHidden(section) && chipLabel(section) !== "",
+      "第一次点击后输入区没有出现选中文字 chip",
+      { timeoutMs: 10000 },
+    );
+    await until(
+      () => sectionScrolledToTop(section),
+      "第一次点击后 section 没有滚到上下文面板可视区",
+      { timeoutMs: 10000 },
+    );
+    await expectSectionFillsPane(section, "第一次点击后");
+    await waitForScrollSettled(pane);
+    const scrollTop = pane.scrollTop;
+    const sectionTop = box(section).top;
+    expect(scrollTop, "前提不成立：section 没有被滚进视野").to.be.above(0);
+
+    // 清掉输入草稿里的选中文字，再划选同一段文字点「问 AI」：此时 section 已展开、已在视野内。
+    section.querySelector<HTMLElement>(".zah-selection-chip-remove")?.click();
+    await until(
+      () => chipRowHidden(section),
+      "清掉选中文字后 chip 行没有隐藏",
+      {
+        timeoutMs: 5000,
+      },
+    );
+    expect(
+      collapsibleOf(section).hasAttribute("open"),
+      `前提不成立：section 不是展开状态 ${measureSection(section)}`,
+    ).to.equal(true);
+
+    // 条目面板一次都不该滚：scrollTop 相同可能只是「先滚走又滚回来」，所以同时数 scroll 事件。
+    let scrollEvents = 0;
+    const onScroll = () => {
+      scrollEvents += 1;
+    };
+    pane.addEventListener("scroll", onScroll);
+    try {
+      dispatchSelectionPopup(mountSelectionPopup(), annotation).click();
+      await until(
+        () => !chipRowHidden(section),
+        "第二次点击后输入区没有出现选中文字 chip",
+        { timeoutMs: 10000 },
+      );
+    } finally {
+      pane.removeEventListener("scroll", onScroll);
+    }
+
+    const value = measureSection(section);
+    expect(
+      scrollEvents,
+      `已展开时点击「问 AI」让条目面板滚动了 ${scrollEvents} 次 ${value}`,
+    ).to.equal(0);
+    expect(
+      pane.scrollTop,
+      `已展开时点击「问 AI」产生了额外滚动 ${value}`,
+    ).to.equal(scrollTop);
+    expect(
+      Math.abs(box(section).top - sectionTop),
+      `已展开时点击「问 AI」让 section 位置变了 ${value}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
+    await expectSectionFillsPane(section, "第二次点击后");
   });
 });
