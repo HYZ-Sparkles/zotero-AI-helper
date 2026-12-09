@@ -166,6 +166,7 @@ describe("视图状态里的输入草稿", () => {
       notice: null,
       unknownCommand: null,
       images: {},
+      fullTexts: {},
     }).composer;
   }
 

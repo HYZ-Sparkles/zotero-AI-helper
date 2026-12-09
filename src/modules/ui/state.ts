@@ -2,6 +2,7 @@ import type {
   AnswerStatus,
   AnswerTurn,
   Conversation,
+  FullTextEntry,
   ImageEntry,
   QuestionTurn,
   Turn,
@@ -34,6 +35,12 @@ export interface ReasoningView {
   state: "streaming" | "done" | "stopped";
 }
 
+/** 该轮注入 system 的全文原文；`hash` 是全文指纹，正文由它从全文缓存取回。 */
+export interface FullTextView {
+  hash: string;
+  text: string;
+}
+
 export type TurnView =
   | {
       kind: "question";
@@ -51,6 +58,8 @@ export type TurnView =
       /** 材料属于这一轮的回答：取紧邻它前面那一轮提问的提问材料。 */
       selection: SelectionChip | null;
       carryFullText: boolean;
+      /** 全文缓存里取不到（指纹指向的条目已被释放）时为 null，不渲染这个条。 */
+      fullText: FullTextView | null;
     };
 
 export interface ModelChoice {
@@ -121,7 +130,10 @@ function selectionChip(turn: QuestionTurn | null): SelectionChip | null {
 function answerView(
   turn: AnswerTurn,
   materialOf: QuestionTurn | null,
+  fullTexts: Record<string, FullTextEntry>,
 ): TurnView {
+  const fullTextHash = materialOf?.material.fullTextHash;
+  const entry = fullTextHash ? fullTexts[fullTextHash] : undefined;
   return {
     kind: "answer",
     id: turn.id,
@@ -133,6 +145,7 @@ function answerView(
       : null,
     selection: selectionChip(materialOf),
     carryFullText: materialOf?.material.carryFullText ?? false,
+    fullText: entry ? { hash: entry.hash, text: entry.text } : null,
   };
 }
 
@@ -228,7 +241,11 @@ export function deriveSidebarState(
     const previous = conversation.turns[index - 1];
     return turn.kind === "question"
       ? questionView(turn, multimodal, input.images)
-      : answerView(turn, previous?.kind === "question" ? previous : null);
+      : answerView(
+          turn,
+          previous?.kind === "question" ? previous : null,
+          input.fullTexts,
+        );
   });
   const current = modelChoice(profiles, conversation);
   const needsProfileSetup = current === null;
@@ -259,5 +276,20 @@ export function deriveSidebarState(
  * 输出变了才重渲染。
  */
 export function renderKey(input: AttachmentConversationsState): string {
-  return JSON.stringify(deriveSidebarState(input));
+  return JSON.stringify(forRenderKey(deriveSidebarState(input)));
+}
+
+/**
+ * 全文正文有几十到几百 KB，不进渲染键，只留指纹：指纹由正文算出，
+ * 指纹变了键必变，而键的大小不随全文长度变。
+ */
+function forRenderKey(state: SidebarState): SidebarState {
+  return {
+    ...state,
+    turns: state.turns.map((turn) =>
+      turn.kind === "answer" && turn.fullText
+        ? { ...turn, fullText: { ...turn.fullText, text: "" } }
+        : turn,
+    ),
+  };
 }

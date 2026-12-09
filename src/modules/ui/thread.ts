@@ -3,6 +3,7 @@ import { pageLabelText } from "../materials/materials";
 import { createImageChips } from "./imageChips";
 import { createHtmlSanitizer, renderAnswerHtml } from "./markdown";
 import type {
+  FullTextView,
   SidebarState,
   ReasoningView,
   SelectionChip,
@@ -69,25 +70,28 @@ function replaceWithHtml(doc: Document, target: Element, html: string): void {
   target.replaceChildren(fragment);
 }
 
-/** 选中文字条：挂在回答块顶部，展开后才显示选中原文。 */
-function renderSelectionMaterial(
-  doc: Document,
-  selection: SelectionChip,
-): Element {
+/** 回答块顶部的一条折叠条：折叠态只有一行标签，展开后才显示正文。 */
+interface MaterialBar {
+  material: "fulltext" | "selection";
+  label: string;
+  text: string;
+}
+
+function renderMaterialBar(doc: Document, bar: MaterialBar): Element {
   const block = doc.createElement("div");
   block.className = "zah-materials";
+  block.dataset.material = bar.material;
   const toggle = doc.createElement("button");
   toggle.type = "button";
   toggle.className = "zah-materials-toggle";
   toggle.setAttribute("aria-expanded", "false");
   const label = doc.createElement("span");
   label.className = "zah-materials-label";
-  const pages = pageLabelText(selection.pageNumbers);
-  label.textContent = pages ? `选中文字 · ${pages}` : "选中文字";
+  label.textContent = bar.label;
   toggle.append(createIcon(doc, "chevron-down"), label);
   const text = doc.createElement("div");
   text.className = "zah-materials-text";
-  text.textContent = selection.text;
+  text.textContent = bar.text;
   text.hidden = true;
   toggle.addEventListener("click", () => {
     const open = toggle.getAttribute("aria-expanded") === "true";
@@ -96,6 +100,31 @@ function renderSelectionMaterial(
   });
   block.append(toggle, text);
   return block;
+}
+
+/** 选中文字条：展开后才显示选中原文。 */
+function renderSelectionMaterial(
+  doc: Document,
+  selection: SelectionChip,
+): Element {
+  const pages = pageLabelText(selection.pageNumbers);
+  return renderMaterialBar(doc, {
+    material: "selection",
+    label: pages ? `选中文字 · ${pages}` : "选中文字",
+    text: selection.text,
+  });
+}
+
+/** 本轮携带全文条：展开后显示该轮注入 system 的全文原文。 */
+function renderFullTextMaterial(
+  doc: Document,
+  fullText: FullTextView,
+): Element {
+  return renderMaterialBar(doc, {
+    material: "fulltext",
+    label: "本轮携带全文",
+    text: fullText.text,
+  });
 }
 
 function renderQuestion(
@@ -214,6 +243,9 @@ function renderAnswer(
   const block = doc.createElement("div");
   block.className = "zah-answer";
   block.dataset.turnId = turn.id;
+  if (turn.fullText) {
+    block.append(renderFullTextMaterial(doc, turn.fullText));
+  }
   if (turn.selection) {
     block.append(renderSelectionMaterial(doc, turn.selection));
   }

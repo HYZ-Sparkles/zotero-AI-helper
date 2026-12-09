@@ -197,15 +197,14 @@
 }
 
 .zah-materials-text {
-  padding: var(--zah-sp-1) var(--zah-sp-2);
-  border-radius: var(--zah-r-sm);
-  background: var(--zah-bg);
+  padding: 0;
+  background: transparent;
   font-size: var(--zah-fs-small);
   line-height: 1.6;
   color: var(--zah-text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 160px;
+  max-height: 200px;
   overflow-y: auto;
 }
 

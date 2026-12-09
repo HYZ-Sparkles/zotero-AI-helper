@@ -893,6 +893,7 @@ describe("S2-8 / 9 真实输入事件", function () {
             reasoning: { text: "", state: "done" },
             selection: null,
             carryFullText: false,
+            fullText: null,
           },
         ],
         composer: {

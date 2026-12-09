@@ -461,6 +461,7 @@ function viewState(multimodalModelId: string) {
     },
     notice: null,
     unknownCommand: null,
+    fullTexts: {},
     images: {
       "hash-a": {
         hash: "hash-a",

@@ -42,6 +42,7 @@ describe("流式中的一轮在对话区里按对话顺序渲染", () => {
       notice: null,
       unknownCommand: null,
       images: {},
+      fullTexts: {},
     });
 
     expect(state.turns.map((turn) => turn.kind)).toEqual([
@@ -70,6 +71,7 @@ describe("流式中的一轮在对话区里按对话顺序渲染", () => {
       notice: null,
       unknownCommand: null,
       images: {},
+      fullTexts: {},
     });
 
     expect(state.turns[1]).toMatchObject({ reasoning: { state: "stopped" } });
@@ -85,6 +87,7 @@ describe("没说完的一轮在视图里靠 errorText 区分停止与断开", ()
       notice: null,
       unknownCommand: null,
       images: {},
+      fullTexts: {},
     }).turns[1];
   }
 

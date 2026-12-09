@@ -1,7 +1,10 @@
 // 两阶段重启的阶段 B（S2-5.1 / S2-5.4 / S2-8.5）：这是**真的进程重启**——隔离 profile 与数据目录
 // 来自阶段 A 退出后的快照（zotero-plugin.config.ts 的 test:init hook 恢复），阶段文件由阶段 A 写出。
 // 这里只读阶段文件与真阅读器的真 section，不写任何交接状态。
-import type { ConversationDocument } from "../../src/modules/conversation/schema";
+import type {
+  ConversationDocument,
+  QuestionTurn,
+} from "../../src/modules/conversation/schema";
 import {
   conversationFilePath,
   loadConversationDocument,
@@ -184,6 +187,51 @@ describe("S2-5.1 / 5.4 / 8.5 重启后恢复", function () {
       texts(".zah-answer-body")[handoff.answers.length],
       "重启后带着全文追问的回答不是正文标记句对应的那一句",
     ).to.equal(MARKER_ANSWERS[MARKER]);
+  });
+
+  it("S2-1.1a 重启后携带全文那一轮仍能展开看到该轮注入的全文原文", async function () {
+    const stored = await loadConversationDocument(handoff.attachmentKey);
+    expect(stored.status, "重启后对话文件读不出来").to.equal("loaded");
+    const document = stored.document as ConversationDocument;
+    const conversation = document.conversations[0];
+    const fullTextTurn = conversation.turns.find(
+      (turn): turn is QuestionTurn =>
+        turn.kind === "question" && turn.material.fullTextHash !== undefined,
+    );
+    expect(fullTextTurn, "阶段 A 的携带全文那一轮没有记下全文指纹").to.exist;
+    const hash = fullTextTurn!.material.fullTextHash as string;
+    const fullText = document.fullTexts?.[hash]?.text;
+    expect(fullText, `重启后全文缓存里取不到 ${hash}`)
+      .to.be.a("string")
+      .and.not.equal("");
+
+    // 阶段 A 的第 4 轮就是带全文那一轮；重启后的追问排在第 5 位，不在这个下标上。
+    const answers = Array.from<Element>(
+      section().querySelectorAll(".zah-answer"),
+    );
+    const answer = answers[handoff.answers.length - 1];
+    expect(answer, "重启后对话区里没有携带全文的那一轮").to.exist;
+    expect(
+      answer!.children[0]?.getAttribute("data-material"),
+      "重启后携带全文条不是回答块的第一个子元素",
+    ).to.equal("fulltext");
+
+    const bar = answer!.querySelector<HTMLElement>(
+      '.zah-materials[data-material="fulltext"]',
+    )!;
+    const toggle = bar.querySelector<HTMLElement>(".zah-materials-toggle")!;
+    expect(toggle.textContent, "重启后折叠文案变了").to.equal("本轮携带全文");
+    const text = bar.querySelector<HTMLElement>(".zah-materials-text")!;
+    expect(text.hidden, "重启后携带全文条默认不是折叠态").to.equal(true);
+
+    toggle.click();
+    expect(text.hidden, "重启后展开没有露出全文").to.equal(false);
+    expect(text.textContent, "重启后展开区不是该轮注入的全文原文").to.equal(
+      fullText,
+    );
+    expect(text.textContent, "重启后展开区里没有 PDF 正文的标记句").to.contain(
+      MARKER,
+    );
   });
 
   it("S2-8.5 重启后图片恢复：缩略图从数据目录读回", async function () {

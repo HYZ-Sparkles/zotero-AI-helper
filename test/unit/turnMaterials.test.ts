@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AnswerTurn,
+  FullTextEntry,
   QuestionTurn,
   Turn,
 } from "../../src/modules/conversation/schema";
@@ -43,7 +44,7 @@ function answerTurn(overrides: Partial<AnswerTurn> = {}): AnswerTurn {
   };
 }
 
-function turnsOf(turns: Turn[]) {
+function turnsOf(turns: Turn[], fullTexts: Record<string, FullTextEntry> = {}) {
   return deriveSidebarState({
     conversation: emptyConversation({ turns }),
     profiles,
@@ -51,7 +52,26 @@ function turnsOf(turns: Turn[]) {
     notice: null,
     unknownCommand: null,
     images: {},
+    fullTexts,
   }).turns;
+}
+
+const FULL_TEXT_HASH = "hash-fulltext";
+const FULL_TEXT =
+  "第 1 页\n注意力机制最早由机器翻译任务引入。\n\n第 2 页\n随后扩展到视觉任务。";
+
+function fullTextQuestion(): QuestionTurn {
+  return questionTurn({
+    material: {
+      imageHashes: [],
+      carryFullText: true,
+      fullTextHash: FULL_TEXT_HASH,
+    },
+  });
+}
+
+function fullTextEntry(text: string): FullTextEntry {
+  return { hash: FULL_TEXT_HASH, text, referenceCount: 1 };
 }
 
 describe("材料挂在回答支上，提问支只留正文与图片", () => {
@@ -92,6 +112,34 @@ describe("材料挂在回答支上，提问支只留正文与图片", () => {
       selection: null,
       carryFullText: false,
     });
+  });
+
+  it("回答支按该轮记下的全文指纹取回该轮注入的全文原文", () => {
+    const [, answer] = turnsOf([fullTextQuestion(), answerTurn()], {
+      [FULL_TEXT_HASH]: fullTextEntry(FULL_TEXT),
+    });
+
+    expect(answer).toMatchObject({
+      fullText: { hash: FULL_TEXT_HASH, text: FULL_TEXT },
+    });
+  });
+
+  it("全文指纹指向的条目已被释放时，回答支不带全文", () => {
+    const [, answer] = turnsOf([fullTextQuestion(), answerTurn()]);
+
+    expect(answer).toMatchObject({ fullText: null });
+  });
+
+  it("没开携带全文的轮次不带全文", () => {
+    const question = questionTurn({
+      material: { imageHashes: [], carryFullText: false },
+    });
+
+    const [, answer] = turnsOf([question, answerTurn()], {
+      [FULL_TEXT_HASH]: fullTextEntry(FULL_TEXT),
+    });
+
+    expect(answer).toMatchObject({ fullText: null });
   });
 
   it("材料只配对紧邻的下一轮回答，不传给更后面的回答", () => {

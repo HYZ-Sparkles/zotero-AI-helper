@@ -151,6 +151,7 @@ function stateOf(
     notice: null,
     unknownCommand: null,
     images: {},
+    fullTexts: {},
   });
 }
 
@@ -264,6 +265,7 @@ function collapseState(
     notice: null,
     unknownCommand: null,
     images: {},
+    fullTexts: {},
   });
 }
 
@@ -271,6 +273,57 @@ function materialsBar(thread: HTMLElement): HTMLElement {
   const bar = thread.querySelector(".zah-materials") as HTMLElement | null;
   expect(bar, "未渲染选中文字条").to.exist;
   return bar as HTMLElement;
+}
+
+const FULL_TEXT_HASH = "hash-reasoning-fulltext";
+
+/** 与真全文同一个量级：十几页的正文，展开后必然超过 200px。 */
+const FULL_TEXT = Array.from(
+  { length: 12 },
+  (_, index) =>
+    `第 ${index + 1} 页\n${"注意力机制是一种加权求和方法。".repeat(6)}`,
+).join("\n\n");
+
+/** 只开携带全文、没有选中文字的一轮：回答块顶部只有携带全文条。 */
+function fullTextState(): SidebarState {
+  const question: QuestionTurn = {
+    ...questionTurn(),
+    material: {
+      imageHashes: [],
+      carryFullText: true,
+      fullTextHash: FULL_TEXT_HASH,
+    },
+  };
+  const answer = answerTurn({ reasoning: "先看摘要，再给出一句话结论。" });
+  return deriveSidebarState({
+    conversation: { ...conversationOf(answer), turns: [question, answer] },
+    profiles: profilesOf(),
+    draft: emptyDraft(),
+    notice: null,
+    unknownCommand: null,
+    images: {},
+    fullTexts: {
+      [FULL_TEXT_HASH]: {
+        hash: FULL_TEXT_HASH,
+        text: FULL_TEXT,
+        referenceCount: 1,
+      },
+    },
+  });
+}
+
+function fullTextBar(thread: HTMLElement): HTMLElement {
+  const bar = thread.querySelector(
+    '.zah-materials[data-material="fulltext"]',
+  ) as HTMLElement | null;
+  expect(bar, "未渲染本轮携带全文条").to.exist;
+  return bar as HTMLElement;
+}
+
+function fullTextBodyOf(bar: HTMLElement): HTMLElement {
+  const text = bar.querySelector(".zah-materials-text") as HTMLElement | null;
+  expect(text, "携带全文条缺少正文区").to.exist;
+  return text as HTMLElement;
 }
 
 function toggleOf(bar: HTMLElement): HTMLElement {
@@ -466,6 +519,89 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
           `${name}再点没收起`,
         ).to.equal("false");
       }
+    });
+  });
+
+  describe("S2-1.1a 本轮携带全文条", function () {
+    this.timeout(30000);
+
+    let win: any;
+    let probe: Probe;
+
+    before(async function () {
+      win = Zotero.getMainWindow();
+      expect(win, "未取到主窗口").to.exist;
+      await ensureStyles(win.document);
+      await Zotero.Promise.delay(100);
+    });
+
+    beforeEach(function () {
+      probe = mountProbe(win);
+    });
+
+    afterEach(function () {
+      probe.remove();
+    });
+
+    it("展开后是 12px / 1.6 行高的原文，超过 200px 在框内滚动", function () {
+      probe.render(fullTextState());
+      expectProbeEnvironment(win.document);
+
+      const bar = fullTextBar(probe.thread);
+      const text = fullTextBodyOf(bar);
+      toggleOf(bar).click();
+      expect(text.hidden, "展开后正文仍隐藏").to.equal(false);
+
+      const style = win.getComputedStyle(text);
+      const value = JSON.stringify({
+        fontSize: style.fontSize,
+        lineHeight: style.lineHeight,
+        padding: style.padding,
+        background: style.backgroundColor,
+        whiteSpace: style.whiteSpace,
+        overflowY: style.overflowY,
+        clientHeight: text.clientHeight,
+        scrollHeight: text.scrollHeight,
+      });
+      expect(style.fontSize, `正文字号不是 12px ${value}`).to.equal("12px");
+      expect(style.lineHeight, `正文行高不是 1.6 ${value}`).to.equal("19.2px");
+      expect(style.padding, `正文带了内距 ${value}`).to.equal("0px");
+      expect(style.backgroundColor, `正文带了底色 ${value}`).to.equal(
+        "rgba(0, 0, 0, 0)",
+      );
+      expect(style.whiteSpace, `正文不保留换行 ${value}`).to.equal("pre-wrap");
+      expect(style.overflowY, `正文没有内滚 ${value}`).to.equal("auto");
+      expect(
+        text.clientHeight,
+        `正文高度没有封顶在 200px ${value}`,
+      ).to.be.at.most(200);
+      expect(
+        text.scrollHeight,
+        `正文没有超出可视区，量不出内滚 ${value}`,
+      ).to.be.above(text.clientHeight);
+      expect(text.textContent, "展开区不是该轮注入的全文原文").to.equal(
+        FULL_TEXT,
+      );
+    });
+
+    it("展开区自己滚动，不带动对话区", function () {
+      probe.render(fullTextState());
+      expectProbeEnvironment(win.document);
+
+      probe.thread.scrollTop = 0;
+      const text = fullTextBodyOf(fullTextBar(probe.thread));
+      toggleOf(fullTextBar(probe.thread)).click();
+      text.scrollTop = text.scrollHeight;
+
+      const value = JSON.stringify({
+        textScrollTop: text.scrollTop,
+        threadScrollTop: probe.thread.scrollTop,
+      });
+      expect(text.scrollTop, `展开区不能内滚 ${value}`).to.be.above(0);
+      expect(
+        probe.thread.scrollTop,
+        `展开区内滚带动了对话区 ${value}`,
+      ).to.equal(0);
     });
   });
 
@@ -699,6 +835,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
           notice: null,
           unknownCommand: null,
           images: {},
+          fullTexts: {},
         });
         probe.render(state);
 

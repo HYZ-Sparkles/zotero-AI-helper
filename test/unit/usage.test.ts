@@ -42,6 +42,7 @@ function statusOf(
     notice: null,
     unknownCommand: null,
     images: {},
+    fullTexts: {},
   }).usage;
 }
 

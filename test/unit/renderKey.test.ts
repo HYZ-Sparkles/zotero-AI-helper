@@ -7,6 +7,11 @@ import type {
   ProfilesDocument,
 } from "../../src/modules/profiles/schema";
 import { PROFILES_SCHEMA_VERSION } from "../../src/modules/profiles/schema";
+import type {
+  AnswerTurn,
+  FullTextEntry,
+  QuestionTurn,
+} from "../../src/modules/conversation/schema";
 import { installHostStorage } from "../../src/modules/storage/hostStorage";
 import { renderKey } from "../../src/modules/ui/state";
 import { defaultModel, defaultProfile, emptyConversation } from "./harness";
@@ -49,6 +54,7 @@ const withoutRememberedModel = {
 function keyOf(
   profiles: ProfilesDocument,
   conversation = emptyConversation(),
+  fullTexts: Record<string, FullTextEntry> = {},
 ): string {
   const snapshot: AttachmentConversationsState = {
     conversation,
@@ -57,8 +63,37 @@ function keyOf(
     notice: null,
     unknownCommand: null,
     images: {},
+    fullTexts,
   };
   return renderKey(snapshot);
+}
+
+function fullTextConversation(fullTextHash: string) {
+  const question: QuestionTurn = {
+    kind: "question",
+    id: "question-1",
+    text: "这篇文献的结论是什么？",
+    createdAt: 1,
+    material: { imageHashes: [], carryFullText: true, fullTextHash },
+    profileId: defaultProfile.id,
+    modelId: defaultModel.id,
+  };
+  const answer: AnswerTurn = {
+    kind: "answer",
+    id: "answer-1",
+    content: "结论是注意力机制是一种加权求和方法。",
+    status: "ok",
+  };
+  return emptyConversation({ turns: [question, answer] });
+}
+
+/** 与真全文同一个量级：一篇几十页 PDF 的正文。 */
+function longFullText(marker: string): string {
+  const pages = Array.from(
+    { length: 40 },
+    (_, index) => `第 ${index + 1} 页\n${marker} ${"注意力机制".repeat(200)}`,
+  );
+  return pages.join("\n\n");
 }
 
 describe("侧边栏渲染键", () => {
@@ -135,5 +170,50 @@ describe("侧边栏渲染键", () => {
       keyOf(second, withoutRememberedModel),
       "默认模型变了渲染键没变，底行会停在旧模型",
     ).not.toBe(keyOf(first, withoutRememberedModel));
+  });
+
+  it("全文正文不参与渲染键，全文指纹变了渲染键必变", () => {
+    const before = keyOf(
+      profilesWith([defaultModel]),
+      fullTextConversation("hash-fulltext-a"),
+      {
+        "hash-fulltext-a": {
+          hash: "hash-fulltext-a",
+          text: longFullText("改之前"),
+          referenceCount: 1,
+        },
+      },
+    );
+
+    const after = keyOf(
+      profilesWith([defaultModel]),
+      fullTextConversation("hash-fulltext-a"),
+      {
+        "hash-fulltext-a": {
+          hash: "hash-fulltext-a",
+          text: longFullText("改之后"),
+          referenceCount: 1,
+        },
+      },
+    );
+    expect(after, "全文正文进了渲染键，每次按键都要序列化整篇全文").toBe(
+      before,
+    );
+
+    const otherHash = keyOf(
+      profilesWith([defaultModel]),
+      fullTextConversation("hash-fulltext-b"),
+      {
+        "hash-fulltext-b": {
+          hash: "hash-fulltext-b",
+          text: longFullText("改之后"),
+          referenceCount: 1,
+        },
+      },
+    );
+    expect(
+      otherHash,
+      "全文指纹变了渲染键没变，展开区会停在上一篇全文",
+    ).not.toBe(before);
   });
 });

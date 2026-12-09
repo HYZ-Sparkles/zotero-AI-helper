@@ -85,6 +85,7 @@ function panelState(draft: string, streaming = false): SidebarState {
         reasoning: { text: "先看文献的公式定义。", state: "done" },
         selection: null,
         carryFullText: false,
+        fullText: null,
       },
     ],
     composer: {
@@ -273,6 +274,7 @@ function jitterTurns(turns: number, reasoning: string): TurnView[] {
       reasoning: { text: reasoning, state: "done" },
       selection: null,
       carryFullText: false,
+      fullText: null,
     },
   ]).flat();
 }

@@ -61,6 +61,7 @@ function panelState(
         reasoning: null,
         selection,
         carryFullText: false,
+        fullText: null,
       },
     ],
     composer: {
