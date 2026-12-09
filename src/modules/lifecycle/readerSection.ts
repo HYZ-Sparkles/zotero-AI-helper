@@ -22,17 +22,23 @@ export function sectionPaneKey(): string | false {
 }
 
 /**
- * 上下文面板里本插件的 section。Zotero 会把 section 的 paneID 命名空间化成
- * `<pluginID>-<paneID>`，所以用插件自己打上的 `zah-section` class 找，不拼 paneID，
+ * 上下文面板里本插件的 section：`data-pane` 是命名空间化后的 key，按注册返回值比对，
  * 见 docs/agents/zotero-host-constraints.md「section 的 paneID 被 Zotero 命名空间化」。
+ * 注册是懒执行的，未注册时没有 key，返回 null 而不是猜。
  */
 export function sectionHost(
   itemDetails: ParentNode | null | undefined,
 ): HTMLElement | null {
+  const key = sectionPaneKey();
+  if (!key || !itemDetails) {
+    return null;
+  }
+  const sections = Array.from(
+    itemDetails.querySelectorAll("item-pane-custom-section"),
+  ) as HTMLElement[];
   return (
-    itemDetails?.querySelector<HTMLElement>(
-      "item-pane-custom-section.zah-section",
-    ) ?? null
+    sections.find((section) => section.getAttribute("data-pane") === key) ??
+    null
   );
 }
 
@@ -236,26 +242,6 @@ function applyPaneHeight(body: HTMLElement): void {
   scheduleHeightRewrite(body, written);
 }
 
-/**
- * section 使用 no-collapse 去掉 twisty 与折叠态；宽度与展开状态由
- * `ZoteroContextPane` 管理，插件不写任何布局 pref。
- *
- * 值必须是真值：Zotero 判断 `!this.getAttribute("no-collapse")`，空字符串仍是可折叠。
- */
-export function applyNoCollapse(body: HTMLElement): void {
-  const host = body.closest("item-pane-custom-section");
-  if (!host) {
-    return;
-  }
-  host.classList.add("zah-section");
-  const section = host.querySelector("collapsible-section");
-  if (!section) {
-    return;
-  }
-  section.setAttribute("no-collapse", "true");
-  section.setAttribute("open", "");
-}
-
 async function register(): Promise<void> {
   const template = await Zotero.File.getResourceAsync(
     `chrome://${addon.data.config.addonRef}/content/sidebar/sidebar.xhtml`,
@@ -283,9 +269,6 @@ async function register(): Promise<void> {
         },
       },
     ],
-    onInit: ({ body }) => {
-      applyNoCollapse(body);
-    },
     onItemChange: ({ item, tabType, doc, body, setEnabled }) => {
       const { enabled } = resolveSectionAttachment(
         readerSectionContext(item, tabType, doc, body),
@@ -294,7 +277,6 @@ async function register(): Promise<void> {
       return true;
     },
     onRender: ({ body, item, doc, setL10nArgs, tabType }) => {
-      applyNoCollapse(body);
       const generation = ++renderGeneration;
       handles.get(body)?.dispose();
       handles.delete(body);

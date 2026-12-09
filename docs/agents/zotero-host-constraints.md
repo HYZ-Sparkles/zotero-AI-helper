@@ -18,7 +18,7 @@
 
 - **症状**：sidenav 入口可见、侧边栏一片空白，没有任何报错。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero-platform/win/zotero.css`（压缩成 3 行，按选择器搜）：`.zotero-view-item` 是 `display: flex; flex-direction: column; overflow-y: scroll`，高度由 `.zotero-view-item-container { height: 100% }` 一链确定；`item-pane-custom-section` 只有 `display: flex; flex-direction: column`，没声明 `min-height` 与 `flex-shrink`。原生 section 的 `min-height` 为 `auto` 且 `overflow: visible`，不会被压缩；自定义 section 只要 `overflow: hidden` 或 `min-height: 0` **任一**成立，就成了唯一可压缩的 flex item，默认的 `flex-shrink: 1` 会把它压到 0px。真机：容器 clientHeight 486、scrollHeight 1787，上方原生 section 总高 1295；`height: 100%` + `min-height: 0` + `overflow: hidden` 量得 0px，加 `flex-shrink: 0` 后 486px。
-- **规避**：内容给固定高度、不参与 flex 分配：`readerSection.ts` 在 `onRender` 里量 `#zotero-view-item` 的可视高减去 section header 高与 8px 余量，以 inline px 写到 `.zah-sidebar`；`base.css` 不再声明 `height: 100%` / `flex-shrink` / `min-height: 0` / `overflow: hidden`，section 的 `min-height: auto` 因此保住内容高度，上方 section 再多也不会把它压成 0px。量到的高度 ≤ 0（上下文面板折叠、容器还没有布局）时不写入，改挂一次性 `ResizeObserver`，容器有高度后写一次即断开。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
+- **规避**：内容给固定高度、不参与 flex 分配：`readerSection.ts` 在 `onRender` 里量 `#zotero-view-item` 的可视高减去 section header 高与 8px 余量，以 inline px 写到 `.zah-sidebar`；`base.css` 不再声明 `height: 100%` / `flex-shrink` / `min-height: 0` / `overflow: hidden`，section 的 `min-height: auto` 因此保住内容高度，上方 section 再多也不会把它压成 0px。量到的高度 ≤ 0（上下文面板折叠、容器还没有布局）时不写入，改挂一次性 `ResizeObserver`，容器有高度后写一次即断开。`base.css` 用 `collapsible-section:has(.zah-sidebar)` 收掉 section 的 `padding-block`：锚在插件自己的根元素上，因为 `data-pane` 是命名空间化后的值（含 `@` 与 `.`）；`:has` 在 Gecko 140 的 chrome 文档里生效，由 e2e 断言 header 贴住 section 顶边。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
 - **量高的时刻可能早于布局**：Zotero 启动后**第一个**阅读器 tab 渲染时 `#zotero-view-item` 的 clientHeight 是 279（祖先 `#zotero-context-pane-item-deck` 当时 320），下一个宏任务前才变成 486（deck 527）；后续阅读器 tab（包括从 library tab 打开）渲染时就已是 486。真机 10.0.10 探针实测；写成固定 px 后若不再纠正，症状是「侧边栏只有半屏」（247px）且切 tab 也不自愈。因此 `readerSection.ts#scheduleHeightRewrite` 在同步写之后用窗口作用域的 `setTimeout(…, 0)` 再量一次，值变了才重写一次；**不要**换成常驻观察器或 resize 监听（ADR 0004 明确不自适应）。上下文面板折叠后展开时 Zotero 会自己重渲染 section（`contextPane.handleCollapse`），那条路径不靠观察器也能补上高度。
 - **守卫**：`test/e2e/readerPane.test.ts`（打开真实阅读器，量 section 与输入区高度）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
@@ -35,7 +35,7 @@
 
 - **症状**：`[data-pane="aisidebar"]` 与 `.btn[data-pane="aisidebar"]` 永远取不到，且取不到时是静默 no-op——点划选入口的「问 AI」什么都不发生（`selectionEntry.ts` 在 `sectionBody()` 为 null 时直接 return），sidenav 也不会被激活。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/pluginAPI/pluginAPIBase.mjs#_namespacedMainKey` 把插件注册的 `paneID` 换成 `CSS.escape("<pluginID>-<paneID>")` 写回注册表；`elements/itemDetails.js#renderCustomSections` 用它设 `item-pane-custom-section` 的 `data-pane`，`elements/itemPaneSidenav.js#addPane` 用它设 sidenav 按钮的 `data-pane`。DOM 里的值因此是 `zotero-ai-helper\@local\.invalid-aisidebar`，不是注册时写的 `aisidebar`。
-- **规避**：section 元素用插件自己打的 `zah-section` class 找（`readerSection.ts#sectionHost`）；sidenav 按钮按 `registerSection` 的返回值比对（`sectionPaneKey`）。
+- **规避**：section 元素与 sidenav 按钮都按 `registerSection` 返回的 key 比对 `data-pane`（`readerSection.ts#sectionHost` / `sectionPaneKey`）；不拼 paneID，也不靠插件自己打的标记 class。
 - **守卫**：`test/e2e/header-entry.test.ts`（真实阅读器里覆盖两处）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
@@ -47,12 +47,12 @@
 - **守卫**：`test/e2e/header-entry.test.ts` 在真实阅读器里点 section 标题，断言对话列表 popover 出现（该用例在 `test/e2e/layout-entries.test.ts` 的加号用例里由可信鼠标点击再覆盖一次）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
-## section 的 no-collapse 必须给真值
+## 折叠交还 Zotero
 
-- **症状**：header 上留着折叠箭头；点标题若未被插件截断、或点标题右侧空白，走 Zotero 的 `_handleClick` 把整个 section 收起来——「点标题没反应，侧边栏反而消失」。
-- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/elements/collapsibleSection.js`：`collapsible` 取 `!this.getAttribute("no-collapse")`（110-112 行），空字符串是假值；`no-collapse` 在 `observedAttributes` 里（136-138 行），`attributeChangedCallback` 同步调 `render()`（140-147 行），`render()` 末尾同步写 `twisty.hidden = … || !this.collapsible`（497 行）——属性一改箭头立刻重绘，不需要插件碰 `.twisty`。XUL 的 `hidden` 只认 `"true"`（同目录 Gecko `omni.ja` 的 `chrome/toolkit/content/global/xul.css:25` `[hidden="true"]`）：`setAttribute("hidden", "")` 不隐藏，还会覆盖 `render()` 写好的 `"true"`，箭头在那一刻重新可见，要等下一次 `render()` 才收回。
-- **规避**：`readerSection.ts#applyNoCollapse` 只写 `no-collapse="true"`（Zotero 自带的 `section.collapsible = false` 等价，写的是 `"false"`），不要手动给 `.twisty` 打 `hidden`。
-- **守卫**：`test/e2e/header-entry.test.ts` 断言挂载后 `twisty.hidden === true`，并在真实 section 上复跑 `applyNoCollapse` 后同步断言箭头仍隐藏——手动打 `hidden` 的写法会在这一步立刻复现。
+- **症状**：点标题本想打开对话列表，侧边栏反而被收起来（折叠状态下点标题则被展开）；或者插件想关掉折叠，twisty 还在，用户点了什么也不发生。
+- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/elements/collapsibleSection.js`：折叠的点击监听挂在 `.head` 上（`_handleClick` 403-407 行，`this.open = !this.open`），`.twisty` 只是 `.head` 里的一个 `toolbarbutton`，点它靠冒泡走同一个监听，插件不需要也不应该自己处理 twisty；`collapsible` 取 `!this.getAttribute("no-collapse")`（110-112 行），`no-collapse` 在 `observedAttributes` 里（136-138 行），属性一改同步 `render()`，`render()` 末尾写 `twisty.hidden = … || !this.collapsible`（497 行）。开合状态存在 pref `panes.<命名空间化 paneID>.open` 里（`_saveOpenState` 364 行 / `_restoreOpenState` 369-377 行，203 行用 `registerObserver` 监听同一个 pref）：**按 section 记、不按条目**，所以切条目后折叠状态保持，插件不需要也不应该自己存。XUL 的 `hidden` 只认 `"true"`（同目录 Gecko `omni.ja` 的 `chrome/toolkit/content/global/xul.css:25` `[hidden="true"]`）：`setAttribute("hidden", "")` 不隐藏，还会覆盖 `render()` 写好的 `"true"`，要等下一次 `render()` 才收回。
+- **规避**：插件不写 `no-collapse`、不强制 `open`、不碰 `.twisty`，决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。标题是**对话列表**入口，`ui/sidebar.ts#onHeaderClick` 在 `.title` 上 `stopPropagation()`，事件到不了 `.head` 的折叠监听；twisty 的点击照常冒泡到 `.head`，由 Zotero 开合。
+- **守卫**：`test/e2e/header-entry.test.ts` 断言 `no-collapse` 未被写、twisty 可见；`test/e2e/readerPane.test.ts` 真点击 twisty 断言折叠后只剩 header、再展开回到原高度，点标题后折叠状态不变，切条目后折叠状态保持。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
 ## 可信输入事件与系统剪贴板
