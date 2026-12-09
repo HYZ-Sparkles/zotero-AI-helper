@@ -209,7 +209,6 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
     });
   }
 
-  /** 折叠后的可观察结果：section 只剩 header，内容区不占高度。 */
   async function expectCollapsed(
     panel: ReaderPanel,
     label: string,
@@ -237,7 +236,6 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
     ).to.be.at.most(HEIGHT_TOLERANCE_PX);
   }
 
-  /** 展开后的可观察结果：回到折叠前的 section 高度。 */
   async function expectExpanded(
     panel: ReaderPanel,
     expected: number,
@@ -264,7 +262,6 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
     ).to.be.above(0);
   }
 
-  /** 期望高度从两个量测值算：条目面板可视高 − section header 高 − 余量。 */
   function expectedSidebarHeight(panel: ReaderPanel): number {
     return (
       paneOf(panel.itemDetails).clientHeight -
@@ -364,6 +361,10 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
     ).to.be.at.least(
       box(panel.sidebar).height + box(headOf(panel.section)).height - 1,
     );
+    expect(
+      box(panel.section).height,
+      `整个 section 没有落在条目面板可视高内 ${value}`,
+    ).to.be.at.most(paneOf(panel.itemDetails).clientHeight + 1);
   }
 
   it("section 高度等于条目面板可视高减 header 与余量，输入区落在 section 内不被裁掉", async function () {
