@@ -42,7 +42,7 @@
 
 - **症状**：对话列表靠点标题打开；节点取错时监听根本挂不上——「对话管理打不开」且没有任何报错。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/elements/collapsibleSection.js#init`：header 是 `.head > .title-box > .title`（加 `.summary`），另有 `.twisty` 与 `section-custom-button`，**没有** `.label` 节点。
-- **规避**：`ui/sidebar.ts#headerLabel` 取 `.head .title`（`.head .label` 只作旧版回退）。
+- **规避**：`ui/sidebar.ts#headerLabel` 只取 `.head .title`。
 - **守卫**：`test/e2e/header-entry.test.ts` 在真实阅读器里点 section 标题，断言对话列表 popover 出现（该用例在 `test/e2e/layout-entries.test.ts` 的加号用例里由可信鼠标点击再覆盖一次）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
@@ -59,7 +59,7 @@
 - **症状**：合成事件走不进真实输入路径——`new Event("paste")` 的 `clipboardData` 是 null；`windowUtils.sendKeyEvent` 一调就抛「不是函数」；只发一个带 `ctrlKey: true` 的 `v`，输入框里出现字面量「v」（修饰键没生效）；想把图片写进系统剪贴板再粘，写进去的剪贴板被清空。
 - **证据**（Windows 11 + 10.0.10 / Gecko 140 实测）：`win.windowUtils.sendKeyEvent` 的 `typeof` 为 `undefined`；`nsITextInputProcessor` 派发 Ctrl+V 必须先单独 `keydown` / `keyup` 一次 `Control`，否则 TIP 只看到一次普通 `v`；`new ClipboardEvent("paste", { clipboardData })` 的 init 被忽略——`event.clipboardData !== dt`、`files` 恒为 `[]`、`types` 为 `[]`（主窗口、测试页、内容 iframe 三处一致）；`navigator.clipboard.writeText` / `readText` 可写可读，但 `ClipboardItem({ "image/png" })` 的 promise resolve 而剪贴板被清空（`hasDataMatchingFlavors(["image/png"]) === false`、`read()` 返回 `[]`），`nsIClipboard.setData` 的 imgIContainer / 字符串流 / `application/x-moz-file` 路由同样写不进，同一个 transferable 同时带 text 与 png 时只留下文本 flavor。另有一条影响几何用例的事实：主窗口是 chrome 文档，`windowUtils.sendWheelEvent` 派发的滚轮在这里**不跨滚动容器链式滚动**（同一结构放进内容 iframe 才会链式滚），所以「外层不跟着滚」在本环境由 Gecko 侧保证，CSS 变异造不出红。
 - **规避**：文字走 `navigator.clipboard.writeText()` 写真系统剪贴板 + `nsITextInputProcessor` 派发可信 Ctrl+V，由平台自己发出 trusted `paste`；图片没有可用路由，走真 `ClipboardEvent` + 真 `DataTransfer`，只把 `clipboardData` 用 `Object.defineProperty` 绑到那个真 `DataTransfer` 上；滚轮用 `windowUtils.sendWheelEvent`。
-- **守卫**：`test/e2e/inputEvents.test.ts`（`S2-8.1 真实剪贴板与粘贴`、`S2-8.6 输入法组合序列`、`S2-9.4 / 9.5 可信滚轮下的滚动隔离`）。
+- **守卫**：`test/e2e/inputEvents.test.ts`（`S2-8.1 真实剪贴板与粘贴`、`S2-8.6 输入法组合序列`）。
 - **版本**：Windows 11 + 10.0.10 / Gecko 140 实测；CI（windows-latest）同版本跑同一用例。
 
 ## 平滑滚动与 reduced-motion

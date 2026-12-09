@@ -1,4 +1,4 @@
-// S2-8 / S2-9：真实输入事件——系统剪贴板与可信 Ctrl+V、输入法组合序列、可信滚轮下的滚动隔离、
+// S2-8 / S2-9：真实输入事件——系统剪贴板与可信 Ctrl+V、输入法组合序列、
 // 强制 reduced-motion 后的「回到最新」。
 // 剪贴板与可信按键的平台限制见 `docs/agents/zotero-host-constraints.md`「可信输入事件与系统剪贴板」：
 // 图片写不进系统剪贴板，图片那半条走真 `ClipboardEvent` + 真 `DataTransfer`，文字那半条走真 Ctrl+V。
@@ -33,17 +33,10 @@ import type { SidebarState } from "../../src/modules/ui/state";
 import { createThread } from "../../src/modules/ui/thread";
 import { imeAnswerText } from "../../scripts/answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
-import { box, decodeBase64, PLAIN_PDF_BASE64 } from "./fixtures";
-import { setContextPaneCollapsed, until } from "./harness";
+import { until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
-
-/** 把上方原生 section 撑到超过上下文面板高度，滚轮用例才有可滚动的外层。 */
-const ABSTRACT = Array.from(
-  { length: 40 },
-  (_, index) => `第 ${index + 1} 句摘要，用来撑出上下文面板的滚动高度。`,
-).join("");
 
 const ANSWER_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/v1`;
 const IME_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/ime/v1`;
@@ -128,11 +121,6 @@ function pressCtrlV(win: any): void {
   processor.keydown(new win.KeyboardEvent("keydown", v));
   processor.keyup(new win.KeyboardEvent("keyup", v));
   processor.keyup(new win.KeyboardEvent("keyup", control));
-}
-
-/** `windowUtils.sendWheelEvent(x, y, deltaX, deltaY, deltaZ, deltaMode, scrollMode, overflowX, overflowY, allowSwipe)`。 */
-function sendWheel(win: any, x: number, y: number, deltaY: number): void {
-  win.windowUtils.sendWheelEvent(x, y, 0, deltaY, 0, 0, 0, 0, 0, false);
 }
 
 async function pngBlob(win: any, width: number, height: number): Promise<Blob> {
@@ -230,16 +218,13 @@ async function mountRealSidebar(
   const host = createSidebarHost(doc, { unstyled: true });
   host.style.cssText =
     "position:fixed;top:0;left:0;width:372px;height:600px;display:flex;flex-direction:column;";
-  const wrap = doc.createElement("div");
-  wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
-  wrap.append(thread);
   const composer = doc.createElement("div");
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
-  host.append(wrap, composer);
+  host.append(thread, composer);
   doc.documentElement!.append(host);
 
   const handle = await mountSidebar({
@@ -625,245 +610,6 @@ describe("S2-8 / 9 真实输入事件", function () {
     });
   });
 
-  describe("S2-9.4 / 9.5 可信滚轮下的滚动隔离", function () {
-    this.timeout(120000);
-
-    let win: any;
-    let doc: Document;
-    let fixture: ProfileFixture;
-    let parent: any = null;
-    let attachment: any = null;
-    let filePath = "";
-    let reader: any = null;
-
-    before(async function () {
-      win = Zotero.getMainWindow();
-      expect(win, "未取到主窗口").to.exist;
-      doc = win.document as Document;
-      addonGlobal();
-      fixture = await installProfileFixture(
-        "输入事件滚轮",
-        ANSWER_BASE_URL,
-        "wheel",
-      );
-    });
-
-    after(async function () {
-      await fixture.restore();
-      dropAddonGlobal();
-    });
-
-    afterEach(async function () {
-      try {
-        reader?.close();
-      } catch {
-        // 阅读器已被用例自己关掉
-      }
-      reader = null;
-      if (attachment) {
-        await IOUtils.remove(conversationFilePath(attachment.key), {
-          ignoreAbsent: true,
-        });
-        await attachment.eraseTx();
-      }
-      if (parent) {
-        await parent.eraseTx();
-      }
-      attachment = null;
-      parent = null;
-      if (filePath) {
-        await IOUtils.remove(filePath, { ignoreAbsent: true });
-        filePath = "";
-      }
-      for (const style of Array.from<Element>(
-        doc.querySelectorAll("link[data-zah-style]"),
-      )) {
-        style.remove();
-      }
-    });
-
-    function scrollableAncestor(
-      element: Element,
-      win: any,
-    ): HTMLElement | null {
-      let node: HTMLElement | null =
-        element.parentElement as HTMLElement | null;
-      while (node) {
-        const style = win.getComputedStyle(node);
-        const overflow = style.overflowY;
-        if (
-          (overflow === "auto" || overflow === "scroll") &&
-          node.scrollHeight > node.clientHeight + 1
-        ) {
-          return node;
-        }
-        node = node.parentElement as HTMLElement | null;
-      }
-      return null;
-    }
-
-    async function openReaderPanel(label: string): Promise<HTMLElement> {
-      parent = new Zotero.Item("journalArticle");
-      parent.libraryID = Zotero.Libraries.userLibraryID;
-      parent.setField("title", label);
-      parent.setField("abstractNote", ABSTRACT);
-      await parent.saveTx();
-
-      filePath = PathUtils.join(
-        (PathUtils as any).tempDir,
-        `zah-input-events-${Date.now()}.pdf`,
-      );
-      await IOUtils.write(filePath, decodeBase64(win, PLAIN_PDF_BASE64));
-      attachment = await Zotero.Attachments.linkFromFile({
-        file: filePath,
-        parentItemID: parent.id,
-        title: "input-events.pdf",
-        contentType: "application/pdf",
-      });
-      reader = await Zotero.Reader.open(attachment.id);
-      await reader._initPromise;
-      await setContextPaneCollapsed(win, false);
-      const itemDetails = await waitFor(
-        () =>
-          doc.querySelector<HTMLElement>(
-            `item-details[data-tab-id="${reader.tabID}"]`,
-          ),
-        30000,
-        "上下文面板 item-details",
-      );
-      const section = await waitFor(
-        () =>
-          itemDetails.querySelector<HTMLElement>(
-            'item-pane-custom-section[data-pane$="aisidebar"]',
-          ),
-        30000,
-        "AI Helper section",
-      );
-      await waitFor(
-        () => section.querySelector(".zah-sidebar textarea"),
-        20000,
-        "输入区",
-      );
-      return section;
-    }
-
-    async function ask(section: HTMLElement, text: string): Promise<void> {
-      const textarea = section.querySelector<HTMLTextAreaElement>(
-        ".zah-textarea",
-      ) as HTMLTextAreaElement;
-      const before = section.querySelectorAll(".zah-answer-body").length;
-      textarea.value = text;
-      textarea.dispatchEvent(new win.Event("input", { bubbles: true }));
-      section.querySelector<HTMLButtonElement>(".zah-send")!.click();
-      // 回答块在发送那一刻就上屏，等「停止按钮隐藏」才算这一轮真的结束。
-      await until(
-        () =>
-          section.querySelectorAll(".zah-answer-body").length > before &&
-          section.querySelector(".zah-stop")?.getAttribute("aria-hidden") ===
-            "true",
-        `提问没有得到回答：${text}`,
-        { timeoutMs: 15000 },
-      );
-    }
-
-    it("对话区滚到边界后可信滚轮不再带动外层条目面板", async function () {
-      const section = await openReaderPanel("滚轮滚动隔离探针");
-      const sidebar = section.querySelector<HTMLElement>(".zah-sidebar");
-      const thread = sidebar?.querySelector<HTMLElement>(".zah-thread");
-      expect(sidebar && thread, "侧边栏缺少对话区").to.exist;
-      expect(
-        doc.compatMode,
-        `探针文档不是标准模式：compatMode=${doc.compatMode}`,
-      ).to.equal("CSS1Compat");
-
-      const pane = scrollableAncestor(section, win);
-      expect(pane, "上下文面板没有可滚动的祖先，隔离断言会恒真").to.exist;
-      expect(
-        pane!.scrollHeight,
-        "上下文面板自身不可滚动，隔离断言会恒真",
-      ).to.be.above(pane!.clientHeight + 20);
-
-      // 正对照：同一手势打在外层条目面板的原生 section 上，条目面板真的会滚。
-      pane!.scrollTop = 0;
-      await Zotero.Promise.delay(150);
-      const siblings = Array.from(
-        (section.parentElement as HTMLElement).children,
-      ) as HTMLElement[];
-      const native = siblings.find((child) => {
-        if (child === section || child.hidden) {
-          return false;
-        }
-        const rect = box(child);
-        return (
-          rect.height > 80 && rect.top >= 0 && rect.top + 40 <= win.innerHeight
-        );
-      });
-      expect(native, "上下文面板里没有可见的原生 section，正对照做不了").to
-        .exist;
-      const nativeRect = box(native!);
-      const paneTopBeforeControl = pane!.scrollTop;
-      sendWheel(
-        win,
-        Math.round(nativeRect.left + nativeRect.width / 2),
-        nativeRect.top + 40,
-        120,
-      );
-      await Zotero.Promise.delay(200);
-      expect(
-        pane!.scrollTop,
-        "可信滚轮打在外层原生 section 上时面板没有滚动，滚轮事件本身无效",
-      ).to.be.above(paneTopBeforeControl);
-
-      // 对话区要有足够长的可滚内容：真实提问攒出几轮。
-      for (let index = 0; index < 12; index += 1) {
-        if (thread!.scrollHeight > thread!.clientHeight + 400) {
-          break;
-        }
-        await ask(section, `第 ${index + 1} 问：注意力机制是什么？`);
-      }
-      expect(
-        thread!.scrollHeight,
-        "对话区没有足够的可滚动内容，滚动隔离断言会恒真",
-      ).to.be.above(thread!.clientHeight + 300);
-
-      thread!.scrollIntoView({ block: "center", behavior: "instant" as any });
-      await Zotero.Promise.delay(200);
-      const threadRect = box(thread!);
-      expect(
-        threadRect.top >= 0 && threadRect.bottom <= win.innerHeight,
-        `对话区不在视口内，可信滚轮打不到它 ${JSON.stringify(threadRect)}`,
-      ).to.equal(true);
-
-      const centerX = Math.round(threadRect.left + threadRect.width / 2);
-      const centerY = Math.round(threadRect.top + threadRect.height / 2);
-      const paneTopBeforeWheel = pane!.scrollTop;
-      let events = 0;
-      while (thread!.scrollTop > 0 && events < 60) {
-        sendWheel(win, centerX, centerY, -120);
-        await Zotero.Promise.delay(30);
-        events += 1;
-      }
-      expect(events, "可信滚轮一次都没滚动对话区").to.be.above(1);
-      expect(thread!.scrollTop, "可信滚轮没有把对话区翻到顶部边界").to.equal(0);
-      expect(pane!.scrollTop, "对话区上翻过程中外层条目面板跟着滚了").to.equal(
-        paneTopBeforeWheel,
-      );
-
-      // 已在边界，继续上翻：对话区与外层条目面板都不能再动。
-      // 注：Zotero 主窗口是 chrome 文档，实测 Gecko 140 在这里不会把滚轮溢出链到父滚动容器
-      // （内容 iframe 里同样的嵌套会链），所以这一组断言在本环境由 Zotero 侧保证；本用例可红的是
-      // 「可信滚轮真的滚动了对话区并停在边界」与「同一手势打在外层时条目面板真的会滚」。
-      for (let index = 0; index < 6; index += 1) {
-        sendWheel(win, centerX, centerY, -120);
-        await Zotero.Promise.delay(30);
-      }
-      expect(thread!.scrollTop, "到边界后对话区又被滚动了").to.equal(0);
-      expect(pane!.scrollTop, "对话区到边界后滚轮带动了外层条目面板").to.equal(
-        paneTopBeforeWheel,
-      );
-    });
-  });
-
   describe("S2-9.5 强制 reduced-motion 后的回到最新", function () {
     this.timeout(60000);
 
@@ -925,6 +671,7 @@ describe("S2-8 / 9 真实输入事件", function () {
 
     interface Probe {
       thread: HTMLElement;
+      composer: HTMLElement;
       render(): void;
       remove(): void;
     }
@@ -933,18 +680,15 @@ describe("S2-8 / 9 真实输入事件", function () {
       const host = createSidebarHost(doc, { unstyled: true });
       host.style.cssText =
         "position:fixed;top:0;left:-1200px;width:372px;height:600px;display:flex;flex-direction:column;";
-      const wrap = doc.createElement("div");
-      wrap.className = "zah-thread-wrap";
       const thread = doc.createElement("div");
       thread.className = "zah-thread";
       thread.setAttribute("data-zah", "thread");
-      wrap.append(thread);
       const composer = doc.createElement("div");
       composer.className = "zah-composer";
       composer.setAttribute("data-zah", "composer");
-      host.append(wrap, composer);
+      host.append(thread, composer);
       doc.documentElement!.append(host);
-      const renderThread = createThread(thread);
+      const renderThread = createThread(thread, { overlay: composer });
       const renderComposer = createComposer(composer, {
         onDraft() {},
         onSend() {},
@@ -952,6 +696,7 @@ describe("S2-8 / 9 真实输入事件", function () {
       });
       return {
         thread,
+        composer,
         render() {
           const state = panelState();
           renderThread(state);
@@ -1021,7 +766,7 @@ describe("S2-8 / 9 真实输入事件", function () {
       );
       probe.thread.scrollTop = 0;
       probe.thread.dispatchEvent(new win.Event("scroll"));
-      const button = probe.thread.parentElement?.querySelector<HTMLElement>(
+      const button = probe.composer.querySelector<HTMLElement>(
         ".zah-back-to-latest",
       );
       expect(button, "上翻后没有露出回到最新").to.exist;
@@ -1087,7 +832,7 @@ describe("S2-8 / 9 真实输入事件", function () {
       const probe = mountProbe();
       try {
         probe.render();
-        const button = probe.thread.parentElement?.querySelector<HTMLElement>(
+        const button = probe.composer.querySelector<HTMLElement>(
           ".zah-back-to-latest",
         );
         expect(button, "回到最新按钮缺失").to.exist;

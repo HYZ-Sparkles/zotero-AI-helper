@@ -36,16 +36,13 @@ describe("侧边栏并发挂载", function () {
   function mountBody(): HTMLElement {
     const doc: Document = win.document;
     const host = createSidebarHost(doc);
-    const wrap = doc.createElement("div");
-    wrap.className = "zah-thread-wrap";
     const thread = doc.createElement("div");
     thread.className = "zah-thread";
     thread.setAttribute("data-zah", "thread");
-    wrap.append(thread);
     const composer = doc.createElement("div");
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
-    host.append(wrap, composer);
+    host.append(thread, composer);
     doc.documentElement!.append(host);
     return host;
   }
