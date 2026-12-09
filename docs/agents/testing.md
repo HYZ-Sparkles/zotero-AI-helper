@@ -259,6 +259,7 @@ describe 标题前的 `S1-n` / `S2-n` 只是查找用的前缀（`S1` 请求流�
 ## 已知空白
 
 - 视觉与动效的像素级断言、macOS / Linux 实机。
+- headless Gecko 的滚动条不占宽度：`overflow-y: scroll` 对照元素的 `offsetWidth - clientWidth` 恒为 0，`widget.non-native-theme.enabled=true` 与 `widget.non-native-theme.scrollbar.style=1/2/3` 都不改变它。因此「纵向滚动条出现 / 消失时内容宽度不变」这类几何断言在 headless 下不可观测，`test/e2e/layout.test.ts` 的「对话区预留稳定的滚动条槽位」按量到的滚动条宽度分两支：`> 0` 时锁几何（`.zah-answer-body` / `.zah-question` 的 `clientWidth` 前后差 ≤ 0.5px），`= 0` 时锁 `getComputedStyle(.zah-thread).scrollbarGutter === "stable"`。环境一旦能占宽度，几何那支自动接管。
 - 图片粘贴里「系统剪贴板 → Gecko 造出 paste 事件」这一段（文字那条已真覆盖）。
 - 真实文献 PDF（仓库不进二进制）；`test/e2e/fulltextReader.test.ts` 可当本地复现工具。
 - 阅读器刚打开、`webviewerloaded` 未触发时的全文提取时序（用例显式等就绪）。

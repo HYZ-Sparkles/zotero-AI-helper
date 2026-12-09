@@ -4,7 +4,7 @@
 import { createComposer } from "../../src/modules/ui/composer";
 import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";
-import type { SidebarState } from "../../src/modules/ui/state";
+import type { SidebarState, TurnView } from "../../src/modules/ui/state";
 import { createSidebarHost } from "./sidebarHost";
 
 const WIDTHS = [320, 372, 620];
@@ -183,6 +183,36 @@ function rectOf(element: Element): DOMRect {
   return element.getBoundingClientRect();
 }
 
+function expectProbeEnvironment(
+  doc: Document,
+  width: number,
+  host: HTMLElement,
+  thread: HTMLElement,
+): void {
+  expect(
+    doc.compatMode,
+    `探针文档不是标准模式：compatMode=${doc.compatMode}`,
+  ).to.equal("CSS1Compat");
+  for (const sheet of ["base.css", "thread.css"]) {
+    const loaded = Array.from(doc.styleSheets).find((candidate) =>
+      (candidate.href ?? "").endsWith(`/content/sidebar/${sheet}`),
+    );
+    expect(loaded, `产品样式表 ${sheet} 未载入：主窗口里找不到它`).to.exist;
+    expect(
+      loaded!.cssRules.length,
+      `${sheet} 没有生效：读不到任何规则`,
+    ).to.be.above(0);
+  }
+  expect(
+    host.clientWidth,
+    `探针宽度不是目标档位：host.clientWidth=${host.clientWidth} 目标=${width}`,
+  ).to.equal(width);
+  expect(
+    Math.round(rectOf(thread).width),
+    `对话区没有铺满探针宽度：${Math.round(rectOf(thread).width)} 目标=${width}`,
+  ).to.equal(width);
+}
+
 function distanceToBottom(element: HTMLElement): number {
   return element.scrollHeight - element.scrollTop - element.clientHeight;
 }
@@ -212,6 +242,88 @@ async function waitForBottom(win: any, element: HTMLElement): Promise<void> {
       win.setTimeout(finish, 50);
     });
   }
+}
+
+const UNBREAKABLE = "A".repeat(200);
+
+const JITTER_QUESTION =
+  "多头注意力里每头的维度是多少？请给出复杂度与公式，并说明为什么这样选。";
+
+const JITTER_REASONING = Array.from(
+  { length: 14 },
+  (_, index) => `第 ${index + 1} 步：先确认符号，再代入维度。`,
+).join("\n");
+
+const OVERLONG_REASONING = [UNBREAKABLE, JITTER_REASONING].join("\n");
+
+function jitterTurns(turns: number, reasoning: string): TurnView[] {
+  return Array.from({ length: turns }, (_, index): TurnView[] => [
+    {
+      kind: "question",
+      id: `question-${index + 1}`,
+      text: JITTER_QUESTION,
+      selection: null,
+      images: [],
+      carryFullText: false,
+    },
+    {
+      kind: "answer",
+      id: `answer-${index + 1}`,
+      content: "注意力机制是一种加权求和方法。",
+      status: "ok",
+      errorText: null,
+      reasoning: { text: reasoning, state: "done" },
+    },
+  ]).flat();
+}
+
+function jitterState(turns: number, reasoning: string): SidebarState {
+  const state = panelState("");
+  state.turns = jitterTurns(turns, reasoning);
+  return state;
+}
+
+/** 正常完成的一轮思考过程默认收起，要量正文几何得先点开。 */
+function expandReasoning(thread: HTMLElement): HTMLElement {
+  const label = thread.querySelector(".zah-reasoning-label") as HTMLElement;
+  expect(label, "未渲染思考过程条").to.exist;
+  label.click();
+  const body = thread.querySelector(".zah-reasoning-body") as HTMLElement;
+  expect(body, "未渲染思考过程正文").to.exist;
+  expect(body.hidden, "点击思考过程条后正文仍收起").to.equal(false);
+  return body;
+}
+
+/** 正文盒子越出对话区就会被 .zah-answer 的 overflow-x: clip 裁掉，量 scrollWidth 看不出来。 */
+function expectInsideThread(
+  node: HTMLElement,
+  thread: HTMLElement,
+  measured: string,
+): void {
+  const threadRect = rectOf(thread);
+  const rect = rectOf(node);
+  expect(rect.right, `越出对话区右边界 ${measured}`).to.be.at.most(
+    threadRect.right + 0.5,
+  );
+  expect(rect.left, `越出对话区左边界 ${measured}`).to.be.at.least(
+    threadRect.left - 0.5,
+  );
+}
+
+function contentWidths(thread: HTMLElement): {
+  answerBody: number;
+  question: number;
+  thread: number;
+} {
+  const answerBody = thread.querySelector(".zah-answer-body") as HTMLElement;
+  const question = thread.querySelector(".zah-question") as HTMLElement;
+  expect(answerBody, "未渲染回答正文").to.exist;
+  expect(question, "未渲染提问块").to.exist;
+  return {
+    answerBody: answerBody.clientWidth,
+    question: question.clientWidth,
+    thread: thread.clientWidth,
+  };
 }
 
 describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
@@ -424,6 +536,154 @@ describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
       expect(distanceToBottom(probe.thread), "回底后仍不在底部").to.be.below(2);
     } finally {
       probe.remove();
+    }
+  });
+
+  describe("对话区宽度抖动", function () {
+    it("思考过程正文里的超长不换行串只在该正文内部滚动", function () {
+      const probe = mountProbe(win, 372);
+      try {
+        probe.render(jitterState(1, OVERLONG_REASONING));
+        expectProbeEnvironment(win.document, 372, probe.host, probe.thread);
+
+        const bar = probe.thread.querySelector(".zah-reasoning") as HTMLElement;
+        expect(bar, "未渲染思考过程条").to.exist;
+        const body = expandReasoning(probe.thread);
+        body.scrollTop = 40;
+        const measured = JSON.stringify({
+          bodyScrollWidth: body.scrollWidth,
+          bodyClientWidth: body.clientWidth,
+          bodyScrollHeight: body.scrollHeight,
+          bodyClientHeight: body.clientHeight,
+          bodyScrollTop: body.scrollTop,
+          bodyRight: Math.round(rectOf(body).right),
+          threadRight: Math.round(rectOf(probe.thread).right),
+          threadScrollWidth: probe.thread.scrollWidth,
+          threadClientWidth: probe.thread.clientWidth,
+        });
+
+        expect(
+          win.getComputedStyle(body).overflowY,
+          `思考过程正文不是纵向滚动容器 ${measured}`,
+        ).to.equal("auto");
+        expect(
+          body.scrollHeight,
+          `思考过程正文没超过高度上限，量不到纵向滚动 ${measured}`,
+        ).to.be.above(body.clientHeight);
+        expect(body.scrollTop, `思考过程正文滚不动 ${measured}`).to.be.above(0);
+        expect(
+          body.scrollWidth,
+          `思考过程正文横向溢出 ${measured}`,
+        ).to.be.at.most(body.clientWidth);
+        expect(probe.thread.scrollWidth, `对话区横向溢出 ${measured}`).to.equal(
+          probe.thread.clientWidth,
+        );
+        expectInsideThread(body, probe.thread, measured);
+        expect(
+          win.getComputedStyle(bar).minWidth,
+          `思考过程条没有最小宽度约束 ${measured}`,
+        ).to.equal("0px");
+        expect(
+          win.getComputedStyle(body).minWidth,
+          `思考过程正文没有最小宽度约束 ${measured}`,
+        ).to.equal("0px");
+      } finally {
+        probe.remove();
+      }
+    });
+
+    it("对话区预留稳定的滚动条槽位，纵向滚动条不改变内容宽度", function () {
+      const probe = mountProbe(win, 372);
+      const doc = win.document as Document;
+      const control = doc.createElement("div");
+      try {
+        control.style.cssText =
+          "position:fixed;left:-2000px;top:0;width:200px;height:100px;overflow-y:scroll;";
+        const filler = doc.createElement("div");
+        filler.style.height = "500px";
+        control.append(filler);
+        doc.documentElement!.append(control);
+
+        probe.render(jitterState(1, JITTER_REASONING));
+        expectProbeEnvironment(win.document, 372, probe.host, probe.thread);
+        const collapsed = contentWidths(probe.thread);
+        expect(
+          probe.thread.scrollHeight,
+          `少量内容已经出了纵向滚动条，量不到出现前后的差：scrollHeight=${probe.thread.scrollHeight} clientHeight=${probe.thread.clientHeight}`,
+        ).to.be.at.most(probe.thread.clientHeight);
+
+        probe.render(jitterState(12, JITTER_REASONING));
+        const scrolling = contentWidths(probe.thread);
+        expect(
+          probe.thread.scrollHeight,
+          `大量内容没出纵向滚动条，量不到出现前后的差：scrollHeight=${probe.thread.scrollHeight} clientHeight=${probe.thread.clientHeight}`,
+        ).to.be.above(probe.thread.clientHeight);
+
+        const scrollbarWidth = control.offsetWidth - control.clientWidth;
+        const measured = JSON.stringify({
+          collapsed,
+          scrolling,
+          scrollbarWidth,
+        });
+        if (scrollbarWidth > 0) {
+          expect(
+            Math.abs(scrolling.answerBody - collapsed.answerBody),
+            `滚动条出现后回答正文宽度变了 ${measured}`,
+          ).to.be.at.most(0.5);
+          expect(
+            Math.abs(scrolling.question - collapsed.question),
+            `滚动条出现后提问块宽度变了 ${measured}`,
+          ).to.be.at.most(0.5);
+        } else {
+          // headless Gecko 的滚动条不占宽度，量不到几何差，只锁槽位声明（见 docs/agents/testing.md「已知空白」）。
+          expect(
+            win.getComputedStyle(probe.thread).scrollbarGutter,
+            `对话区没有预留滚动条槽位 ${measured}`,
+          ).to.equal("stable");
+        }
+      } finally {
+        control.remove();
+        probe.remove();
+      }
+    });
+
+    for (const width of WIDTHS) {
+      it(`${width}px 下思考过程与回答都不横向溢出`, function () {
+        const probe = mountProbe(win, width);
+        try {
+          probe.render(jitterState(1, OVERLONG_REASONING));
+          expectProbeEnvironment(win.document, width, probe.host, probe.thread);
+
+          const body = expandReasoning(probe.thread);
+          const measured = JSON.stringify({
+            width,
+            threadScrollWidth: probe.thread.scrollWidth,
+            threadClientWidth: probe.thread.clientWidth,
+            bodyScrollWidth: body.scrollWidth,
+            bodyClientWidth: body.clientWidth,
+            bodyRight: Math.round(rectOf(body).right),
+            threadRight: Math.round(rectOf(probe.thread).right),
+            hostScrollWidth: probe.host.scrollWidth,
+            hostClientWidth: probe.host.clientWidth,
+          });
+
+          expect(
+            probe.thread.scrollWidth,
+            `对话区横向溢出 ${measured}`,
+          ).to.equal(probe.thread.clientWidth);
+          expect(
+            body.scrollWidth,
+            `思考过程正文横向溢出 ${measured}`,
+          ).to.be.at.most(body.clientWidth);
+          expect(
+            probe.host.scrollWidth,
+            `侧边栏横向溢出 ${measured}`,
+          ).to.be.at.most(probe.host.clientWidth);
+          expectInsideThread(body, probe.thread, measured);
+        } finally {
+          probe.remove();
+        }
+      });
     }
   });
 });

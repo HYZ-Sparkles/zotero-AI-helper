@@ -78,6 +78,7 @@ item-pane-custom-section.zah-section
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--zah-border) transparent;
+  scrollbar-gutter: stable;
 }
 
 .zah-thread > * {
