@@ -3,7 +3,12 @@ import { mountSidebar, sidebarFor, type SidebarHandle } from "../ui/sidebar";
 
 const PANE_ID = "aisidebar";
 
+/** 一屏高度下方留的余量，量法见 docs/adr/0004-sidebar-as-scrolling-section.md。 */
+const PANE_BOTTOM_MARGIN_PX = 8;
+
 const handles = new WeakMap<HTMLElement, SidebarHandle>();
+const heightObservers = new WeakMap<HTMLElement, ResizeObserver>();
+const heightRewriteCancels = new WeakMap<HTMLElement, () => void>();
 
 let paneKey: string | false = false;
 let renderGeneration = 0;
@@ -123,6 +128,115 @@ function parentMetadata(item: Zotero.Item): {
 }
 
 /**
+ * 侧边栏高度取条目面板的可视高，不来自 flex 分配，见
+ * docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」。
+ */
+function measurePaneHeight(body: HTMLElement): number | null {
+  const pane = body.closest("#zotero-view-item") as HTMLElement | null;
+  const head = body
+    .closest("item-pane-custom-section")
+    ?.querySelector<HTMLElement>("collapsible-section > .head");
+  if (!pane || !head) {
+    return null;
+  }
+  return Math.round(
+    pane.clientHeight -
+      head.getBoundingClientRect().height -
+      PANE_BOTTOM_MARGIN_PX,
+  );
+}
+
+/** 写入成功返回写下的 px；量不到（容器还没有布局）返回 null。 */
+function writePaneHeight(body: HTMLElement): number | null {
+  const root = body.querySelector<HTMLElement>(".zah-sidebar");
+  const height = measurePaneHeight(body);
+  if (!root || height === null || height <= 0) {
+    return null;
+  }
+  root.style.height = `${height}px`;
+  return height;
+}
+
+function releaseHeightObserver(body: HTMLElement): void {
+  const observer = heightObservers.get(body);
+  if (!observer) {
+    return;
+  }
+  observer.disconnect();
+  heightObservers.delete(body);
+}
+
+function cancelHeightRewrite(body: HTMLElement): void {
+  const cancel = heightRewriteCancels.get(body);
+  if (!cancel) {
+    return;
+  }
+  cancel();
+  heightRewriteCancels.delete(body);
+}
+
+/** section 销毁或重新渲染时两条纠正路径都要断掉，不留定时器与观察器。 */
+function releaseHeightCorrections(body: HTMLElement): void {
+  releaseHeightObserver(body);
+  cancelHeightRewrite(body);
+}
+
+/**
+ * 观察器经窗口作用域取：插件沙箱的 Web 全局里没有它，见台账「插件沙箱缺失的 Web 全局」。
+ * 只在量到 ≤ 0（上下文面板折叠、容器还没有布局）时挂，写成功后立刻断开。
+ */
+function observePaneHeight(body: HTMLElement): void {
+  releaseHeightCorrections(body);
+  const pane = body.closest("#zotero-view-item") as HTMLElement | null;
+  const ResizeObserverCtor = body.ownerDocument?.defaultView?.ResizeObserver;
+  if (!pane || !ResizeObserverCtor || !body.querySelector(".zah-sidebar")) {
+    return;
+  }
+  const observer = new ResizeObserverCtor(() => {
+    if (writePaneHeight(body) !== null) {
+      releaseHeightObserver(body);
+    }
+  });
+  observer.observe(pane);
+  heightObservers.set(body, observer);
+}
+
+/**
+ * Zotero 启动后第一个阅读器 tab 的首次量测早于上下文面板布局，见
+ * docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」：
+ * 下一个宏任务里再量一次，值变了才重写，且只重写这一次。
+ */
+function scheduleHeightRewrite(body: HTMLElement, written: number): void {
+  cancelHeightRewrite(body);
+  const view = body.ownerDocument?.defaultView;
+  if (!view) {
+    return;
+  }
+  const timer = view.setTimeout(() => {
+    heightRewriteCancels.delete(body);
+    if (!body.isConnected) {
+      return;
+    }
+    const height = measurePaneHeight(body);
+    if (height === null || height <= 0 || height === written) {
+      return;
+    }
+    writePaneHeight(body);
+  }, 0);
+  heightRewriteCancels.set(body, () => view.clearTimeout(timer));
+}
+
+function applyPaneHeight(body: HTMLElement): void {
+  const written = writePaneHeight(body);
+  if (written === null) {
+    observePaneHeight(body);
+    return;
+  }
+  releaseHeightObserver(body);
+  scheduleHeightRewrite(body, written);
+}
+
+/**
  * section 使用 no-collapse 去掉 twisty 与折叠态；宽度与展开状态由
  * `ZoteroContextPane` 管理，插件不写任何布局 pref。
  *
@@ -188,9 +302,11 @@ async function register(): Promise<void> {
         readerSectionContext(item, tabType, doc, body),
       );
       if (!enabled || !attachment) {
+        releaseHeightCorrections(body);
         body.replaceChildren();
         return;
       }
+      applyPaneHeight(body);
       const metadata = parentMetadata(item);
       void mountSidebar({
         body,
@@ -210,6 +326,7 @@ async function register(): Promise<void> {
       });
     },
     onDestroy: ({ body }) => {
+      releaseHeightCorrections(body);
       handles.get(body)?.dispose();
       handles.delete(body);
     },
