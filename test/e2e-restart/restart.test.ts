@@ -227,7 +227,7 @@ describe("S2-5.1 / 5.4 / 8.5 重启后恢复", function () {
     toggle.click();
     expect(text.hidden, "重启后展开没有露出全文").to.equal(false);
     expect(text.textContent, "重启后展开区不是该轮注入的全文原文").to.equal(
-      fullText,
+      fullText!.trim(),
     );
     expect(text.textContent, "重启后展开区里没有 PDF 正文的标记句").to.contain(
       MARKER,

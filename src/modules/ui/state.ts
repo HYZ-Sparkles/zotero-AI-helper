@@ -145,7 +145,7 @@ function answerView(
       : null,
     selection: selectionChip(materialOf),
     carryFullText: materialOf?.material.carryFullText ?? false,
-    fullText: entry ? { hash: entry.hash, text: entry.text } : null,
+    fullText: entry ? { hash: entry.hash, text: entry.text.trim() } : null,
   };
 }
 

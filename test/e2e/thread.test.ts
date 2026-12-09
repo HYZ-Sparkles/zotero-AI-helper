@@ -35,6 +35,7 @@ import { emptyDraft } from "../../src/modules/draft/draft";
 import { deriveSidebarState } from "../../src/modules/ui/state";
 import { mountSidebar, type SidebarHandle } from "../../src/modules/ui/sidebar";
 import { createThread } from "../../src/modules/ui/thread";
+import { buildSystem } from "../../src/modules/pipeline/systemPrompt";
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
 import { until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
@@ -69,9 +70,12 @@ function profilesOf(): ProfilesDocument {
 const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
 
 const FULL_TEXT_HASH = "hash-thread-fulltext";
-/** `composeFullText` 的形状：带「第 N 页」行与页间空行，正文区要原样保留换行。 */
+/**
+ * `composeFullText` 的形状：带「第 N 页」行与页间空行。页文本提取出来的尾随换行
+ * 留在缓存里，条里显示的是与 system 一致的 trim 后原文。
+ */
 const FULL_TEXT =
-  "第 1 页\n注意力机制最早由机器翻译任务引入。\n\n第 2 页\n随后扩展到视觉任务。";
+  "第 1 页\n注意力机制最早由机器翻译任务引入。\n\n第 2 页\n随后扩展到视觉任务。\n";
 
 function fullTextsOf(): Record<string, FullTextEntry> {
   return {
@@ -273,9 +277,21 @@ describe("S2-1.1a 对话区材料条与没说完的一轮的页脚", function ()
     ).to.equal("false");
     const text = fullTextBar.querySelector<HTMLElement>(".zah-materials-text");
     expect(text?.hidden, "折叠态露出了全文正文").to.equal(true);
-    expect(text?.textContent, "展开区不是该轮注入 system 的全文原文").to.equal(
-      FULL_TEXT,
+    expect(
+      text?.textContent,
+      "展开区不是全文缓存里那份正文的 trim 后原文",
+    ).to.equal(fullTextsOf()[FULL_TEXT_HASH].text.trim());
+    const injected = buildSystem(
+      { title: "注意力机制综述", fullText: FULL_TEXT },
+      { carryFullText: true },
     );
+    const marker = "文献全文：\n";
+    const at = injected.indexOf(marker);
+    expect(at, "这一轮的 system 里没有全文段").to.be.at.least(0);
+    expect(
+      text?.textContent,
+      "展开区与这一轮 system 里的全文段不一致",
+    ).to.equal(injected.slice(at + marker.length));
 
     (toggle as HTMLElement).click();
     expect(toggle?.getAttribute("aria-expanded"), "点击后没有展开").to.equal(
