@@ -688,7 +688,9 @@ describe("S2-8 / 9 真实输入事件", function () {
       composer.setAttribute("data-zah", "composer");
       host.append(thread, composer);
       doc.documentElement!.append(host);
-      const renderThread = createThread(thread, { overlay: composer });
+      const renderThread = createThread(thread, {
+        backToLatestAnchor: composer,
+      });
       const renderComposer = createComposer(composer, {
         onDraft() {},
         onSend() {},

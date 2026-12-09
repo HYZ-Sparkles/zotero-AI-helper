@@ -140,7 +140,7 @@ async function mountSidebarNow(
 
   const thread = createThread(threadRoot, {
     imageThumbnail,
-    overlay: composerRoot,
+    backToLatestAnchor: composerRoot,
   });
 
   const conversationList = createConversationList(win, {

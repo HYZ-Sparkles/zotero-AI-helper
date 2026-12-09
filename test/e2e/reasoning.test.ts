@@ -173,7 +173,7 @@ function mountProbe(win: any): Probe {
   host.append(thread, composer);
   doc.documentElement!.append(host);
 
-  const renderThread = createThread(thread, { overlay: composer });
+  const renderThread = createThread(thread, { backToLatestAnchor: composer });
   const renderComposer = createComposer(composer, {
     onDraft() {},
     onSend() {},
