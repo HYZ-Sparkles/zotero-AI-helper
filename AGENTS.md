@@ -37,6 +37,8 @@ docs(agents): 新增 Agent skills 配置
 
 clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks/commit-msg`，由它校验 type 白名单、subject 非空 / ≤50 字 / 不以句号结尾；语义（中文、动词开头）仍靠 review。
 
+**PR 可以发出但是不准进行合并，合并交给人工进行。**
+
 ## 仓库 guardrails
 
 - 提交检查：`.githooks/pre-commit` 拒绝冲突标记、空白错误和未列入白名单的二进制文件（白名单见脚本内 `ALLOWED`）。clone 后执行一次 `git config core.hooksPath .githooks` 启用；确需绕过用 `git commit --no-verify`，并在 body 写明理由。
