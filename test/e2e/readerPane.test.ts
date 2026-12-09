@@ -1,5 +1,7 @@
 // e2e S2-9.2：真实阅读器的上下文面板里，AI Helper section 的高度来自条目面板（可视高减 header 与余量），
-// 不被上方的原生 section 压成 0 高；依据见 docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」。
+// 不被上方的原生 section 压成 0 高；折叠交给 Zotero 的 twisty，折叠状态由它自己记住。
+// 依据见 docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」与
+// 「折叠交还 Zotero」。
 import { conversationFilePath } from "../../src/modules/conversation/store";
 import { box, decodeBase64, PLAIN_PDF_BASE64 } from "./fixtures";
 import { setContextPaneCollapsed, until } from "./harness";
@@ -57,6 +59,18 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
   });
 
   afterEach(async function () {
+    doc.querySelector(".zah-conversation-list")?.remove();
+    // 折叠状态存在 Zotero 的 pref（`panes.<pane>.open`）里，用例末尾必须还原成展开，
+    // 否则会泄漏到同文件与后续文件的所有阅读器。
+    for (const section of Array.from<HTMLElement>(
+      doc.querySelectorAll(
+        'item-pane-custom-section[data-pane$="aisidebar"] collapsible-section',
+      ),
+    )) {
+      if (!section.hasAttribute("open")) {
+        (section as unknown as { open: boolean }).open = true;
+      }
+    }
     for (const reader of readers.splice(0)) {
       try {
         reader.close();
@@ -147,6 +161,109 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
     ) as HTMLElement;
   }
 
+  function collapsibleOf(section: HTMLElement): HTMLElement {
+    return section.querySelector("collapsible-section") as HTMLElement;
+  }
+
+  function bodyOf(section: HTMLElement): HTMLElement {
+    return collapsibleOf(section).querySelector(
+      '[data-type="body"]',
+    ) as HTMLElement;
+  }
+
+  function twistyOf(section: HTMLElement): HTMLElement {
+    return collapsibleOf(section).querySelector(".twisty") as HTMLElement;
+  }
+
+  function titleOf(section: HTMLElement): HTMLElement {
+    return collapsibleOf(section).querySelector(".head .title") as HTMLElement;
+  }
+
+  /** 头部与内容之间的间距由 Zotero 的 flex gap 决定，两种状态下都能量到。 */
+  function headGapOf(section: HTMLElement): number {
+    return box(bodyOf(section)).top - box(headOf(section)).bottom;
+  }
+
+  /** 展开态的 section 高度：header + 间距 + 侧边栏（固定 px，折叠时不变）。 */
+  function expandedSectionHeight(panel: ReaderPanel): number {
+    return (
+      box(headOf(panel.section)).height +
+      headGapOf(panel.section) +
+      box(panel.sidebar).height
+    );
+  }
+
+  function clickOn(target: HTMLElement): void {
+    target.dispatchEvent(
+      new win.MouseEvent("click", { bubbles: true, detail: 1 }),
+    );
+  }
+
+  function collapseState(panel: ReaderPanel): string {
+    return JSON.stringify({
+      open: collapsibleOf(panel.section).hasAttribute("open"),
+      section: box(panel.section),
+      head: box(headOf(panel.section)),
+      body: box(bodyOf(panel.section)),
+      sidebar: box(panel.sidebar),
+    });
+  }
+
+  /** 折叠后的可观察结果：section 只剩 header，内容区不占高度。 */
+  async function expectCollapsed(
+    panel: ReaderPanel,
+    label: string,
+  ): Promise<void> {
+    const expected =
+      box(headOf(panel.section)).height + headGapOf(panel.section);
+    await until(
+      () =>
+        Math.abs(box(panel.section).height - expected) <= HEIGHT_TOLERANCE_PX,
+      `${label}：section 没有收成只剩 header`,
+      { timeoutMs: 5000 },
+    );
+    const value = collapseState(panel);
+    expect(
+      Math.abs(box(panel.section).height - expected),
+      `${label}：折叠后 section 高度不是「只剩 header」（期望 ${expected}）${value}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
+    expect(
+      collapsibleOf(panel.section).hasAttribute("open"),
+      `${label}：section 仍标记为展开 ${value}`,
+    ).to.equal(false);
+    expect(
+      box(bodyOf(panel.section)).height,
+      `${label}：折叠后内容区还占着高度 ${value}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
+  }
+
+  /** 展开后的可观察结果：回到折叠前的 section 高度。 */
+  async function expectExpanded(
+    panel: ReaderPanel,
+    expected: number,
+    label: string,
+  ): Promise<void> {
+    await until(
+      () =>
+        Math.abs(box(panel.section).height - expected) <= HEIGHT_TOLERANCE_PX,
+      `${label}：section 没有展开回原高度 ${expected}`,
+      { timeoutMs: 5000 },
+    );
+    const value = collapseState(panel);
+    expect(
+      Math.abs(box(panel.section).height - expected),
+      `${label}：展开后 section 高度不等于折叠前的 ${expected} ${value}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
+    expect(
+      collapsibleOf(panel.section).hasAttribute("open"),
+      `${label}：section 没有标记为展开 ${value}`,
+    ).to.equal(true);
+    expect(
+      box(bodyOf(panel.section)).height,
+      `${label}：展开后内容区没有高度 ${value}`,
+    ).to.be.above(0);
+  }
+
   /** 期望高度从两个量测值算：条目面板可视高 − section header 高 − 余量。 */
   function expectedSidebarHeight(panel: ReaderPanel): number {
     return (
@@ -194,6 +311,17 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
       win.getComputedStyle(sidebar).display,
       "侧边栏不是 flex 容器：产品样式表未生效",
     ).to.equal("flex");
+    const headTop = box(headOf(section)).top - box(section).top;
+    expect(
+      Math.abs(headTop),
+      `section 顶部内边距没被收掉：产品样式表的 :has 锚点没生效 ${JSON.stringify(
+        {
+          headTop,
+          section: box(section),
+          head: box(headOf(section)),
+        },
+      )}`,
+    ).to.be.at.most(HEIGHT_TOLERANCE_PX);
     const pane = paneOf(itemDetails);
     const panesAbove = Array.from<Element>(pane.children).filter(
       (child) =>
@@ -329,5 +457,113 @@ describe("S2-9.2 阅读器的上下文面板里的 AI Helper section", function 
     );
     expectEnvironmentAligned(panel);
     await expectSidebarFillsPane(panel);
+  });
+
+  it("twisty 折叠后 section 只剩 header，再展开回到原来的高度", async function () {
+    await setContextPaneCollapsed(win, false);
+    const attachment = await createPdf("折叠几何探针");
+    const panel = await openReader(attachment);
+    await waitFor(
+      () => panel.section.querySelector(".zah-sidebar textarea"),
+      15000,
+      "输入区",
+    );
+    expectEnvironmentAligned(panel);
+    await expectSidebarFillsPane(panel);
+    const beforeSection = box(panel.section).height;
+    const beforeSidebar = box(panel.sidebar).height;
+
+    const twisty = twistyOf(panel.section);
+    expect(twisty.hidden, "twisty 被隐藏：用户无从折叠").to.equal(false);
+    const twistyBox = box(twisty);
+    expect(
+      twistyBox.width > 0 && twistyBox.height > 0,
+      `twisty 不占位：用户无从折叠 ${JSON.stringify({ twistyBox })} ${collapseState(panel)}`,
+    ).to.equal(true);
+
+    clickOn(twisty);
+    await expectCollapsed(panel, "点 twisty 后");
+
+    clickOn(twisty);
+    await expectExpanded(panel, beforeSection, "再点 twisty 后");
+    expect(
+      box(panel.sidebar).height,
+      `展开后侧边栏高度变了 ${collapseState(panel)}`,
+    ).to.equal(beforeSidebar);
+  });
+
+  it("点标题打开对话列表，不切换折叠状态", async function () {
+    await setContextPaneCollapsed(win, false);
+    const attachment = await createPdf("标题入口探针");
+    const panel = await openReader(attachment);
+    await waitFor(
+      () => panel.section.querySelector(".zah-sidebar textarea"),
+      15000,
+      "输入区",
+    );
+    await expectSidebarFillsPane(panel);
+
+    clickOn(twistyOf(panel.section));
+    await expectCollapsed(panel, "折叠后");
+
+    clickOn(titleOf(panel.section));
+    const popover = await waitFor(
+      () => doc.querySelector<HTMLElement>(".zah-conversation-list"),
+      5000,
+      "对话列表 popover",
+    );
+    expect(
+      popover.querySelector(".zah-conversation-empty"),
+      "新 PDF 附件下只有空对话，列表给出空态",
+    ).to.exist;
+    await expectCollapsed(panel, "点标题后");
+
+    popover.dispatchEvent(
+      new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await until(
+      () => !doc.querySelector(".zah-conversation-list"),
+      "对话列表没有关闭",
+      { timeoutMs: 5000 },
+    );
+  });
+
+  it("折叠状态切条目后保持", async function () {
+    await setContextPaneCollapsed(win, false);
+    const first = await openReader(await createPdf("折叠状态保持 一"));
+    await waitFor(
+      () => first.section.querySelector(".zah-sidebar textarea"),
+      15000,
+      "第一个输入区",
+    );
+    expectEnvironmentAligned(first);
+    await expectSidebarFillsPane(first);
+    const firstExpanded = box(first.section).height;
+
+    clickOn(twistyOf(first.section));
+    await expectCollapsed(first, "第一个条目折叠后");
+
+    const second = await openReader(await createPdf("折叠状态保持 二"));
+    await waitFor(
+      () => second.section.querySelector(".zah-sidebar textarea"),
+      15000,
+      "第二个输入区",
+    );
+    await expectCollapsed(second, "切到另一个条目后");
+
+    clickOn(twistyOf(second.section));
+    await expectExpanded(
+      second,
+      expandedSectionHeight(second),
+      "第二个条目展开后",
+    );
+
+    win.Zotero_Tabs.select(first.reader.tabID);
+    await until(
+      () => win.Zotero_Tabs.selectedID === first.reader.tabID,
+      "没有切回第一个阅读器 tab",
+      { timeoutMs: 10000 },
+    );
+    await expectExpanded(first, firstExpanded, "切回第一个条目后");
   });
 });
