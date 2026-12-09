@@ -116,7 +116,7 @@ function mountProbe(win: any): Probe {
   body.append(host);
   doc.documentElement!.append(body);
 
-  const renderThread = createThread(thread);
+  const renderThread = createThread(thread, { overlay: composer });
   let removals = 0;
   const renderComposer = createComposer(composer, {
     onDraft() {},
@@ -146,16 +146,13 @@ function mountProbe(win: any): Probe {
 function mountBody(win: any): HTMLElement {
   const doc: Document = win.document;
   const host = createSidebarHost(doc);
-  const wrap = doc.createElement("div");
-  wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
-  wrap.append(thread);
   const composer = doc.createElement("div");
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
-  host.append(wrap, composer);
+  host.append(thread, composer);
   doc.documentElement!.append(host);
   return host;
 }

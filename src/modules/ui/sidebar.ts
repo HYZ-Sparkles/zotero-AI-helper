@@ -58,9 +58,7 @@ export function sidebarFor(body: HTMLElement): SidebarActivation | null {
 function headerLabel(body: HTMLElement): HTMLElement | null {
   const host = body.closest("item-pane-custom-section");
   return (
-    host?.querySelector<HTMLElement>("collapsible-section .head .title") ??
-    host?.querySelector<HTMLElement>("collapsible-section .head .label") ??
-    null
+    host?.querySelector<HTMLElement>("collapsible-section .head .title") ?? null
   );
 }
 
@@ -140,7 +138,10 @@ async function mountSidebarNow(
     return loading;
   };
 
-  const thread = createThread(threadRoot, { imageThumbnail });
+  const thread = createThread(threadRoot, {
+    imageThumbnail,
+    overlay: composerRoot,
+  });
 
   const conversationList = createConversationList(win, {
     onSwitch: (conversationId) => void handle.switchTo(conversationId),

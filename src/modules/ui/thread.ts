@@ -283,6 +283,8 @@ function openExternalLink(doc: Document, event: Event): void {
 export interface ThreadOptions {
   /** 先前的提问的图片缩略图（data URL）；不传时只显示占位方块。 */
   imageThumbnail?(hash: string): Promise<string | null>;
+  /** 「回到最新」的定位锚点（需要 `position: relative`）；默认挂在对话区的父元素里。 */
+  overlay?: HTMLElement;
 }
 
 export type ThreadRenderer = ((state: SidebarState) => void) & {
@@ -322,7 +324,7 @@ export function createThread(
   root.addEventListener("touchmove", markGesture, { passive: true });
   root.addEventListener("pointerdown", markGesture);
 
-  const wrap = root.parentElement;
+  const overlay = options.overlay ?? root.parentElement;
   let backToLatest: HTMLElement | null = null;
   const showBackToLatest = (visible: boolean) => {
     if (backToLatest) {
@@ -335,8 +337,8 @@ export function createThread(
     showBackToLatest(false);
     root.scrollTo({ top: root.scrollHeight, behavior: "smooth" });
   };
-  if (wrap) {
-    wrap.querySelector(".zah-back-to-latest")?.remove();
+  if (overlay) {
+    overlay.querySelector(".zah-back-to-latest")?.remove();
     const button = doc.createElement("button");
     button.type = "button";
     button.className = "zah-back-to-latest";
@@ -347,7 +349,7 @@ export function createThread(
     label.textContent = "回到最新";
     button.append(label);
     button.addEventListener("click", onBackToLatest);
-    wrap.append(button);
+    overlay.append(button);
     backToLatest = button;
   }
 
