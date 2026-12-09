@@ -171,11 +171,7 @@ function restoreSelection(
   );
 }
 
-/**
- * 结构未变时只重写最后一轮的正文与思考过程正文。正文仍整段重新解析 Markdown
- * （流式片段不完整，拼不了），但正文容器与思考过程正文的节点不换，
- * 因此滚动位置、选中的文字与展开态都保住。
- */
+/** 结构未变时只重写末轮正文与思考过程正文：容器节点不换，滚动位置与展开态才保住。 */
 function updateLastAnswer(
   doc: Document,
   root: HTMLElement,

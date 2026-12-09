@@ -77,3 +77,11 @@
 - **规避**：`fullTextCache.ts#pdfDocumentOfReader` 先取 `_iframeWindow`，再取 `_internalReader._primaryView._iframeWindow`；页对象用 `wrappedJSObject` 解包，由同一函数包一层 `getTextContent`（`pageText.ts` / `extractFullText` / 缓存 / 开关零改动）。两个入口都委托它：`readerPdfDocument(win)` 从主窗口当前阅读器 tab 拿 reader 再转交，划选入口 `selectionEntry.ts` 直接传自己手里的 reader。首分支（`_iframeWindow`）是 Zotero API 的回退路径，当前版本走 `_primaryView`。
 - **守卫**：`test/e2e/fulltextReader.test.ts`（真实阅读器上三条：标记句回答、页文本提取计数、纯图片页拒绝）与 `test/e2e/selectionChain.test.ts`（划选复用同一实现：annotation 的页码与矩形都从内层 `pdfDocument` 的页文本项里取）。
 - **版本**：本地与 CI 同版本（10.0.10）复现。
+
+## Zotero 主窗口的 button 高度
+
+- **症状**：回答块顶部的材料条（`.zah-materials-toggle` 是 `<button>`）折叠态比同款思考过程条高出一截，两条并排时上沿对不齐。
+- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero-platform/win/zotero.css`（压缩成 2 行，规则在第 1 行内，按选择器搜）：`:is(button:where(:not(.btn,[type=checkbox],[type=radio])),input:where([type=button],[type=submit])){height:28px;…;padding:4px 11px 6px 11px}`——主窗口文档里所有普通 `<button>` 一律 28px 高。侧边栏样式表由 `ui/sidebar.ts#ensureSidebarStyles` 挂到 `body.ownerDocument.documentElement`，和 Zotero 自己的规则同一个 chrome 文档，`<button>` 直接吃到它。`unix` 变体没有这条规则（macOS / Linux 未验证）。
+- **规避**：`.zah-materials-toggle` 显式写 `height: auto`（`addon/content/sidebar/thread.css`）；思考过程条的标签是 `<div role="button">`，不吃这条规则。
+- **守卫**：`test/e2e/reasoning.test.ts`「折叠态的思考过程条与选中文字条是同一个盒子」断言两条折叠条的高度差 ≤ 0.6px（同一条用例另断言折叠高 ≤ 28px）——去掉 `height: auto` 后按钮取 28px、再加上下内距与边框共 38px，与思考过程条的 26.8px 差 11.2px，立刻红。
+- **版本**：本地与 CI 同版本（10.0.10）复现（`test:e2e` 跑同一用例）。

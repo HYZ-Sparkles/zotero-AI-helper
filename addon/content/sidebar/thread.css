@@ -161,7 +161,7 @@
   padding: 0;
   border: none;
   background: transparent;
-  /* Zotero 主窗口的 button 规则写死 height: 28px，不覆盖就比思考过程条高出一截。 */
+  /* 见 docs/agents/zotero-host-constraints.md「Zotero 主窗口的 button 高度」 */
   height: auto;
   font-family: var(--zah-font-ui);
   font-size: var(--zah-fs-small);

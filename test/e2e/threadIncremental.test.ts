@@ -257,7 +257,7 @@ function firstTextNode(root: Node): Text {
   return node as Text;
 }
 
-/** 选中范围相对正文的字符偏移：流式正文只追加，偏移在后续片段里仍指向同一段文字。 */
+/** 选中范围是首文本节点（`firstTextNode`）内的字符偏移，探针只在一个文本节点内选。 */
 function selectRange(
   win: any,
   body: HTMLElement,

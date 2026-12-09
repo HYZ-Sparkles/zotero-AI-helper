@@ -35,7 +35,7 @@ export interface ReasoningView {
   state: "streaming" | "done" | "stopped";
 }
 
-/** 该轮注入 system 的全文原文；`hash` 是全文指纹，正文由它从全文缓存取回。 */
+/** 该轮注入 system 的全文原文；`hash` 是全文指纹，渲染键只留它、剔掉正文。 */
 export interface FullTextView {
   hash: string;
   text: string;
@@ -271,19 +271,13 @@ export function deriveSidebarState(
   };
 }
 
-/**
- * 侧边栏重新渲染的全部输入：就是 `deriveSidebarState` 的输出本身，
- * 输出变了才重渲染。
- */
+/** 侧边栏重渲染的全部判据：派生输出的序列化，全文正文不进这个键。 */
 export function renderKey(input: AttachmentConversationsState): string {
-  return JSON.stringify(forRenderKey(deriveSidebarState(input)));
+  return JSON.stringify(stripFullTextBodies(deriveSidebarState(input)));
 }
 
-/**
- * 全文正文有几十到几百 KB，不进渲染键，只留指纹：指纹由正文算出，
- * 指纹变了键必变，而键的大小不随全文长度变。
- */
-function forRenderKey(state: SidebarState): SidebarState {
+/** 全文正文有几十到几百 KB，渲染键只留指纹：指纹变了键必变，键不随全文长度变。 */
+function stripFullTextBodies(state: SidebarState): SidebarState {
   return {
     ...state,
     turns: state.turns.map((turn) =>
