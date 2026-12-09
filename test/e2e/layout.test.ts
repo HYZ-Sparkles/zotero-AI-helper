@@ -6,6 +6,7 @@ import { emptyDraft, withText } from "../../src/modules/draft/draft";
 import { createThread } from "../../src/modules/ui/thread";
 import type { SidebarState, TurnView } from "../../src/modules/ui/state";
 import { createSidebarHost } from "./sidebarHost";
+import { ensureStyles, expectProbeEnvironment } from "./probe";
 
 const WIDTHS = [320, 372, 620];
 
@@ -45,12 +46,6 @@ const ANSWER = [
   "",
   FILLER,
 ].join("\n");
-
-function pluginAddonRef(): string {
-  const instance = (Zotero as any).ZoteroAIHelper;
-  expect(instance, "插件实例未挂到 Zotero 全局").to.exist;
-  return instance.data.config.addonRef;
-}
 
 interface Probe {
   host: HTMLElement;
@@ -160,58 +155,8 @@ function mountProbe(win: any, width: number): Probe {
   };
 }
 
-function ensureStyles(doc: Document): Promise<void> {
-  const addonRef = pluginAddonRef();
-  const loads = STYLE_SHEETS.map((sheet) => {
-    if (doc.querySelector(`link[data-zah-layout="${sheet}"]`)) {
-      return Promise.resolve();
-    }
-    const link = doc.createElement("link");
-    link.rel = "stylesheet";
-    link.href = `chrome://${addonRef}/content/sidebar/${sheet}`;
-    link.setAttribute("data-zah-layout", sheet);
-    const loaded = new Promise<void>((resolve) => {
-      link.addEventListener("load", () => resolve(), { once: true });
-      link.addEventListener("error", () => resolve(), { once: true });
-    });
-    doc.documentElement!.append(link);
-    return loaded;
-  });
-  return Promise.all(loads).then(() => undefined);
-}
-
 function rectOf(element: Element): DOMRect {
   return element.getBoundingClientRect();
-}
-
-function expectProbeEnvironment(
-  doc: Document,
-  width: number,
-  host: HTMLElement,
-  thread: HTMLElement,
-): void {
-  expect(
-    doc.compatMode,
-    `探针文档不是标准模式：compatMode=${doc.compatMode}`,
-  ).to.equal("CSS1Compat");
-  for (const sheet of ["base.css", "thread.css"]) {
-    const loaded = Array.from(doc.styleSheets).find((candidate) =>
-      (candidate.href ?? "").endsWith(`/content/sidebar/${sheet}`),
-    );
-    expect(loaded, `产品样式表 ${sheet} 未载入：主窗口里找不到它`).to.exist;
-    expect(
-      loaded!.cssRules.length,
-      `${sheet} 没有生效：读不到任何规则`,
-    ).to.be.above(0);
-  }
-  expect(
-    host.clientWidth,
-    `探针宽度不是目标档位：host.clientWidth=${host.clientWidth} 目标=${width}`,
-  ).to.equal(width);
-  expect(
-    Math.round(rectOf(thread).width),
-    `对话区没有铺满探针宽度：${Math.round(rectOf(thread).width)} 目标=${width}`,
-  ).to.equal(width);
 }
 
 function distanceToBottom(element: HTMLElement): number {
@@ -336,7 +281,7 @@ describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
   before(async function () {
     win = Zotero.getMainWindow();
     expect(win, "未取到主窗口").to.exist;
-    await ensureStyles(win.document);
+    await ensureStyles(win.document, STYLE_SHEETS);
     await Zotero.Promise.delay(100);
   });
 
@@ -546,7 +491,10 @@ describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
       const probe = mountProbe(win, 372);
       try {
         probe.render(jitterState(1, OVERLONG_REASONING));
-        expectProbeEnvironment(win.document, 372, probe.host, probe.thread);
+        expectProbeEnvironment(win.document, {
+          sheets: ["base.css", "thread.css"],
+          width: { expected: 372, host: probe.host, thread: probe.thread },
+        });
 
         const bar = probe.thread.querySelector(".zah-reasoning") as HTMLElement;
         expect(bar, "未渲染思考过程条").to.exist;
@@ -607,7 +555,10 @@ describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
         doc.documentElement!.append(control);
 
         probe.render(jitterState(1, JITTER_REASONING));
-        expectProbeEnvironment(win.document, 372, probe.host, probe.thread);
+        expectProbeEnvironment(win.document, {
+          sheets: ["base.css", "thread.css"],
+          width: { expected: 372, host: probe.host, thread: probe.thread },
+        });
         const collapsed = contentWidths(probe.thread);
         expect(
           probe.thread.scrollHeight,
@@ -654,7 +605,10 @@ describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
         const probe = mountProbe(win, width);
         try {
           probe.render(jitterState(1, OVERLONG_REASONING));
-          expectProbeEnvironment(win.document, width, probe.host, probe.thread);
+          expectProbeEnvironment(win.document, {
+            sheets: ["base.css", "thread.css"],
+            width: { expected: width, host: probe.host, thread: probe.thread },
+          });
 
           const body = expandReasoning(probe.thread);
           const measured = JSON.stringify({

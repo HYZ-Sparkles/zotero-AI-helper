@@ -46,6 +46,7 @@ import {
 import { ANSWER_SERVER_PORT } from "../../scripts/answerServerPort.mjs";
 import { until } from "./harness";
 import { createSidebarHost } from "./sidebarHost";
+import { ensureStyles, removeProbeStyles } from "./probe";
 
 const ANSWER_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/v1`;
 const CHAIN_BASE_URL = `http://127.0.0.1:${ANSWER_SERVER_PORT}/chain/v1`;
@@ -131,7 +132,6 @@ function reasoningText(batch: number): string {
 
 interface FrameOptions {
   content?: string;
-  reasoning?: string | null;
   reasoningBatch?: number;
   status?: AnswerStatus;
   showReasoning?: boolean;
@@ -156,15 +156,11 @@ function frame(options: FrameOptions = {}): SidebarState {
         : {}),
     }),
   );
-  const reasoning =
-    options.reasoning === undefined
-      ? reasoningText(options.reasoningBatch ?? 1)
-      : options.reasoning;
   turns.push(
     answerTurn(last, {
       content: options.content ?? "",
       status: options.status ?? "streaming",
-      ...(reasoning ? { reasoning } : {}),
+      reasoning: reasoningText(options.reasoningBatch ?? 1),
     }),
   );
   return deriveSidebarState({
@@ -275,26 +271,6 @@ function selectRange(
   return selection.toString();
 }
 
-async function ensureStyles(doc: Document): Promise<void> {
-  const addonRef = (Zotero as any).ZoteroAIHelper.data.config.addonRef;
-  await Promise.all(
-    STYLE_SHEETS.map((sheet) => {
-      if (doc.querySelector(`link[data-zah-incremental="${sheet}"]`)) {
-        return Promise.resolve();
-      }
-      const link = doc.createElement("link");
-      link.rel = "stylesheet";
-      link.href = `chrome://${addonRef}/content/sidebar/${sheet}`;
-      link.setAttribute("data-zah-incremental", sheet);
-      return new Promise<void>((resolve) => {
-        link.addEventListener("load", () => resolve(), { once: true });
-        link.addEventListener("error", () => resolve(), { once: true });
-        doc.documentElement!.append(link);
-      });
-    }),
-  );
-}
-
 describe("S2-1.1c 流式增量更新", function () {
   this.timeout(60000);
 
@@ -305,15 +281,11 @@ describe("S2-1.1c 流式增量更新", function () {
     win = Zotero.getMainWindow();
     expect(win, "未取到主窗口").to.exist;
     doc = win.document as Document;
-    await ensureStyles(doc);
+    await ensureStyles(doc, STYLE_SHEETS);
   });
 
   after(function () {
-    for (const style of Array.from<Element>(
-      doc.querySelectorAll("link[data-zah-incremental]"),
-    )) {
-      style.remove();
-    }
+    removeProbeStyles(doc);
   });
 
   /** 探针必须与生产一致：标准模式、base.css 已生效、对话区真的溢出。 */

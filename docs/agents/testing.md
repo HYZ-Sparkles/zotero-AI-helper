@@ -24,6 +24,7 @@ test/
 ├── e2e/           35 个用例文件 + harness.ts（until、setContextPaneCollapsed）
 │                   + fixtures.ts（三份内联 PDF、waitForPdfJs、几何量测）
 │                   + sidebarHost.ts（离屏侧边栏根元素）
+│                   + probe.ts（产品样式表加载、探针环境对齐断言）
 └── e2e-restart/   restart.test.ts + handoff.ts（阶段文件形状）
                    + readerSection.ts（重启后的 section 探针）
 

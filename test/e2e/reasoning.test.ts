@@ -29,6 +29,7 @@ import { deriveSidebarState } from "../../src/modules/ui/state";
 import { createComposer } from "../../src/modules/ui/composer";
 import { createThread } from "../../src/modules/ui/thread";
 import { createSidebarHost } from "./sidebarHost";
+import { ensureStyles, expectProbeEnvironment } from "./probe";
 
 const STYLE_SHEETS = [
   "tokens.css",
@@ -219,27 +220,6 @@ function statusText(probe: Probe): string {
     .textContent as string;
 }
 
-async function ensureStyles(doc: Document): Promise<void> {
-  const instance = (Zotero as any).ZoteroAIHelper;
-  const addonRef = instance.data.config.addonRef;
-  await Promise.all(
-    STYLE_SHEETS.map((sheet) => {
-      if (doc.querySelector(`link[data-zah-reasoning="${sheet}"]`)) {
-        return Promise.resolve();
-      }
-      const link = doc.createElement("link");
-      link.rel = "stylesheet";
-      link.href = `chrome://${addonRef}/content/sidebar/${sheet}`;
-      link.setAttribute("data-zah-reasoning", sheet);
-      return new Promise<void>((resolve) => {
-        link.addEventListener("load", () => resolve(), { once: true });
-        link.addEventListener("error", () => resolve(), { once: true });
-        doc.documentElement!.append(link);
-      });
-    }),
-  );
-}
-
 const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
 
 /** 选中文字提问 + 带思考过程的回答：两条折叠条同屏，折叠态默认收起。 */
@@ -380,21 +360,6 @@ function arrowFacing(win: any, bar: HTMLElement): string {
   return transform;
 }
 
-function expectProbeEnvironment(doc: Document): void {
-  expect(
-    doc.compatMode,
-    `探针文档不是标准模式：compatMode=${doc.compatMode}`,
-  ).to.equal("CSS1Compat");
-  const sheet = Array.from(doc.styleSheets).find((candidate) =>
-    (candidate.href ?? "").endsWith("/content/sidebar/thread.css"),
-  );
-  expect(sheet, "产品样式表 thread.css 未载入：主窗口里找不到它").to.exist;
-  expect(
-    sheet!.cssRules.length,
-    "thread.css 没有生效：读不到任何规则",
-  ).to.be.above(0);
-}
-
 describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function () {
   this.timeout(30000);
 
@@ -407,8 +372,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
     before(async function () {
       win = Zotero.getMainWindow();
       expect(win, "未取到主窗口").to.exist;
-      await ensureStyles(win.document);
-      await Zotero.Promise.delay(100);
+      await ensureStyles(win.document, STYLE_SHEETS);
     });
 
     beforeEach(function () {
@@ -421,7 +385,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
 
     it("折叠态的思考过程条与选中文字条是同一个盒子", function () {
       probe.render(collapseState());
-      expectProbeEnvironment(win.document);
+      expectProbeEnvironment(win.document, { sheets: ["thread.css"] });
 
       const reasoning = collapseBoxOf(win, reasoningBar(probe.thread));
       const materials = collapseBoxOf(win, materialsBar(probe.thread));
@@ -469,7 +433,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
 
     it("两条款的箭头都是 12px，折叠指向右、展开指向下", function () {
       probe.render(collapseState());
-      expectProbeEnvironment(win.document);
+      expectProbeEnvironment(win.document, { sheets: ["thread.css"] });
 
       const bars: Array<[string, HTMLElement]> = [
         ["思考过程条", reasoningBar(probe.thread)],
@@ -492,7 +456,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
 
     it("点击整条切换 aria-expanded，折叠文案不变", function () {
       probe.render(collapseState());
-      expectProbeEnvironment(win.document);
+      expectProbeEnvironment(win.document, { sheets: ["thread.css"] });
 
       const bars: Array<[string, HTMLElement, string]> = [
         ["思考过程条", reasoningBar(probe.thread), "思考过程"],
@@ -531,8 +495,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
     before(async function () {
       win = Zotero.getMainWindow();
       expect(win, "未取到主窗口").to.exist;
-      await ensureStyles(win.document);
-      await Zotero.Promise.delay(100);
+      await ensureStyles(win.document, STYLE_SHEETS);
     });
 
     beforeEach(function () {
@@ -545,7 +508,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
 
     it("展开后是 12px / 1.6 行高的原文，超过 200px 在框内滚动", function () {
       probe.render(fullTextState());
-      expectProbeEnvironment(win.document);
+      expectProbeEnvironment(win.document, { sheets: ["thread.css"] });
 
       const bar = fullTextBar(probe.thread);
       const text = fullTextBodyOf(bar);
@@ -586,7 +549,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
 
     it("展开区自己滚动，不带动对话区", function () {
       probe.render(fullTextState());
-      expectProbeEnvironment(win.document);
+      expectProbeEnvironment(win.document, { sheets: ["thread.css"] });
 
       probe.thread.scrollTop = 0;
       const text = fullTextBodyOf(fullTextBar(probe.thread));
@@ -614,8 +577,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
     before(async function () {
       win = Zotero.getMainWindow();
       expect(win, "未取到主窗口").to.exist;
-      await ensureStyles(win.document);
-      await Zotero.Promise.delay(100);
+      await ensureStyles(win.document, STYLE_SHEETS);
     });
 
     beforeEach(function () {
@@ -731,8 +693,7 @@ describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function (
 
     before(async function () {
       win = Zotero.getMainWindow();
-      await ensureStyles(win.document);
-      await Zotero.Promise.delay(100);
+      await ensureStyles(win.document, STYLE_SHEETS);
     });
 
     beforeEach(function () {
