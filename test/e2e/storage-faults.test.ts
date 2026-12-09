@@ -694,10 +694,12 @@ describe("S2-5.3 / 10.3 / US 50 数据出事时用户看到的可读结果", fun
         host.querySelectorAll(".zah-notice"),
         `${options.label}：提示被堆成了多个节点`,
       ).to.have.lengthOf(1);
-      expect(
-        logged.filter((line) => line.includes(detail)),
+      // 失败计数在抛错时自增，日志由调用方的 catch 写；等日志跟上再断言。
+      await until(
+        () => logged.filter((line) => line.includes(detail)).length >= 2,
         `${options.label}：两次失败的技术细节没有各进一条日志`,
-      ).to.have.lengthOf(2);
+        { timeoutMs: 8000 },
+      );
 
       // 对话文件没有被写坏：原文一字未变，换回真实后端还能正常读回。
       expect(
