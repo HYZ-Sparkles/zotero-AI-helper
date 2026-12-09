@@ -18,15 +18,16 @@
 
 - **症状**：sidenav 入口可见、侧边栏一片空白，没有任何报错。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero-platform/win/zotero.css`（压缩成 3 行，按选择器搜）：`.zotero-view-item` 是 `display: flex; flex-direction: column; overflow-y: scroll`，高度由 `.zotero-view-item-container { height: 100% }` 一链确定；`item-pane-custom-section` 只有 `display: flex; flex-direction: column`，没声明 `min-height` 与 `flex-shrink`。原生 section 的 `min-height` 为 `auto` 且 `overflow: visible`，不会被压缩；自定义 section 只要 `overflow: hidden` 或 `min-height: 0` **任一**成立，就成了唯一可压缩的 flex item，默认的 `flex-shrink: 1` 会把它压到 0px。真机：容器 clientHeight 486、scrollHeight 1787，上方原生 section 总高 1295；`height: 100%` + `min-height: 0` + `overflow: hidden` 量得 0px，加 `flex-shrink: 0` 后 486px。
-- **规避**：`.zah-section` 显式 `flex-shrink: 0` 并保留 `height: 100%`（`addon/content/sidebar/base.css`）：section 始终等于一屏可视高度，对话区在内部滚动，不随上方 section 的多少变化。
+- **规避**：内容给固定高度、不参与 flex 分配：`readerSection.ts` 在 `onRender` 里量 `#zotero-view-item` 的可视高减去 section header 高与 8px 余量，以 inline px 写到 `.zah-sidebar`；`base.css` 不再声明 `height: 100%` / `flex-shrink` / `min-height: 0` / `overflow: hidden`，section 的 `min-height: auto` 因此保住内容高度，上方 section 再多也不会把它压成 0px。量到的高度 ≤ 0（上下文面板折叠、容器还没有布局）时不写入，改挂一次性 `ResizeObserver`，容器有高度后写一次即断开。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
+- **量高的时刻可能早于布局**：Zotero 启动后**第一个**阅读器 tab 渲染时 `#zotero-view-item` 的 clientHeight 是 279（祖先 `#zotero-context-pane-item-deck` 当时 320），下一个宏任务前才变成 486（deck 527）；后续阅读器 tab（包括从 library tab 打开）渲染时就已是 486。真机 10.0.10 探针实测；写成固定 px 后若不再纠正，症状是「侧边栏只有半屏」（247px）且切 tab 也不自愈。因此 `readerSection.ts#scheduleHeightRewrite` 在同步写之后用窗口作用域的 `setTimeout(…, 0)` 再量一次，值变了才重写一次；**不要**换成常驻观察器或 resize 监听（ADR 0004 明确不自适应）。上下文面板折叠后展开时 Zotero 会自己重渲染 section（`contextPane.handleCollapse`），那条路径不靠观察器也能补上高度。
 - **守卫**：`test/e2e/readerPane.test.ts`（打开真实阅读器，量 section 与输入区高度）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
 ## 插件沙箱缺失的 Web 全局
 
-- **症状**：`new AbortController()` 抛 `ReferenceError`；`send()` 是 async 函数，抛错变成未处理的 promise rejection——「点发送完全没反应、输入草稿还在、日志里只有一行 ReferenceError」。
-- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/plugins.js#_loadScope`：插件代码跑在 `Cu.Sandbox`，Web 全局只按 `wantGlobalProperties` 白名单注入——`atob`、`btoa`、`Blob`、`crypto`、`CSS`、`ChromeUtils`、`DOMParser`、`fetch`、`File`、`FileReader`、`TextDecoder`、`TextEncoder`、`URL`、`URLSearchParams`、`XMLHttpRequest`，再加 `Zotero`、`IOUtils`、`PathUtils`、`Services`、`Localization` 等 Zotero 对象。`AbortController` / `AbortSignal` 不在其中。
-- **规避**：需要时走 `utils/abort.ts#createAbortController`（从窗口作用域取构造函数）；取 DOM 相关对象一律经由 `body.ownerDocument.defaultView`；新增 Web API 调用前先确认它在白名单里（`eslint.config.mjs` 对容易被顺手用上的全局报同样的错）。
+- **症状**：`new AbortController()` 抛 `ReferenceError`；`send()` 是 async 函数，抛错变成未处理的 promise rejection——「点发送完全没反应、输入草稿还在、日志里只有一行 ReferenceError」。`new ResizeObserver()` 同样抛 `ReferenceError`，在 `onRender` 里抛时 section 的其余渲染步骤整段不执行。
+- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/plugins.js#_loadScope`（141-156 行）：插件代码跑在 `Cu.Sandbox`，Web 全局只按 `wantGlobalProperties` 白名单注入——`atob`、`btoa`、`Blob`、`crypto`、`CSS`、`ChromeUtils`、`DOMParser`、`fetch`、`File`、`FileReader`、`TextDecoder`、`TextEncoder`、`URL`、`URLSearchParams`、`XMLHttpRequest`，再加 `Zotero`、`IOUtils`、`PathUtils`、`Services`、`Localization` 等 Zotero 对象。`AbortController` / `AbortSignal` / `ResizeObserver` 都不在其中（白名单共 15 项，逐项对过）。
+- **规避**：需要时走 `utils/abort.ts#createAbortController`（从窗口作用域取构造函数）；`ResizeObserver` 走 `body.ownerDocument.defaultView.ResizeObserver`（`readerSection.ts#observePaneHeight`）；取 DOM 相关对象一律经由 `body.ownerDocument.defaultView`；新增 Web API 调用前先确认它在白名单里（`eslint.config.mjs` 对容易被顺手用上的全局报同样的错）。
 - **守卫**：`test/e2e/sandbox-globals.test.ts` 在测试作用域里摘掉该全局复现。Zotero 的 mocha 作用域**有** AbortController，这个用例只能复现「缺全局」的机制。
 - **版本**：本地真机日志复现；CI 同版本跑同一用例。
 

@@ -2,11 +2,11 @@
 
 ## 两层
 
-|      | unit                          | e2e                                                      |
-| ---- | ----------------------------- | -------------------------------------------------------- |
-| 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                       |
-| 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段     |
-| 规模 | 342 用例，实测 2.7 秒         | 207 + 4 用例，实测 103 秒（阶段 A 92 秒 / 阶段 B 10 秒） |
+|      | unit                          | e2e                                                     |
+| ---- | ----------------------------- | ------------------------------------------------------- |
+| 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                      |
+| 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段    |
+| 规模 | 342 用例，实测 2.3 秒         | 209 + 4 用例，实测 100 秒（阶段 A 89 秒 / 阶段 B 9 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
@@ -97,7 +97,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `prefs-layout.test.ts`       | 偏好面板布局与真实视口下的视觉方向                                 |
 | `prefs-window.test.ts`       | 真实偏好面板窗口里的完整配置路径（进程内回环 socket 假服务）       |
 | `profiles.test.ts`           | 供应商配置、默认模型、回退、密钥落盘                               |
-| `readerPane.test.ts`         | 上下文面板里 section 的几何与环境对齐                              |
+| `readerPane.test.ts`         | 上下文面板里 section 的高度、几何与环境对齐                        |
 | `reasoning.test.ts`          | 思考过程条、状态行、持久化、两类字段                               |
 | `retry.test.ts`              | `/retry` 与所见即所得历史                                          |
 | `sandbox-globals.test.ts`    | 沙箱缺 `AbortController` 时仍能发送                                |
