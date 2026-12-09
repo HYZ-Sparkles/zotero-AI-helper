@@ -1,7 +1,5 @@
 # 测试
 
-只有两层：**unit** 与 **e2e**。目录名与层名一致：`test/unit`、`test/e2e`、`test/e2e-restart`（e2e 的第二阶段，不是第三层）。
-
 ## 两层
 
 |      | unit                          | e2e                                                    |
@@ -10,77 +8,204 @@
 | 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段   |
 | 规模 | 345 用例，实测 1.5 秒         | 213 + 4 用例，实测 95 秒（阶段 A 87 秒 / 阶段 B 8 秒） |
 
-unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何。
+unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
+
+判断规则：一条断言要真 Zotero 才成立才进 e2e，否则进 unit——unit 跑一次 1.5 秒，e2e 跑一次 95 秒。
 
 `npm start` 是开发工具（起一个带界面的 Zotero 看效果、试手感），**不是验收手段**：验收只认 `npm run test:all` 与 CI 的 `e2e` job。
 
-## 场景编号查法
+## 目录与共享装置
 
-describe 标题以场景编号开头：`S1-n` 是请求流水线场景，`S2-n` 是真实 Zotero 使用场景。**编号与层名无关**，unit 与 e2e 都可以带。多个场景写成 `S2-6.5 / 6.6`（同一场景族省略重复前缀），跨场景族写全 `S1-2 / S2-4.1`。
+```text
+test/
+├── unit/          33 个用例文件 + harness.ts（记录请求的 transport、SSE 分块
+│                   构造器、默认配置与对话夹具、until）
+│                   + hostStorage.ts（内存存储后端）
+├── e2e/           30 个用例文件 + harness.ts（until、setContextPaneCollapsed）
+│                   + fixtures.ts（三份内联 PDF、waitForPdfJs、几何量测）
+│                   + sidebarHost.ts（离屏侧边栏根元素）
+└── e2e-restart/   restart.test.ts + handoff.ts（阶段文件形状）
+                   + readerSection.ts（重启后的 section 探针）
 
+scripts/
+├── e2e.mjs                   两阶段驱动、node 侧假 OpenAI 服务、结果文件
+├── answerServerPort.mjs      假服务端口 8977（脚本与测试同源）
+├── answerServerFixtures.mjs  假服务的文案与分派表
+├── restartHandoff.mjs        阶段名、阶段文件常量
+└── restartPhase.mjs          profile 与数据目录的快照 / 恢复
 ```
-rg -n 'S2-6\.5' test/        # 回收站恢复
-rg -n 'S1-2' test/unit       # 选中文字、涉及页与跨页
+
+scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共享装置、不会自成一组测试。
+
+## 用例清单
+
+### unit（33 文件）
+
+| 文件                          | 锁什么                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `abort.test.ts`               | 插件沙箱没有全局 `AbortController` 时取窗口作用域的那一个                                              |
+| `attachmentConversations`     | 一份 PDF 附件的对话 handle：改名、输入草稿标记、发送即入对话、流式中操作、回收站、零内容失败、引用回落 |
+| `checkTerms.test.ts`          | `GLOSSARY.md` 解析与禁词扫描工具本身                                                                   |
+| `conversations.test.ts`       | 新建对话、手动重命名、切换与模型记忆、移入回收站                                                       |
+| `draft.test.ts`               | 输入草稿的值转移：文本、选中文字、图片各自独立                                                         |
+| `fulltext.test.ts`            | 携带全文进前部 system、不重复页文本、空提取不发送、对话级开关、按页提取与缓存引用                      |
+| `generationParams.test.ts`    | 模型级生成参数只发启用的项，公共参数同名键不覆盖                                                       |
+| `hostStorage.test.ts`         | 原子写、移动、删除、prefs 往返，以及注入失败时的行为                                                   |
+| `images.test.ts`              | 按文件头识别格式、拒绝格式的可读提示                                                                   |
+| `locale.test.ts`              | 两种语言的 `.ftl` 文件名与消息 id 集合一致                                                             |
+| `markdown.test.ts`            | 回答排版：段落、强调、列表、代码块、引用                                                               |
+| `modelList.test.ts`           | 模型清单分页边界与越界夹紧                                                                             |
+| `nonstreaming-models.test.ts` | 非流式请求（标题生成与模型测试共用）的参数策略                                                         |
+| `notice.test.ts`              | 通知自动消失：danger 不自动消失，info / warning 4 秒                                                   |
+| `persistence.test.ts`         | 发送即入对话、临时标题、终态与流式投影落盘、旧 schema 隔离                                             |
+| `priorTurns.test.ts`          | 先前轮次原样回放、断开的一轮发半截内容、每轮只带自己的材料                                             |
+| `profiles.test.ts`            | 参数合并顺序、配置与模型 CRUD、密钥保护、配置回退                                                      |
+| `profilesEditor.test.ts`      | 偏好面板编辑器：名称、未保存修改、服务商联动、自动拉取                                                 |
+| `readerSection.test.ts`       | 阅读器条目面板传父条目时启用 section、按 PDF 附件 key 存对话                                           |
+| `reasoning.test.ts`           | 两类 reasoning 字段归一化、思考过程不混入正文、不回放                                                  |
+| `renderKey.test.ts`           | 侧边栏渲染键：无关配置写盘不变、当前配置变了必变                                                       |
+| `request.test.ts`             | 请求装配与参数浅合并、流式回答的分块与思考过程与 usage、停止与 HTTP 错误、携带全文的 system            |
+| `retry.test.ts`               | `/retry` 识别、撤回末轮、引用释放、撤回后重发                                                          |
+| `savedConfig.test.ts`         | 保存修订号与已保存配置指纹                                                                             |
+| `sectionLayout.test.ts`       | `base.css` 的 flex 列链与 `overscroll-behavior` 覆盖点                                                 |
+| `selection.test.ts`           | 选中文字的请求材料：单页、跨页、按页提取文本                                                           |
+| `sidebarRefresh.test.ts`      | 配置写盘后的快照与渲染键                                                                               |
+| `sse.test.ts`                 | SSE 任意字节切块、UTF-8 多字节边界、失败路径                                                           |
+| `streamingTurn.test.ts`       | 流式中一轮的渲染顺序，停止与断开靠 `errorText` 区分                                                    |
+| `systemPrompt.test.ts`        | 固定指令整段等值、分段顺序、「只有指令」边界                                                           |
+| `title.test.ts`               | AI 标题请求、落地、失败与超时降级                                                                      |
+| `trash.test.ts`               | 回收站视图、恢复、彻底删除、30 天懒清理                                                                |
+| `usage.test.ts`               | 逐 chunk 顶层 usage、状态行按真实 usage 计算                                                           |
+
+### e2e（30 文件）
+
+| 文件                          | 锁什么                                                            |
+| ----------------------------- | ----------------------------------------------------------------- |
+| `clear-all.test.ts`           | 清空全部对话后已挂载侧边栏回到空状态                              |
+| `conversations.test.ts`       | 对话列表 popover、新建对话与快捷命令、模型记忆随 PDF 附件文件恢复 |
+| `draft-typing.test.ts`        | 输入草稿不重建对话区（每次按键重建量 = 0）                        |
+| `fakeServer.test.ts`          | 偏好面板与侧边栏打同一个假服务；切换配置后重问；真流思考过程条    |
+| `fulltext.test.ts`            | 携带全文开关、整篇提取、缓存与引用计数                            |
+| `fulltextReader.test.ts`      | 真实阅读器经生产入口提取全文、`getPage` 计数、纯图片页拒绝        |
+| `header-entry.test.ts`        | section 头部入口的 paneID 命名空间与标题节点                      |
+| `images.test.ts`              | 图片压缩、输入区校验、图片区落盘、chip 与未发送遮罩               |
+| `inputEvents.test.ts`         | 真系统剪贴板粘贴、输入法组合序列、可信滚轮、reduced-motion        |
+| `layout-entries.test.ts`      | 输入区贴底的几何、header 加号、独立阅读器没有入口                 |
+| `layout.test.ts`              | 三档宽度布局、跟随、键盘行为                                      |
+| `models.test.ts`              | 模型拉取与添加模型工作区                                          |
+| `persistence.test.ts`         | 对话按 PDF 附件 key 落盘、损坏隔离                                |
+| `prefs-flow.test.ts`          | 偏好面板供应商配置流程、模型清单搜索与分页                        |
+| `prefs-layout.test.ts`        | 偏好面板布局与真实视口下的视觉方向                                |
+| `prefs-window.test.ts`        | 真实偏好面板窗口里的完整配置路径（进程内回环 socket 假服务）      |
+| `profiles.test.ts`            | 供应商配置、默认模型、回退、密钥落盘                              |
+| `readerPane.test.ts`          | 上下文面板里 section 的几何与环境对齐                             |
+| `reasoning.test.ts`           | 思考过程条、状态行、持久化、两类字段                              |
+| `retry.test.ts`               | `/retry` 与所见即所得历史                                         |
+| `sandbox-globals.test.ts`     | 沙箱缺 `AbortController` 时仍能发送                               |
+| `section.test.ts`             | Reader section 的父条目场景                                       |
+| `selection.test.ts`           | 划选「问 AI」的输入草稿材料                                       |
+| `selectionChain.test.ts`      | 划选全链路：收起 → 展开 → 页码 → 聚焦 → 提问 → 流式中再划选       |
+| `sidebar-containment.test.ts` | 滚动隔离与监听器注销配对                                          |
+| `sidebar-mount-race.test.ts`  | 同一 body 两次挂载不互相清空 DOM                                  |
+| `sidebar-refresh.test.ts`     | 无关配置写盘不动已挂载侧边栏的 DOM                                |
+| `smoke.test.ts`               | 侧载冒烟：插件初始化、section 与 pane 已注册                      |
+| `stop-retry.test.ts`          | 真实点击停止、HTTP 400 的零内容失败、`/retry` 回填、改字重发      |
+| `storage-faults.test.ts`      | 损坏文件提示、密钥落盘原文、密钥库不可用、写盘失败的可见结果      |
+| `thread.test.ts`              | 材料条与页脚、经真侧边栏发送一轮、断流、零内容失败                |
+| `title.test.ts`               | AI 标题在真实对话里的落地与降级                                   |
+| `trash-recovery.test.ts`      | 回收站、数据清理、损坏恢复、PDF 附件删除后的清理                  |
+| `twoPhaseHandoff.test.ts`     | 阶段 A：写交接状态（**必须排在本目录最后**）                      |
+
+### e2e-restart（1 文件）
+
+`restart.test.ts`：重启后当前对话、回答、图片、携带全文开关、模型记忆恢复，另一个 PDF 附件仍看不到该对话。
+
+## 写一条 e2e 用例
+
+```ts
+describe("S2-9.4 输入区贴在侧边栏底部", function () {
+  this.timeout(60000);
+  let win: any;
+
+  before(async () => {
+    win = Zotero.getMainWindow();
+    // 备份要改的东西（profiles.json、pref、偏好面板状态）
+  });
+  after(async () => {
+    // 逐项还原，并等界面真的回到原状
+  });
+
+  it("…", async () => {
+    // 建条目链 → 开真阅读器 → 挂载侧边栏 → 断言
+  });
+});
 ```
 
-| 编号  | 覆盖的行为                                                                                                                                                                                      |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S1-1  | 通用提问的请求核心字段、system 组成（固定指令 / 标题 / 摘要或全文）、参数合并顺序、核心字段不可覆盖                                                                                             |
-| S1-2  | 选中文字与涉及页、跨页选择、携带全文时不重复页文本                                                                                                                                              |
-| S1-3  | 多轮历史原样回放提问材料与三种终态回答，不回放思考过程                                                                                                                                          |
-| S1-4  | 非多模态模型剥落历史图片，多模态模型使用正确的图片消息结构                                                                                                                                      |
-| S1-5  | SSE 在 UTF-8、JSON、data 行与事件边界任意断块，兼容 CRLF、注释、keep-alive 与 DONE                                                                                                              |
-| S1-6  | 两类 reasoning 字段分别返回，同流时锁定首个非空字段                                                                                                                                             |
-| S1-7  | usage 与 finish_reason 同 chunk、递增 usage、usage-only 尾 chunk、完全无 usage                                                                                                                  |
-| S1-8  | 正常完成、主动停止、HTTP 错误、空响应、格式错误、中途断流                                                                                                                                       |
-| S1-9  | 无 usage、未知上下文窗口与完整 usage 时状态数据的降级                                                                                                                                           |
-| S1-10 | 标题与测试连接的非流式参数策略                                                                                                                                                                  |
-| S2-1  | 四个核心验收场景：1.1a 通用提问与流式回答、1.1b 思考过程条、1.2 划选选中文字、1.3 携带全文、1.4 切换供应商配置后重问、1.5 标记句分派                                                            |
-| S2-2  | 划选流程：2.1 初始收起、2.2 展开并激活、2.3 chip 页码、2.4 输入区聚焦、2.5 不自动发送、2.6 流式中再次划选                                                                                       |
-| S2-3  | 停止、错误与 retry：3.1 停止保留半截回答、3.2 零内容失败（HTTP 400 等，见下）、3.3 `/retry` 撤回并回填材料、3.4 改字后 Enter 才产生新请求                                                       |
-| S2-4  | 全文与扫描版：4.1 首次提取后缓存、4.2 扫描版拒绝开关且不发送空全文                                                                                                                              |
-| S2-5  | 重启与隔离：5.1 重启后恢复当前对话 / 回答 / 图片 / 全文开关 / 模型记忆、5.3 存储中没有测试密钥明文、5.4 另一个 PDF 附件看不到该对话                                                             |
-| S2-6  | 对话管理：6.1 加号与 `/new` 一致、6.2 空新建无操作、6.3 列表切换与重命名、6.4 删除与当前对话回退、6.5 回收站恢复、6.6 彻底删除                                                                  |
-| S2-7  | 偏好面板：7.1 保存校验、7.2 模型拉取与添加、7.3 默认模型、7.4 模型测试、7.5 无配置引导、7.6 配置删除后的模型回退                                                                                |
-| S2-8  | 图片与输入：8.1 粘贴与选图、8.2 格式与数量限制、8.3 压缩结果、8.4 非多模态提示与「未发送」遮罩、8.5 重启后图片恢复、8.6 Enter / Shift+Enter / 输入法组合 / 空输入 / 未知命令                    |
-| S2-9  | Zotero 与布局：9.1 独立阅读器不出现入口、9.2 主窗口独占 section 且无 twisty、9.3 320–620px 无横向溢出、9.4 对话区滚动与输入区贴底、9.5 上翻停止跟随与「回到最新」、9.6 不覆盖 Zotero 侧边栏宽度 |
-| S2-10 | 损坏恢复：10.1 原文件被改名隔离、10.2 从空状态开始、10.3 可读提示                                                                                                                               |
+六条硬要求：
 
-**S2-3.2 零内容失败（HTTP 400 等）**：一个字都没收到的失败不成一轮（`docs/adr/0003-turn-from-send-and-persistence.md`）——提问与材料退回输入区、以一条不自动消失的 danger 通知提示、对话区不留这一轮。对话区只对「已经收到内容之后才失败」保留半截回答并写出「回答未完成：<摘要>」页脚（连接断开，见 `test/e2e/thread.test.ts` 的「断流的一轮」）。用例：`test/e2e/stop-retry.test.ts` 的「S2-3 停止、HTTP 400 与 /retry 全链路」。
+1. **文件级隔离**：改过 `profiles.json` / pref / 临时条目 / 打开的窗口，在 `after` 里逐项还原并等到真的生效。用例之间共享同一个 mocha 页面，残留会污染后面的文件。
+2. **走生产路径**：真 HTTP 打假服务（不经 `Transport` 注入）、真点击、真阅读器、真 `installHostStorage()` 注入。绕过入口直接调内部函数不算覆盖。
+3. **等待用 `until`**：`test/e2e/harness.ts` 的 `until(check, message, { timeoutMs })`，超时消息写清「在等什么」。禁止裸 `setTimeout` 与轮询 sleep。
+4. **几何断言要有可失败的环境对齐断言**：渲染模式、Zotero 基础样式表已载入、上方原生 section 总高超过条目面板等，规则见 `docs/agents/code-style.md`「布局/几何探针的忠实性」。
+5. **真红验证**：临时破坏被测路径 → 该用例失败且失败信息指向症状 → 恢复 → 再跑绿。破坏后仍绿说明数据没触发路径或断言太松。
+6. **不留静态跳过**：`it.skip` / `describe.skip` 会被 pre-commit 拦；条件跳过用 `this.skip()` 并在消息里说明原因。
 
-**6.7（清空对话二次确认）不适用**：偏好面板的清空入口已由 #29 移除，唯一相关用例是 `test/e2e/prefs-window.test.ts` 的「单页无编号无引导」，它断言的是该入口不存在。清空全部对话本身（`clearAllConversations`）的活行为在 `test/e2e/clear-all.test.ts` 与 `test/e2e/trash-recovery.test.ts` 里，不带编号。
+## 假服务
 
-编号只用于分组查找，不覆盖全部用例。下面这些行为不带编号：locale 键集合、术语检查工具、回答排版、AI 标题、插件沙箱全局、偏好面板视觉布局、侧边栏渲染键与挂载竞态、清空全部对话。硬塞最近似的编号会让 `rg S2-9` 查出不相干的用例，所以这类 describe 保持不带前缀；子编号按需使用，没人用到的（如 5.2）不出现。不带编号的用例与带编号的守同一套规则：只观察用户可见行为 / 对外 HTTP 请求 / 落盘数据，且每条都做过真红验证。
+node 侧假 OpenAI 兼容服务由 `scripts/e2e.mjs` 的 `startAnswerServer` 起在 `127.0.0.1:8977`，偏好面板与侧边栏打的是同一个服务。路由按 URL 前缀分派：
 
-## e2e 的两个阶段
+| 路由                                      | 行为                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET …/models`（`endsWith`）              | 模型清单（偏好面板拉取）                                                       |
+| `stream: false`                           | 固定非流式正文（标题生成与模型测试）                                           |
+| `/fail/`                                  | 429 + OpenAI 形状的错误体                                                      |
+| `/broken/`                                | 推两块后销毁连接（不发 `[DONE]`）                                              |
+| `/reasoning_content/`、`/reasoning/`      | 先发思考过程、后发正文                                                         |
+| `/chain/`                                 | 按请求序号回显材料；最后一条 user 含 `【慢流】` 时慢发，含 `【四百】` 时回 400 |
+| `/ime/`                                   | 回请求序号                                                                     |
+| `/selection/`                             | 回划选证据与标记句回答                                                         |
+| 标记句命中 / `model` 字段命中（默认路由） | 返回对应专属文案                                                               |
+
+- 文案与分派表集中在 `scripts/answerServerFixtures.mjs`：断言用的字面量从那里 import，不要在测试里重写一遍。
+- 加一条行为：先在 fixtures 里加常量，再在 `startAnswerServer` 里加前缀分支（分支顺序即优先级，插在 `stream === false` 之前）。
+- **请求侧证据**用路由回显：`/chain/` 把请求序号与读到的材料写进回答，`/ime/` 回序号；需要看请求体时脚本会打 `e2e: 应答服务收到 …` 到 stdout。测试侧读不到请求体，不要试图断言它。
+- 端口固定，同一时间只能有一个 e2e 在跑；`EADDRINUSE` 说明上一次的 Zotero 或脚本还活着。
+
+## 真实 / 模拟的边界
+
+| 环节                  | 现状                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP + SSE            | 真 `fetch` 打真 node 服务，服务端真发分块 SSE                                                                                           |
+| 落盘                  | 真文件系统（`.scaffold/test/data`），断言读原文                                                                                         |
+| PDF 全文提取          | 真阅读器 + 真 pdf.js，页对象经 Xray 解包                                                                                                |
+| 系统剪贴板（文字）    | 真写系统剪贴板 + 可信 Ctrl+V，由平台发出 trusted `paste`                                                                                |
+| 系统剪贴板（图片）    | **写不进去**（六种 flavor 全被丢弃）→ 真 `ClipboardEvent` + 真 `DataTransfer` + 真 `File`，只把 `clipboardData` 绑到那个 `DataTransfer` |
+| 平滑滚动              | 帧序列在本地与 CI 不一致（CI 关掉系统动画）→ 只锁向平台请求的参数                                                                       |
+| 密钥库故障 / 写盘故障 | 参数注入与 monkeypatch，用完还原                                                                                                        |
+| 真实文献 PDF          | 不进仓库；夹具是三份内联 base64                                                                                                         |
+
+为什么这么选、踩过哪些坑，见 `docs/agents/zotero-host-constraints.md`。
+
+## 两阶段重启
 
 `npm run test:e2e` 在**同一条命令里启动两次隔离 Zotero**，「重启后恢复」因此是真的进程重启：
 
-| 阶段 | `test.entries`     | 做什么                                                                   |
-| ---- | ------------------ | ------------------------------------------------------------------------ |
-| a    | `test/e2e`         | 跑现有套件；最后的 `twoPhaseHandoff.test.ts` 把交接状态写进阶段文件      |
-| b    | `test/e2e-restart` | 只跑重启用例，读回阶段文件后断言对话 / 回答 / 图片 / 全文开关 / 模型记忆 |
+| 阶段 | `test.entries`     | 做什么                                                  |
+| ---- | ------------------ | ------------------------------------------------------- |
+| a    | `test/e2e`         | 跑现有套件；最后的 `twoPhaseHandoff.test.ts` 写交接状态 |
+| b    | `test/e2e-restart` | 只跑重启用例，读回阶段文件后断言恢复                    |
 
-- 阶段选择：`zotero-plugin.config.ts` 按环境变量 `ZAH_E2E_PHASE`（`a` / `b`）切 `test.entries`，驱动脚本每次 spawn 一个新进程，env 天然隔离。
+- 阶段选择：`zotero-plugin.config.ts` 按 `ZAH_E2E_PHASE`（`a` / `b`）切 `test.entries`；驱动脚本每次 spawn 一个新进程，env 天然隔离。
 - 跨阶段状态：阶段 A 的 Zotero 退出后，驱动脚本把 `.scaffold/test/{profile,data}` 快照到 `.e2e/phase-a`；阶段 B 的 `test:init` hook（scaffold 清空目录**之后**、构建与启动之前）恢复回来。锁文件与可再生缓存不复制。
-- 交接文件：`.e2e/restart-handoff.json`（阶段 A 写、阶段 B 读），形状见 `scripts/restartHandoff.mjs` 与 `test/e2e-restart/handoff.ts`。
-- 阶段 A 开跑前会删掉旧的阶段文件与快照：阶段 A 没写出新文件时阶段 B 必须红。
-- 迭代时只想跑一个阶段：`ZAH_E2E_PHASE=a npm run test:e2e`；`ZAH_E2E_PHASE=b` 需要上一次两阶段留下的快照与阶段文件。全量跑完后直接单跑阶段 B 也行：驱动脚本判「Zotero 已自行退出」的基线取快照与目录残留的较大者。
+- 交接文件 `.e2e/restart-handoff.json`：形状见 `scripts/restartHandoff.mjs` 与 `test/e2e-restart/handoff.ts`。
+- 阶段 A 开跑前会删掉旧阶段文件与快照：阶段 A 没写出新文件时阶段 B 必须红。
+- **新增一条重启用例**：在 `test/e2e-restart/restart.test.ts` 里加 `it`，阶段 A 需要的新状态加到 `test/e2e/twoPhaseHandoff.test.ts` 的交接写入里；后者必须仍排在 `test/e2e` 的最后（按文件名排序）。
 
-## 假服务与夹具
+## 迭代与预算
 
-- node 侧假 OpenAI 兼容服务由 `scripts/e2e.mjs` 的 `startAnswerServer` 起在 `127.0.0.1:8977`（端口常量在 `scripts/answerServerPort.mjs`，脚本与测试同源）。偏好面板与侧边栏打的是同一个服务。
-- 路由按 URL 前缀分派：`GET */models` 回模型清单；`stream: false` 回固定的非流式正文（标题生成与模型测试）；`/fail/` 回 429；`/broken/` 推两块后销毁连接；`/reasoning_content/`、`/reason/` 先发思考过程再发正文；`/chain/` 按请求序号回显材料并支持慢流与 HTTP 400；`/ime/` 回请求序号；`/selection/` 回划选证据与标记句回答。标记句与 `model` 字段的分派、各路由文案集中在 `scripts/answerServerFixtures.mjs`，测试与脚本共用同一份字面量。
-- `test/e2e/prefs-window.test.ts` 另有一个进程内回环 socket 假服务（端口 18787），只供该文件自己的用例，不迁移。
-- 夹具全部是内联常量，仓库不进二进制：真 PDF 的 base64 在 `test/e2e/fixtures.ts`（含一份纯图片页 PDF 用来断言「扫描版」），`test/e2e-restart/` 也从那里 import；划选链路的两页 PDF 只服务 `test/e2e/selectionChain.test.ts`，留在该文件里。同一文件也放着 e2e 共用的探针（`decodeBase64`、`box`、`waitForPdfJs`）。
-
-## 跑法
-
-一条前台阻塞命令，等它自己返回：
-
-- `npm run test:e2e`，bash 工具的 `timeout` 给 1500 秒（两阶段各自 10 分钟上限，最坏 20 分钟）。
-- 脚本自带运行上限 `ZAH_E2E_TIMEOUT_MS`，**每个阶段各自**默认 10 分钟；到点它自己杀掉当前阶段的进程树并写结果文件。
-- 不要 `nohup ... &` 加 `sleep` 轮询：每次轮询都是一次工具调用，而结果文件已经回答了「跑完了吗」。
+- 只跑一条：在目标用例上加临时 `.only`（mocha 的 `.only` 全局生效，整轮只跑它，约 20–30 秒）。提交前必须删掉，pre-commit 会拦。
+- 只跑一个阶段：`ZAH_E2E_PHASE=a npm run test:e2e`；`ZAH_E2E_PHASE=b` 需要上一次两阶段留下的快照与阶段文件。全量跑完后直接单跑阶段 B 也行。
+- `npm run test:e2e` 一条前台阻塞命令，bash `timeout` 给 1500 秒；脚本自带 `ZAH_E2E_TIMEOUT_MS`，**每个阶段各自**默认 10 分钟。不要 `nohup … &` 加 `sleep` 轮询。
 
 ## 看结果
 
@@ -115,11 +240,31 @@ rg -n 'S1-2' test/unit       # 选中文字、涉及页与跨页
 }
 ```
 
-- 顶层 `ok` / `passed` / `elapsedMs` 仍是整轮（两阶段合计）的口径，退出码只看它。
-- `phases` 是各阶段自己的通过 / 失败 / 耗时 / 首条用例输出时间；`failed` 是输出里 `✖` 开头的行。
-- 超时、Zotero 自行退出这类没跑到汇总的失败会留空数组、`ok` 为 `false`；需要上下文时再看脚本失败时自动打印的尾部 30 行。
+顶层 `ok` / `passed` / `elapsedMs` 是两阶段合计，退出码只看 `ok`；`phases` 是各阶段自己的。`failed` 是输出里 `✖` 开头的行；超时、Zotero 自行退出这类没跑到汇总的失败会留空数组、`ok` 为 `false`，脚本会自己打印尾部 30 行。
+
+常见失败：
+
+| 现象                                              | 原因与处置                                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `Plugin awaiting timeout` + 「Zotero 已自行退出」 | tester 等插件初始化超时后自退；刚升级或数据目录需要升级时首跑偶发，重跑一次        |
+| 「缺少阶段 A 的快照」                             | 单跑了阶段 B；先完整跑一次两阶段                                                   |
+| `EADDRINUSE 127.0.0.1:8977`                       | 上一次的 Zotero 或脚本还活着，结束它再跑                                           |
+| 首条用例输出很慢                                  | 首次构建 + 装 addon + 开窗口，5–18 秒都正常                                        |
+| 某条用例偶发红                                    | 先确认是不是自己用例的等待口径问题（`until` 超时预算、异步平台动作），别先怀疑产品 |
+
+## 编号
+
+describe 标题前的 `S1-n` / `S2-n` 只是查找用的前缀（`S1` 请求流水线、`S2` 真实 Zotero 使用场景），与层名无关：`rg -n 'S2-6\.5' test/` 就能捞出某场景的全部用例。编号不覆盖全部用例——locale、术语工具、AI 标题、偏好面板视觉、挂载竞态、清空全部对话这些行为不带编号。不带编号的用例与带编号的守同一套规则。
+
+## 已知空白
+
+- 视觉与动效的像素级断言、macOS / Linux 实机。
+- 图片粘贴里「系统剪贴板 → Gecko 造出 paste 事件」这一段（文字那条已真覆盖）。
+- 真实文献 PDF（仓库不进二进制）；`test/e2e/fulltextReader.test.ts` 可当本地复现工具。
+- 阅读器刚打开、`webviewerloaded` 未触发时的全文提取时序（用例显式等就绪）。
 
 ## 指针
 
 - 变异验证（回退实现必须先看到红）：`AGENTS.md`「子代理委派」。
 - 布局 / 几何探针的环境对齐断言：`docs/agents/code-style.md`「布局/几何探针的忠实性」。
+- Zotero / Gecko 侧的坑与规避：`docs/agents/zotero-host-constraints.md`。
