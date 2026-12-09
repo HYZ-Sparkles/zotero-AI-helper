@@ -156,10 +156,6 @@ function renderReasoning(
   label.className = "zah-reasoning-label";
   label.setAttribute("role", "button");
   label.tabIndex = 0;
-  label.style.display = "flex";
-  label.style.alignItems = "center";
-  label.style.gap = "var(--zah-sp-1)";
-  label.style.cursor = "pointer";
   const chevron = createIcon(doc, "chevron-down");
   const text = doc.createElement("span");
   text.textContent =
@@ -176,9 +172,6 @@ function renderReasoning(
 
   const apply = (expanded: boolean) => {
     label.setAttribute("aria-expanded", String(expanded));
-    (chevron as unknown as SVGElement).style.transform = expanded
-      ? "rotate(180deg)"
-      : "";
     body.hidden = !expanded;
   };
   const toggle = () => {

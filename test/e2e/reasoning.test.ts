@@ -1,7 +1,9 @@
-// e2e S2-1.1b：真实 Zotero 里的思考过程条折叠与状态行（两类 reasoning、停止、usage 时序与缺失降级）。
+// e2e S2-1.1a / S2-1.1b：真实 Zotero 里折叠条的统一样式（思考过程条与选中文字条），
+// 以及思考过程条的折叠、状态行（两类 reasoning、停止、usage 时序与缺失降级）。
 // 真实流里的 reasoning 时序由 `test/e2e/fakeServer.test.ts`「S2-1.1b 真实流里的思考过程条」覆盖，
 // 重启后思考过程仍在没有独立用例，读回由本文件的「S2-1.1b 思考过程随回答持久化」覆盖。
 import type {
+  AnswerStatus,
   AnswerTurn,
   Conversation,
   ConversationDocument,
@@ -237,8 +239,223 @@ async function ensureStyles(doc: Document): Promise<void> {
   );
 }
 
-describe("S2-1.1b 思考过程与用量透明", function () {
+const SELECTED_TEXT = "注意力机制是一种加权求和方法。";
+
+/** 选中文字提问 + 带思考过程的回答：两条折叠条同屏，折叠态默认收起。 */
+function collapseState(
+  options: { reasoningText?: string; status?: AnswerStatus } = {},
+): SidebarState {
+  const question: QuestionTurn = {
+    ...questionTurn(),
+    material: {
+      imageHashes: [],
+      carryFullText: false,
+      selection: { text: SELECTED_TEXT, pageNumbers: [3] },
+    },
+  };
+  const answer = answerTurn({
+    reasoning: options.reasoningText ?? "先看摘要，再给出一句话结论。",
+    status: options.status ?? "ok",
+  });
+  return deriveSidebarState({
+    conversation: { ...conversationOf(answer), turns: [question, answer] },
+    profiles: profilesOf(),
+    draft: emptyDraft(),
+    notice: null,
+    unknownCommand: null,
+    images: {},
+  });
+}
+
+function materialsBar(thread: HTMLElement): HTMLElement {
+  const bar = thread.querySelector(".zah-materials") as HTMLElement | null;
+  expect(bar, "未渲染选中文字条").to.exist;
+  return bar as HTMLElement;
+}
+
+function toggleOf(bar: HTMLElement): HTMLElement {
+  const toggle = bar.querySelector(
+    ".zah-materials-toggle, .zah-reasoning-label",
+  ) as HTMLElement | null;
+  expect(toggle, "折叠条缺少折叠标签").to.exist;
+  return toggle as HTMLElement;
+}
+
+function chevronOf(bar: HTMLElement): SVGElement {
+  const chevron = bar.querySelector(
+    ".zah-materials-toggle > svg, .zah-reasoning-label > svg",
+  ) as SVGElement | null;
+  expect(chevron, "折叠条缺少箭头").to.exist;
+  return chevron as SVGElement;
+}
+
+interface CollapseBox {
+  height: number;
+  border: string;
+  radius: string;
+  background: string;
+  padding: string;
+  labelFontSize: string;
+  labelLineHeight: string;
+}
+
+function collapseBoxOf(win: any, bar: HTMLElement): CollapseBox {
+  const style = win.getComputedStyle(bar);
+  const label = win.getComputedStyle(toggleOf(bar));
+  return {
+    height: bar.getBoundingClientRect().height,
+    border: `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`,
+    radius: style.borderTopLeftRadius,
+    background: style.backgroundColor,
+    padding: `${style.paddingTop} ${style.paddingLeft} ${style.paddingRight}`,
+    labelFontSize: label.fontSize,
+    labelLineHeight: label.lineHeight,
+  };
+}
+
+/** 折叠指向右、展开指向下；过渡期间读到的是中间角度，量之前先关掉。 */
+function arrowFacing(win: any, bar: HTMLElement): string {
+  const chevron = chevronOf(bar);
+  chevron.style.transition = "none";
+  const transform = win.getComputedStyle(chevron).transform;
+  if (transform === "matrix(0, -1, 1, 0, 0, 0)") {
+    return "right";
+  }
+  if (transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)") {
+    return "down";
+  }
+  return transform;
+}
+
+function expectProbeEnvironment(doc: Document): void {
+  expect(
+    doc.compatMode,
+    `探针文档不是标准模式：compatMode=${doc.compatMode}`,
+  ).to.equal("CSS1Compat");
+  const sheet = Array.from(doc.styleSheets).find((candidate) =>
+    (candidate.href ?? "").endsWith("/content/sidebar/thread.css"),
+  );
+  expect(sheet, "产品样式表 thread.css 未载入：主窗口里找不到它").to.exist;
+  expect(
+    sheet!.cssRules.length,
+    "thread.css 没有生效：读不到任何规则",
+  ).to.be.above(0);
+}
+
+describe("S2-1.1a / S2-1.1b 折叠条、思考过程与用量透明", function () {
   this.timeout(30000);
+
+  describe("S2-1.1a 折叠条统一形态", function () {
+    this.timeout(30000);
+
+    let win: any;
+    let probe: Probe;
+
+    before(async function () {
+      win = Zotero.getMainWindow();
+      expect(win, "未取到主窗口").to.exist;
+      await ensureStyles(win.document);
+      await Zotero.Promise.delay(100);
+    });
+
+    beforeEach(function () {
+      probe = mountProbe(win);
+    });
+
+    afterEach(function () {
+      probe.remove();
+    });
+
+    it("折叠态的思考过程条与选中文字条是同一个盒子", function () {
+      probe.render(collapseState());
+      expectProbeEnvironment(win.document);
+
+      const reasoning = collapseBoxOf(win, reasoningBar(probe.thread));
+      const materials = collapseBoxOf(win, materialsBar(probe.thread));
+      const value = JSON.stringify({ reasoning, materials });
+
+      expect(
+        { ...materials, height: 0 },
+        `两条折叠条折叠态不是同一个盒子 ${value}`,
+      ).to.deep.equal({ ...reasoning, height: 0 });
+      expect(
+        Math.abs(materials.height - reasoning.height),
+        `两条折叠条的折叠高不一致 ${value}`,
+      ).to.be.at.most(0.6);
+
+      expect(reasoning.border, `边框不是 1px hairline ${value}`).to.equal(
+        "1px solid rgb(228, 226, 224)",
+      );
+      expect(reasoning.radius, `圆角不是 r-sm ${value}`).to.equal("4px");
+      expect(reasoning.background, `底色不是 bg-subtle ${value}`).to.equal(
+        "rgb(246, 245, 244)",
+      );
+      expect(reasoning.padding, `内距不是 4px 8px ${value}`).to.equal(
+        "4px 8px 8px",
+      );
+      expect(reasoning.labelFontSize, `标签字号不是 12px ${value}`).to.equal(
+        "12px",
+      );
+      expect(reasoning.labelLineHeight, `标签行高不是 1.4 ${value}`).to.equal(
+        "16.8px",
+      );
+      expect(reasoning.height, `折叠高超过一行 ${value}`).to.be.at.most(28);
+    });
+
+    it("两条款的箭头都是 12px，折叠指向右、展开指向下", function () {
+      probe.render(collapseState());
+      expectProbeEnvironment(win.document);
+
+      const bars: Array<[string, HTMLElement]> = [
+        ["思考过程条", reasoningBar(probe.thread)],
+        ["选中文字条", materialsBar(probe.thread)],
+      ];
+      for (const [name, bar] of bars) {
+        const chevron = win.getComputedStyle(chevronOf(bar));
+        expect(chevron.width, `${name}的箭头宽不是 12px`).to.equal("12px");
+        expect(chevron.height, `${name}的箭头高不是 12px`).to.equal("12px");
+        expect(arrowFacing(win, bar), `${name}折叠时箭头没有指向右`).to.equal(
+          "right",
+        );
+
+        toggleOf(bar).click();
+        expect(arrowFacing(win, bar), `${name}展开时箭头没有指向下`).to.equal(
+          "down",
+        );
+      }
+    });
+
+    it("点击整条切换 aria-expanded，折叠文案不变", function () {
+      probe.render(collapseState());
+      expectProbeEnvironment(win.document);
+
+      const bars: Array<[string, HTMLElement, string]> = [
+        ["思考过程条", reasoningBar(probe.thread), "思考过程"],
+        ["选中文字条", materialsBar(probe.thread), "选中文字 · 第 3 页"],
+      ];
+      for (const [name, bar, text] of bars) {
+        const toggle = toggleOf(bar);
+        expect(
+          toggle.getAttribute("aria-expanded"),
+          `${name}默认应收起`,
+        ).to.equal("false");
+        expect(toggle.textContent, `${name}折叠文案变了`).to.equal(text);
+
+        toggle.click();
+        expect(
+          toggle.getAttribute("aria-expanded"),
+          `${name}点击后没展开`,
+        ).to.equal("true");
+        expect(toggle.textContent, `${name}展开后折叠文案变了`).to.equal(text);
+
+        toggle.click();
+        expect(
+          toggle.getAttribute("aria-expanded"),
+          `${name}再点没收起`,
+        ).to.equal("false");
+      }
+    });
+  });
 
   describe("S2-1.1b 思考过程条", function () {
     this.timeout(30000);
