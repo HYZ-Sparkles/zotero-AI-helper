@@ -282,7 +282,6 @@ describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
     win = Zotero.getMainWindow();
     expect(win, "未取到主窗口").to.exist;
     await ensureStyles(win.document, STYLE_SHEETS);
-    await Zotero.Promise.delay(100);
   });
 
   for (const width of WIDTHS) {
