@@ -27,7 +27,7 @@
 - **症状**：侧边栏只有半屏（247px），切 tab 也不自愈。
 - **证据**：10.0.10 真机探针：Zotero 启动后**第一个**阅读器 tab 渲染时 `#zotero-view-item` 的 clientHeight 是 279（祖先 `#zotero-context-pane-item-deck` 当时 320），下一个宏任务前才变成 486（deck 527）；后续阅读器 tab（包括从 library tab 打开）渲染时就已是 486。
 - **规避**：`readerSection.ts#scheduleHeightRewrite` 在同步写之后用窗口作用域的 `setTimeout(…, 0)` 再量一次，值变了才重写一次；**不要**换成常驻观察器或 resize 监听（ADR 0004 明确不自适应）。上下文面板折叠后展开时 Zotero 会自己重渲染 section（`contextPane.handleCollapse`），那条路径不靠观察器也能补上高度。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
-- **守卫**：**未锁住**——套件里在它之前已有阅读器 tab，首次量测不再早于布局，去掉 `scheduleHeightRewrite` 全量跑仍绿；`test/e2e/readerPane.test.ts` 只覆盖布局落定后的高度。
+- **守卫**：全量跑时**未锁住**——套件里在它之前已有阅读器 tab，首次量测不再早于布局，去掉 `scheduleHeightRewrite` 仍绿；只有把 `test/e2e/readerPane.test.ts` 的几何用例单独跑（此时它是整个进程里第一个阅读器）时才会红，失败信息是 `sidebar.height 247 / expected 454`。
 - **版本**：本地 10.0.10 真机实测；CI 未复现（同一位置首次量测已晚于布局）。
 
 ## 插件沙箱缺失的 Web 全局
