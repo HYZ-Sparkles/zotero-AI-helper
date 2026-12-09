@@ -19,9 +19,16 @@
 - **症状**：sidenav 入口可见、侧边栏一片空白，没有任何报错。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero-platform/win/zotero.css`（压缩成 3 行，按选择器搜）：`.zotero-view-item` 是 `display: flex; flex-direction: column; overflow-y: scroll`，高度由 `.zotero-view-item-container { height: 100% }` 一链确定；`item-pane-custom-section` 只有 `display: flex; flex-direction: column`，没声明 `min-height` 与 `flex-shrink`。原生 section 的 `min-height` 为 `auto` 且 `overflow: visible`，不会被压缩；自定义 section 只要 `overflow: hidden` 或 `min-height: 0` **任一**成立，就成了唯一可压缩的 flex item，默认的 `flex-shrink: 1` 会把它压到 0px。真机：容器 clientHeight 486、scrollHeight 1787，上方原生 section 总高 1295；`height: 100%` + `min-height: 0` + `overflow: hidden` 量得 0px，加 `flex-shrink: 0` 后 486px。
 - **规避**：内容给固定高度、不参与 flex 分配：`readerSection.ts` 在 `onRender` 里量 `#zotero-view-item` 的可视高减去 section header 高与 8px 余量，以 inline px 写到 `.zah-sidebar`；`base.css` 不再声明 `height: 100%` / `flex-shrink` / `min-height: 0` / `overflow: hidden`，section 的 `min-height: auto` 因此保住内容高度，上方 section 再多也不会把它压成 0px。量到的高度 ≤ 0（上下文面板折叠、容器还没有布局）时不写入，改挂一次性 `ResizeObserver`，容器有高度后写一次即断开。`base.css` 用 `collapsible-section:has(.zah-sidebar)` 收掉 section 的 `padding-block`：锚在插件自己的根元素上，因为 `data-pane` 是命名空间化后的值（含 `@` 与 `.`）；`:has` 在 Gecko 140 的 chrome 文档里生效，由 e2e 断言 header 贴住 section 顶边。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
-- **量高的时刻可能早于布局**：Zotero 启动后**第一个**阅读器 tab 渲染时 `#zotero-view-item` 的 clientHeight 是 279（祖先 `#zotero-context-pane-item-deck` 当时 320），下一个宏任务前才变成 486（deck 527）；后续阅读器 tab（包括从 library tab 打开）渲染时就已是 486。真机 10.0.10 探针实测；写成固定 px 后若不再纠正，症状是「侧边栏只有半屏」（247px）且切 tab 也不自愈。因此 `readerSection.ts#scheduleHeightRewrite` 在同步写之后用窗口作用域的 `setTimeout(…, 0)` 再量一次，值变了才重写一次；**不要**换成常驻观察器或 resize 监听（ADR 0004 明确不自适应）。上下文面板折叠后展开时 Zotero 会自己重渲染 section（`contextPane.handleCollapse`），那条路径不靠观察器也能补上高度。
 - **守卫**：`test/e2e/readerPane.test.ts`（打开真实阅读器，量 section 与输入区高度）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
+
+## 第一个阅读器 tab 的量高早于上下文面板布局
+
+- **症状**：侧边栏只有半屏（247px），切 tab 也不自愈。
+- **证据**：10.0.10 真机探针：Zotero 启动后**第一个**阅读器 tab 渲染时 `#zotero-view-item` 的 clientHeight 是 279（祖先 `#zotero-context-pane-item-deck` 当时 320），下一个宏任务前才变成 486（deck 527）；后续阅读器 tab（包括从 library tab 打开）渲染时就已是 486。
+- **规避**：`readerSection.ts#scheduleHeightRewrite` 在同步写之后用窗口作用域的 `setTimeout(…, 0)` 再量一次，值变了才重写一次；**不要**换成常驻观察器或 resize 监听（ADR 0004 明确不自适应）。上下文面板折叠后展开时 Zotero 会自己重渲染 section（`contextPane.handleCollapse`），那条路径不靠观察器也能补上高度。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
+- **守卫**：**未锁住**——套件里在它之前已有阅读器 tab，首次量测不再早于布局，去掉 `scheduleHeightRewrite` 全量跑仍绿；`test/e2e/readerPane.test.ts` 只覆盖布局落定后的高度。
+- **版本**：本地 10.0.10 真机实测；CI 未复现（同一位置首次量测已晚于布局）。
 
 ## 插件沙箱缺失的 Web 全局
 
@@ -59,7 +66,7 @@
 
 - **症状**：折叠状态下点「问 AI」，section 展开了、也滚进了视野，但整块差十几 px 没到条目面板顶边、底部露出缺口（实测 section 底边 615 超出条目面板底边 600），输入区下沿被裁掉。
 - **证据**（Windows 11 + 10.0.10 实测）：`elements/contextPane.js#handleCollapse` 在上下文面板展开时调 `itemContext.render()`，整列 section 重渲染；上方原生 section 里有异步渲染的行，落地比这一帧晚——实测 `attachments-box` 从 35 长到 56（+21px，点击后 10–40ms）。Zotero 的 `scrollToPane`（`elements/itemPaneContainerBase.mjs:210`）在点击那一刻就算 `_makeSpaceForPane` 与 `scrollIntoView`，用的是重排前的布局，于是 section 落位差 21px；同文件的 `_beforeScrollToPane` / `_afterScrollToPane`（203 / 208 行）在本版本没有实现者，不会补滚。
-- **规避**：`selectionEntry#keepSectionAligned` 在点击后按帧盯条目面板滚动容器 `#zotero-view-item` 的布局指纹（section 上下边 + `scrollTop` + `scrollHeight`），连续两帧不变后若 section 没有整个落在可视区里就 `scrollIntoView({ block: "start" })` 补一次；已经整个在可视区里就什么都不做（展开状态下点「问 AI」不能抖）。只盯 45 帧，之后不再干预用户的滚动。
+- **规避**：`selectionEntry#keepSectionAligned` 在点击后按帧盯条目面板滚动容器 `#zotero-view-item` 的布局指纹（section 上下边 + `scrollTop` + `scrollHeight`），连续两帧不变后若 section 没有整个落在可视区里就 `scrollIntoView({ block: "start" })` 补一次；已经整个在可视区里就什么都不做（展开状态下点「问 AI」不能抖）。只盯 45 帧，之后不再干预用户的滚动；窗口期内用户自己滚了条目面板（`wheel` / `pointerdown` / `keydown` / `touchstart`）就立即取消，不把视图拽回去。
 - **守卫**：`test/e2e/selectionChain.test.ts` 的 `S2-9.7` 断言折叠状态点「问 AI」后 section 顶边贴条目面板顶边、底边不出可视区、下方余量 ≤ 8px、侧边栏高 = 条目面板可视高 − header − 8；`S2-9.8` 断言已展开时点「问 AI」`scrollTop` 不变且条目面板一次 `scroll` 事件都没有。去掉 `keepSectionAligned` 后 `S2-9.7` 三次跑红两次，失败信息正是 section 135..615 / 条目面板 114..600。
 - **版本**：本地 10.0.10 实测；CI 同版本跑同一用例。
 

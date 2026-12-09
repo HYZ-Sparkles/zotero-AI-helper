@@ -181,7 +181,6 @@ function cancelHeightRewrite(body: HTMLElement): void {
   heightRewriteCancels.delete(body);
 }
 
-/** section 销毁或重新渲染时两条纠正路径都要断掉，不留定时器与观察器。 */
 function releaseHeightCorrections(body: HTMLElement): void {
   releaseHeightObserver(body);
   cancelHeightRewrite(body);

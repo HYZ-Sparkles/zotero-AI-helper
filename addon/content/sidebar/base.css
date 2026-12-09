@@ -1,7 +1,4 @@
-/* 高度由 readerSection 以 inline px 写在 .zah-sidebar 上，section 不再参与宿主的 flex 分配；
-   这里只把 header 上下的内边距收掉，让固定高度落在面板可视高之内。锚在插件自己的根元素上，
-   因为宿主的 `data-pane` 是命名空间化后的值（含 `@` 与 `.`），见
-   docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」。 */
+/* 收掉 section 的上下内边距，固定高度才落在面板可视高之内；锚点与依据见 docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」。 */
 item-pane-custom-section > collapsible-section:has(.zah-sidebar) {
   padding-block: 0;
 }
