@@ -122,14 +122,12 @@ interface SelectionOffsets {
   focus: number;
 }
 
-/**
- * 正文重写会摧毁容器里的节点，选中的文字跟着失效。流式正文只追加，所以把端点记成
- * 容器内的字符偏移、重写后按偏移找回同一段文字。
- */
-function saveSelection(
-  doc: Document,
-  container: Node,
-): SelectionOffsets | null {
+interface SavedSelection extends SelectionOffsets {
+  text: string;
+}
+
+/** 正文重写会摧毁容器里的节点：记下选中的子串与端点偏移，重写后按子串就近找回。 */
+function saveSelection(doc: Document, container: Node): SavedSelection | null {
   const selection = doc.getSelection();
   if (!selection?.anchorNode || !selection.focusNode) {
     return null;
@@ -146,20 +144,63 @@ function saveSelection(
     selection.focusNode,
     selection.focusOffset,
   );
-  return anchor === null || focus === null ? null : { anchor, focus };
+  if (anchor === null || focus === null) {
+    return null;
+  }
+  return { anchor, focus, text: selection.toString() };
+}
+
+/** 从 `around` 出发找最近的同文本区间：正文只追加，最近那一处就是原来选中的。 */
+function nearestOccurrence(
+  text: string,
+  needle: string,
+  around: number,
+): number | null {
+  let best: number | null = null;
+  for (
+    let at = text.indexOf(needle);
+    at !== -1;
+    at = text.indexOf(needle, at + 1)
+  ) {
+    if (best === null || Math.abs(at - around) < Math.abs(best - around)) {
+      best = at;
+    }
+  }
+  return best;
+}
+
+/** 标记被后续片段闭合时渲染文本会变短，偏移随之漂移，所以先按子串定位再退回偏移。 */
+function selectionOffsets(
+  container: Node,
+  saved: SavedSelection,
+): SelectionOffsets {
+  const found = saved.text
+    ? nearestOccurrence(
+        container.textContent ?? "",
+        saved.text,
+        Math.min(saved.anchor, saved.focus),
+      )
+    : null;
+  if (found === null) {
+    return { anchor: saved.anchor, focus: saved.focus };
+  }
+  return saved.anchor <= saved.focus
+    ? { anchor: found, focus: found + saved.text.length }
+    : { anchor: found + saved.text.length, focus: found };
 }
 
 function restoreSelection(
   doc: Document,
   container: Node,
-  saved: SelectionOffsets | null,
+  saved: SavedSelection | null,
 ): void {
   if (!saved) {
     return;
   }
   const selection = doc.getSelection();
-  const anchor = pointAt(container, saved.anchor);
-  const focus = pointAt(container, saved.focus);
+  const offsets = selectionOffsets(container, saved);
+  const anchor = pointAt(container, offsets.anchor);
+  const focus = pointAt(container, offsets.focus);
   if (!selection || !anchor || !focus) {
     return;
   }

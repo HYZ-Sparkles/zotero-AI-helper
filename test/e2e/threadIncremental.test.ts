@@ -369,6 +369,33 @@ describe("S2-1.1c 流式增量更新", function () {
       ).to.equal("第一句话。");
     });
 
+    it("后续片段把 Markdown 标记闭合成对后，选区仍覆盖同一段文字", function () {
+      probe.render(frame({ content: "**强调" }));
+      const body = answerBodyOf(lastAnswer(probe.thread));
+      expect(
+        firstTextNode(body).data,
+        "首帧没把未闭合的标记当原文留在正文里",
+      ).to.equal("**强调");
+      expect(selectRange(win, body, 2, 4), "探针没选中目标文字").to.equal(
+        "强调",
+      );
+
+      probe.render(frame({ content: "**强调**之后的正文" }));
+
+      expect(
+        answerBodyOf(lastAnswer(probe.thread)),
+        "正文容器被换掉了",
+      ).to.equal(body);
+      expect(
+        body.textContent?.trim(),
+        "标记闭合成对后渲染文本没有变短，这条用例量不到漂移",
+      ).to.equal("强调之后的正文");
+      expect(
+        (win.getSelection() as Selection).toString(),
+        "标记闭合成对后选区漂移到了别的文字上",
+      ).to.equal("强调");
+    });
+
     it("增量更新后流式光标仍在正文末尾", function () {
       probe.render(frame({ content: "半截回答" }));
       const caret = lastAnswer(probe.thread).querySelector(".zah-stream-caret");
