@@ -27,12 +27,34 @@ export interface ScrollAffordance {
 }
 
 /**
- * 距底距离决定是否继续跟随底部和是否显示「回到最新」。
- * 只有用户主动滚动才用本函数改写跟随状态，程序渲染与平滑回底不调用。
+ * 距底距离算不算「在底部」：与 `followAfterUserScroll` 用同一个阈值。
+ * 用户滚动的方向判定在 `followAfterUserScroll` 里，这里只回答距离问题。
  */
 export function scrollAffordance(distancePx: number): ScrollAffordance {
   const following = distancePx < FOLLOW_THRESHOLD_PX;
   return { following, showBackToLatest: !following };
+}
+
+export type FollowDecision = "follow" | "stop" | "keep";
+
+/**
+ * 用户滚动之后该不该跟随：往上滚（scrollTop 变小）立刻停止，不看幅度；
+ * 滚回距底不超过阈值时恢复；其余保持原状态。
+ * 没有位移的 scroll 事件（平台给程序化滚动补发的重复事件）不改状态，
+ * 否则刚停下的小幅上翻会被下一个空事件按距离重新判成「还在底部」。
+ */
+export function followAfterUserScroll(
+  previousTop: number,
+  currentTop: number,
+  distancePx: number,
+): FollowDecision {
+  if (currentTop < previousTop) {
+    return "stop";
+  }
+  if (currentTop === previousTop) {
+    return "keep";
+  }
+  return distancePx <= FOLLOW_THRESHOLD_PX ? "follow" : "keep";
 }
 
 interface HtmlParserWindow {
@@ -213,8 +235,8 @@ function restoreSelection(
 }
 
 /**
- * 思考过程正文的离开状态按轮次记账：只记距底距离，程序化的贴底滚动把距离归零，
- * 下一次滚动事件自动把状态清掉，不需要手势标记。按轮次而不是按元素记，
+ * 思考过程正文的离开状态按轮次记账：往上滚即离开，滚回距底不到阈值才恢复；
+ * 程序化的贴底滚动是往下走，不会被当成离开。按轮次而不是按元素记，
  * 全量重建换掉节点后仍记得用户正读在哪。
  */
 interface ReasoningFollow {
@@ -222,6 +244,13 @@ interface ReasoningFollow {
   /** 写离开状态；状态真的变化时才通知对话区。 */
   setLeftBottom(turnId: string, left: boolean): void;
 }
+
+/**
+ * 每个思考过程正文框上一次已知的 scrollTop。程序化贴底是同步改的位置，它补发的 scroll
+ * 事件要到下一帧才到，方向判定的基线只能在这里跟着贴底一起写，否则用户上翻会被
+ * 当成「没位移」。
+ */
+const reasoningScrollTops = new WeakMap<HTMLElement, number>();
 
 /** 流式中贴底跟最新推理；用户上翻过的那个正文框保持原位。 */
 function followReasoning(
@@ -232,6 +261,7 @@ function followReasoning(
   if (!reasoningFollow.leftBottom(turnId)) {
     body.scrollTop = body.scrollHeight;
   }
+  reasoningScrollTops.set(body, body.scrollTop);
 }
 
 /** 流式轮的思考过程正文与它的轮次 id：贴底与清状态都按轮次记账。 */
@@ -438,10 +468,16 @@ function renderReasoning(
   body.textContent = view.text;
   if (view.state === "streaming") {
     body.addEventListener("scroll", () => {
-      reasoningFollow.setLeftBottom(
-        turnId,
-        distanceToBottom(body) >= FOLLOW_THRESHOLD_PX,
+      const decision = followAfterUserScroll(
+        reasoningScrollTops.get(body) ?? body.scrollTop,
+        body.scrollTop,
+        distanceToBottom(body),
       );
+      reasoningScrollTops.set(body, body.scrollTop);
+      if (decision === "keep") {
+        return;
+      }
+      reasoningFollow.setLeftBottom(turnId, decision === "stop");
     });
   }
 
@@ -559,7 +595,8 @@ function openExternalLink(doc: Document, event: Event): void {
 
 /**
  * 对话区渲染 = f(state)。跟随状态只由用户滚动改写：滚轮 / 拖滚动条 / 触控之后
- * 的滚动事件才算用户操作，程序渲染与「回到最新」的平滑回底都不改动它。
+ * 的滚动事件才算用户操作，往上滚立刻停跟，滚回距底不到阈值才恢复；
+ * 程序渲染与「回到最新」的平滑回底都不改动它。
  */
 export interface ThreadOptions {
   /** 先前的提问的图片缩略图（data URL）；不传时只显示占位方块。 */
@@ -582,6 +619,7 @@ export function createThread(
   let lastTurnCount = -1;
   let lastStructure = "";
   let userScrolling = false;
+  let lastScrollTop = root.scrollTop;
 
   const manualReasoning = new Map<string, boolean>();
   const reasoningLeftBottom = new Map<string, boolean>();
@@ -620,6 +658,7 @@ export function createThread(
     if (live) {
       reasoningLeftBottom.delete(live.turnId);
       live.body.scrollTop = live.body.scrollHeight;
+      reasoningScrollTops.set(live.body, live.body.scrollTop);
     }
     root.scrollTo({ top: root.scrollHeight, behavior: "smooth" });
   };
@@ -657,17 +696,27 @@ export function createThread(
         return;
       }
       root.scrollTop = root.scrollHeight;
+      lastScrollTop = root.scrollTop;
       showBackToLatest(false);
     },
   };
 
   const onScroll = () => {
+    const previousTop = lastScrollTop;
+    lastScrollTop = root.scrollTop;
     if (!userScrolling) {
       return;
     }
-    const affordance = scrollAffordance(distanceToBottom(root));
-    following = affordance.following;
-    showBackToLatest(affordance.showBackToLatest);
+    const decision = followAfterUserScroll(
+      previousTop,
+      lastScrollTop,
+      distanceToBottom(root),
+    );
+    if (decision === "keep") {
+      return;
+    }
+    following = decision === "follow";
+    showBackToLatest(!following);
   };
   const onClick = (event: MouseEvent) => openExternalLink(doc, event);
   root.addEventListener("scroll", onScroll);
@@ -732,14 +781,9 @@ export function createThread(
     if (following) {
       userScrolling = false;
       root.scrollTop = root.scrollHeight;
-      showBackToLatest(false);
-      return;
     }
-    const live = liveReasoningOf(root);
-    showBackToLatest(
-      (!!live && reasoningFollow.leftBottom(live.turnId)) ||
-        scrollAffordance(distanceToBottom(root)).showBackToLatest,
-    );
+    showBackToLatest(!following);
+    lastScrollTop = root.scrollTop;
   };
 
   const dispose = () => {

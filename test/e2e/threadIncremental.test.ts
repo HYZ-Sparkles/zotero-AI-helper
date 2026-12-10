@@ -845,6 +845,172 @@ describe("S2-1.1c 流式增量更新", function () {
     });
   });
 
+  // 小幅上翻（不到 FOLLOW_THRESHOLD_PX）也要停跟：停止看方向，恢复才看距离。
+  describe("小幅上翻也停止跟随", function () {
+    let probe: Probe;
+
+    beforeEach(function () {
+      probe = mountProbe(win);
+    });
+
+    afterEach(function () {
+      probe.remove();
+    });
+
+    function backToLatestOf(): HTMLElement {
+      const button = probe.thread.parentElement?.querySelector(
+        ".zah-back-to-latest",
+      ) as HTMLElement | null;
+      expect(button, "回到最新按钮缺失").to.exist;
+      return button!;
+    }
+
+    /**
+     * 探针挂在视口外（left:-2000px），可信滚轮打不到它；上翻用滚轮事件加真 scroll 事件表达，
+     * 手势标记与 scrollTop 变小都和真滚轮一致。
+     */
+    function scrollUpBy(element: HTMLElement, pixels: number): void {
+      element.dispatchEvent(
+        new win.WheelEvent("wheel", { bubbles: true, deltaY: -pixels }),
+      );
+      element.scrollTop -= pixels;
+      element.dispatchEvent(new win.Event("scroll"));
+    }
+
+    it("对话区小幅上翻 20px 后片段到达不吸回，露出回到最新", function () {
+      probe.render(frame({ content: PARAGRAPH }));
+      expectScrollableProbe(probe);
+      expect(
+        distanceToBottom(probe.thread),
+        `首帧没有贴底：距底 ${distanceToBottom(probe.thread)}px`,
+      ).to.be.at.most(1);
+      const backToLatest = backToLatestOf();
+      expect(backToLatest.hidden, "还没上翻就露出了回到最新").to.equal(true);
+
+      const beforeTop = probe.thread.scrollTop;
+      scrollUpBy(probe.thread, 20);
+      const upTop = probe.thread.scrollTop;
+      expect(beforeTop - upTop, "探针没有真的上翻 20px").to.be.closeTo(20, 0.5);
+      expect(
+        distanceToBottom(probe.thread),
+        `上翻后距底不在阈值以内，量不到小幅上翻：距底 ${distanceToBottom(
+          probe.thread,
+        )}px`,
+      ).to.be.within(19.5, 20.5);
+      expect(
+        backToLatest.hidden,
+        "小幅上翻后没有露出回到最新，仍在跟随：下一片段会把 20px 的上翻吸回底部",
+      ).to.equal(false);
+
+      probe.render(frame({ content: `${PARAGRAPH}\n\n${PARAGRAPH}` }));
+
+      const measured = `上翻 20px 后片段到达：scrollTop ${upTop} → ${
+        probe.thread.scrollTop
+      }，距底 ${Math.round(distanceToBottom(probe.thread))}px`;
+      expect(
+        Math.abs(probe.thread.scrollTop - upTop),
+        `小幅上翻被吸回了底部：${measured}`,
+      ).to.be.at.most(0.5);
+      expect(
+        backToLatest.hidden,
+        `片段到达后回到最新被藏掉了：${measured}`,
+      ).to.equal(false);
+    });
+
+    it("思考过程框小幅上翻 20px 后片段到达，思考框与对话区都不动", function () {
+      probe.render(frame({ content: PARAGRAPH, reasoningBatch: 1 }));
+      expectScrollableProbe(probe);
+      const body = reasoningBodyOf(probe.thread);
+      expect(
+        body.scrollHeight,
+        `思考正文没超过折叠区高度，量不到滚动位置：${reasoningMeasure(body)}`,
+      ).to.be.above(body.clientHeight + FOLLOW_THRESHOLD_PX);
+      expect(
+        distanceToBottom(body),
+        `首帧思考框没有贴底：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+      const threadTop = probe.thread.scrollTop;
+      const reasoningTop = body.scrollTop;
+      const backToLatest = backToLatestOf();
+      expect(backToLatest.hidden, "还没上翻就露出了回到最新").to.equal(true);
+
+      scrollUpBy(body, 20);
+      const upTop = body.scrollTop;
+      expect(reasoningTop - upTop, "探针没有真的上翻 20px").to.be.closeTo(
+        20,
+        0.5,
+      );
+      expect(
+        distanceToBottom(body),
+        `上翻后距底不在阈值以内，量不到小幅上翻：${reasoningMeasure(body)}`,
+      ).to.be.within(19.5, 20.5);
+      expect(
+        backToLatest.hidden,
+        "小幅上翻思考框后没有露出回到最新，仍在跟随：下一片段会把 20px 的上翻吸回底部",
+      ).to.equal(false);
+
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 4,
+        }),
+      );
+
+      const measured = `思考框上翻 20px 后片段到达：思考框 ${upTop} → ${
+        body.scrollTop
+      }，对话区 ${threadTop} → ${probe.thread.scrollTop}`;
+      expect(body.scrollTop, `小幅上翻的思考框被拽走了：${measured}`).to.equal(
+        upTop,
+      );
+      expect(
+        Math.abs(probe.thread.scrollTop - threadTop),
+        `思考框小幅上翻后正文片段把对话区拽走了：${measured}`,
+      ).to.be.at.most(0.5);
+      expect(
+        backToLatest.hidden,
+        `片段到达后回到最新被藏掉了：${measured}`,
+      ).to.equal(false);
+    });
+
+    it("滚回距底 48px 以内后恢复跟随，下一片段贴底", function () {
+      probe.render(frame({ content: LONG_ANSWER }));
+      expectScrollableProbe(probe);
+      const backToLatest = backToLatestOf();
+
+      scrollUpBy(probe.thread, 200);
+      expect(
+        distanceToBottom(probe.thread),
+        `上翻 200px 后距底不足阈值，量不到停跟：距底 ${distanceToBottom(
+          probe.thread,
+        )}px`,
+      ).to.be.above(FOLLOW_THRESHOLD_PX);
+      expect(backToLatest.hidden, "上翻 200px 后没有露出回到最新").to.equal(
+        false,
+      );
+
+      const maxTop = probe.thread.scrollHeight - probe.thread.clientHeight;
+      probe.thread.scrollTop = maxTop - 30;
+      probe.thread.dispatchEvent(new win.Event("scroll"));
+      expect(
+        distanceToBottom(probe.thread),
+        `探针没有滚回距底 30px：距底 ${distanceToBottom(probe.thread)}px`,
+      ).to.be.closeTo(30, 0.5);
+      expect(
+        backToLatest.hidden,
+        "滚回距底 30px 后回到最新还露着，没恢复跟随",
+      ).to.equal(true);
+
+      probe.render(frame({ content: `${LONG_ANSWER}\n\n${PARAGRAPH}` }));
+
+      expect(
+        distanceToBottom(probe.thread),
+        `滚回阈值以内后新片段不再贴底：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.most(1);
+    });
+  });
+
   describe("结构变化时全量重建", function () {
     let probe: Probe;
 
