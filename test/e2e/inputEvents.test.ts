@@ -1046,8 +1046,7 @@ describe("S2-8 / 9 真实输入事件", function () {
       target: number;
       calls: Array<{ top?: number; behavior?: string }>;
     }> {
-      // 离屏探针里上一次的平滑回底可能一帧都没走（动画由平台决定），先显式放回底部并等
-      // 真 scroll 事件落到对话区，这一轮的上翻才有位移可量：停止跟随只看方向，不看幅度。
+      // 停止跟随只看方向，所以这一轮上翻必须有位移：先显式放回底部并等真 scroll 事件。
       probe.thread.scrollTop = probe.thread.scrollHeight;
       await new Promise<void>((resolve) => {
         win.requestAnimationFrame(() => resolve());
