@@ -283,6 +283,8 @@ function openExternalLink(doc: Document, event: Event): void {
 export interface ThreadOptions {
   /** 先前的提问的图片缩略图（data URL）；不传时只显示占位方块。 */
   imageThumbnail?(hash: string): Promise<string | null>;
+  /** 「回到最新」按钮挂到哪个定位祖先上：该元素必须自带 `position: relative`。 */
+  backToLatestAnchor: HTMLElement;
 }
 
 export type ThreadRenderer = ((state: SidebarState) => void) & {
@@ -291,7 +293,7 @@ export type ThreadRenderer = ((state: SidebarState) => void) & {
 
 export function createThread(
   root: HTMLElement,
-  options: ThreadOptions = {},
+  options: ThreadOptions,
 ): ThreadRenderer {
   const doc = root.ownerDocument as Document;
   const sanitize = createHtmlSanitizer(doc.defaultView as Window);
@@ -322,7 +324,7 @@ export function createThread(
   root.addEventListener("touchmove", markGesture, { passive: true });
   root.addEventListener("pointerdown", markGesture);
 
-  const wrap = root.parentElement;
+  const anchor = options.backToLatestAnchor;
   let backToLatest: HTMLElement | null = null;
   const showBackToLatest = (visible: boolean) => {
     if (backToLatest) {
@@ -335,21 +337,19 @@ export function createThread(
     showBackToLatest(false);
     root.scrollTo({ top: root.scrollHeight, behavior: "smooth" });
   };
-  if (wrap) {
-    wrap.querySelector(".zah-back-to-latest")?.remove();
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "zah-back-to-latest";
-    button.title = "回到最新";
-    button.hidden = true;
-    button.append(createIcon(doc, "chevron-down"));
-    const label = doc.createElement("span");
-    label.textContent = "回到最新";
-    button.append(label);
-    button.addEventListener("click", onBackToLatest);
-    wrap.append(button);
-    backToLatest = button;
-  }
+  anchor.querySelector(".zah-back-to-latest")?.remove();
+  const button = doc.createElement("button");
+  button.type = "button";
+  button.className = "zah-back-to-latest";
+  button.title = "回到最新";
+  button.hidden = true;
+  button.append(createIcon(doc, "chevron-down"));
+  const label = doc.createElement("span");
+  label.textContent = "回到最新";
+  button.append(label);
+  button.addEventListener("click", onBackToLatest);
+  anchor.append(button);
+  backToLatest = button;
 
   const onScroll = () => {
     if (!userScrolling) {
@@ -413,7 +413,7 @@ export function createThread(
     root.removeEventListener("pointerdown", markGesture);
     root.removeEventListener("scroll", onScroll);
     root.removeEventListener("click", onClick);
-    backToLatest?.removeEventListener("click", onBackToLatest);
+    backToLatest?.remove();
   };
 
   return Object.assign(render, { dispose });

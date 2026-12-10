@@ -18,15 +18,23 @@
 
 - **症状**：sidenav 入口可见、侧边栏一片空白，没有任何报错。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero-platform/win/zotero.css`（压缩成 3 行，按选择器搜）：`.zotero-view-item` 是 `display: flex; flex-direction: column; overflow-y: scroll`，高度由 `.zotero-view-item-container { height: 100% }` 一链确定；`item-pane-custom-section` 只有 `display: flex; flex-direction: column`，没声明 `min-height` 与 `flex-shrink`。原生 section 的 `min-height` 为 `auto` 且 `overflow: visible`，不会被压缩；自定义 section 只要 `overflow: hidden` 或 `min-height: 0` **任一**成立，就成了唯一可压缩的 flex item，默认的 `flex-shrink: 1` 会把它压到 0px。真机：容器 clientHeight 486、scrollHeight 1787，上方原生 section 总高 1295；`height: 100%` + `min-height: 0` + `overflow: hidden` 量得 0px，加 `flex-shrink: 0` 后 486px。
-- **规避**：`.zah-section` 显式 `flex-shrink: 0` 并保留 `height: 100%`（`addon/content/sidebar/base.css`）：section 始终等于一屏可视高度，对话区在内部滚动，不随上方 section 的多少变化。
+- **规避**：内容给固定高度、不参与 flex 分配：`readerSection.ts` 在 `onRender` 里量 `#zotero-view-item` 的可视高减去 section header 高与 8px 余量，以 inline px 写到 `.zah-sidebar`；`base.css` 不再声明 `height: 100%` / `flex-shrink` / `min-height: 0` / `overflow: hidden`，section 的 `min-height: auto` 因此保住内容高度，上方 section 再多也不会把它压成 0px。量到的高度 ≤ 0（上下文面板折叠、容器还没有布局）时不写入，改挂一次性 `ResizeObserver`，容器有高度后写一次即断开。`base.css` 用 `collapsible-section:has(.zah-sidebar)` 收掉 section 的 `padding-block`：锚在插件自己的根元素上，因为 `data-pane` 是命名空间化后的值（含 `@` 与 `.`）；`:has` 在 Gecko 140 的 chrome 文档里生效，由 e2e 断言 header 贴住 section 顶边。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
 - **守卫**：`test/e2e/readerPane.test.ts`（打开真实阅读器，量 section 与输入区高度）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
+## 第一个阅读器 tab 的量高早于上下文面板布局
+
+- **症状**：侧边栏只有半屏（247px），切 tab 也不自愈。
+- **证据**：10.0.10 真机探针：Zotero 启动后**第一个**阅读器 tab 渲染时 `#zotero-view-item` 的 clientHeight 是 279（祖先 `#zotero-context-pane-item-deck` 当时 320），下一个宏任务前才变成 486（deck 527）；后续阅读器 tab（包括从 library tab 打开）渲染时就已是 486。
+- **规避**：`readerSection.ts#scheduleHeightRewrite` 在同步写之后用窗口作用域的 `setTimeout(…, 0)` 再量一次，值变了才重写一次；**不要**换成常驻观察器或 resize 监听（ADR 0004 明确不自适应）。上下文面板折叠后展开时 Zotero 会自己重渲染 section（`contextPane.handleCollapse`），那条路径不靠观察器也能补上高度。决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。
+- **守卫**：全量跑时**未锁住**——套件里在它之前已有阅读器 tab，首次量测不再早于布局，去掉 `scheduleHeightRewrite` 仍绿；只有把 `test/e2e/readerPane.test.ts` 的几何用例单独跑（此时它是整个进程里第一个阅读器）时才会红，失败信息是 `sidebar.height 247 / expected 454`。
+- **版本**：本地 10.0.10 真机实测；CI 未复现（同一位置首次量测已晚于布局）。
+
 ## 插件沙箱缺失的 Web 全局
 
-- **症状**：`new AbortController()` 抛 `ReferenceError`；`send()` 是 async 函数，抛错变成未处理的 promise rejection——「点发送完全没反应、输入草稿还在、日志里只有一行 ReferenceError」。
-- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/plugins.js#_loadScope`：插件代码跑在 `Cu.Sandbox`，Web 全局只按 `wantGlobalProperties` 白名单注入——`atob`、`btoa`、`Blob`、`crypto`、`CSS`、`ChromeUtils`、`DOMParser`、`fetch`、`File`、`FileReader`、`TextDecoder`、`TextEncoder`、`URL`、`URLSearchParams`、`XMLHttpRequest`，再加 `Zotero`、`IOUtils`、`PathUtils`、`Services`、`Localization` 等 Zotero 对象。`AbortController` / `AbortSignal` 不在其中。
-- **规避**：需要时走 `utils/abort.ts#createAbortController`（从窗口作用域取构造函数）；取 DOM 相关对象一律经由 `body.ownerDocument.defaultView`；新增 Web API 调用前先确认它在白名单里（`eslint.config.mjs` 对容易被顺手用上的全局报同样的错）。
+- **症状**：`new AbortController()` 抛 `ReferenceError`；`send()` 是 async 函数，抛错变成未处理的 promise rejection——「点发送完全没反应、输入草稿还在、日志里只有一行 ReferenceError」。`new ResizeObserver()` 同样抛 `ReferenceError`，在 `onRender` 里抛时 section 的其余渲染步骤整段不执行。
+- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/plugins.js#_loadScope`（141-156 行）：插件代码跑在 `Cu.Sandbox`，Web 全局只按 `wantGlobalProperties` 白名单注入——`atob`、`btoa`、`Blob`、`crypto`、`CSS`、`ChromeUtils`、`DOMParser`、`fetch`、`File`、`FileReader`、`TextDecoder`、`TextEncoder`、`URL`、`URLSearchParams`、`XMLHttpRequest`，再加 `Zotero`、`IOUtils`、`PathUtils`、`Services`、`Localization` 等 Zotero 对象。`AbortController` / `AbortSignal` / `ResizeObserver` 都不在其中（白名单共 15 项，逐项对过）。
+- **规避**：需要时走 `utils/abort.ts#createAbortController`（从窗口作用域取构造函数）；`ResizeObserver` 走 `body.ownerDocument.defaultView.ResizeObserver`（`readerSection.ts#observePaneHeight`）；取 DOM 相关对象一律经由 `body.ownerDocument.defaultView`；新增 Web API 调用前先确认它在白名单里（`eslint.config.mjs` 对容易被顺手用上的全局报同样的错）。
 - **守卫**：`test/e2e/sandbox-globals.test.ts` 在测试作用域里摘掉该全局复现。Zotero 的 mocha 作用域**有** AbortController，这个用例只能复现「缺全局」的机制。
 - **版本**：本地真机日志复现；CI 同版本跑同一用例。
 
@@ -34,7 +42,7 @@
 
 - **症状**：`[data-pane="aisidebar"]` 与 `.btn[data-pane="aisidebar"]` 永远取不到，且取不到时是静默 no-op——点划选入口的「问 AI」什么都不发生（`selectionEntry.ts` 在 `sectionBody()` 为 null 时直接 return），sidenav 也不会被激活。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/xpcom/pluginAPI/pluginAPIBase.mjs#_namespacedMainKey` 把插件注册的 `paneID` 换成 `CSS.escape("<pluginID>-<paneID>")` 写回注册表；`elements/itemDetails.js#renderCustomSections` 用它设 `item-pane-custom-section` 的 `data-pane`，`elements/itemPaneSidenav.js#addPane` 用它设 sidenav 按钮的 `data-pane`。DOM 里的值因此是 `zotero-ai-helper\@local\.invalid-aisidebar`，不是注册时写的 `aisidebar`。
-- **规避**：section 元素用插件自己打的 `zah-section` class 找（`readerSection.ts#sectionHost`）；sidenav 按钮按 `registerSection` 的返回值比对（`sectionPaneKey`）。
+- **规避**：section 元素与 sidenav 按钮都按 `registerSection` 返回的 key 比对 `data-pane`（`readerSection.ts#sectionHost` / `sectionPaneKey`）；不拼 paneID，也不靠插件自己打的标记 class。
 - **守卫**：`test/e2e/header-entry.test.ts`（真实阅读器里覆盖两处）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
@@ -42,24 +50,32 @@
 
 - **症状**：对话列表靠点标题打开；节点取错时监听根本挂不上——「对话管理打不开」且没有任何报错。
 - **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/elements/collapsibleSection.js#init`：header 是 `.head > .title-box > .title`（加 `.summary`），另有 `.twisty` 与 `section-custom-button`，**没有** `.label` 节点。
-- **规避**：`ui/sidebar.ts#headerLabel` 取 `.head .title`（`.head .label` 只作旧版回退）。
+- **规避**：`ui/sidebar.ts#headerLabel` 只取 `.head .title`。
 - **守卫**：`test/e2e/header-entry.test.ts` 在真实阅读器里点 section 标题，断言对话列表 popover 出现（该用例在 `test/e2e/layout-entries.test.ts` 的加号用例里由可信鼠标点击再覆盖一次）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
-## section 的 no-collapse 必须给真值
+## 折叠交还 Zotero
 
-- **症状**：header 上留着折叠箭头；点标题若未被插件截断、或点标题右侧空白，走 Zotero 的 `_handleClick` 把整个 section 收起来——「点标题没反应，侧边栏反而消失」。
-- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/elements/collapsibleSection.js`：`collapsible` 取 `!this.getAttribute("no-collapse")`（110-112 行），空字符串是假值；`no-collapse` 在 `observedAttributes` 里（136-138 行），`attributeChangedCallback` 同步调 `render()`（140-147 行），`render()` 末尾同步写 `twisty.hidden = … || !this.collapsible`（497 行）——属性一改箭头立刻重绘，不需要插件碰 `.twisty`。XUL 的 `hidden` 只认 `"true"`（同目录 Gecko `omni.ja` 的 `chrome/toolkit/content/global/xul.css:25` `[hidden="true"]`）：`setAttribute("hidden", "")` 不隐藏，还会覆盖 `render()` 写好的 `"true"`，箭头在那一刻重新可见，要等下一次 `render()` 才收回。
-- **规避**：`readerSection.ts#applyNoCollapse` 只写 `no-collapse="true"`（Zotero 自带的 `section.collapsible = false` 等价，写的是 `"false"`），不要手动给 `.twisty` 打 `hidden`。
-- **守卫**：`test/e2e/header-entry.test.ts` 断言挂载后 `twisty.hidden === true`，并在真实 section 上复跑 `applyNoCollapse` 后同步断言箭头仍隐藏——手动打 `hidden` 的写法会在这一步立刻复现。
+- **症状**：点标题本想打开对话列表，侧边栏反而被收起来（折叠状态下点标题则被展开）；或者插件想关掉折叠，twisty 还在，用户点了什么也不发生。
+- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero/elements/collapsibleSection.js`：折叠的点击监听挂在 `.head` 上（`_handleClick` 403-407 行，`this.open = !this.open`），`.twisty` 只是 `.head` 里的一个 `toolbarbutton`，点它靠冒泡走同一个监听，插件不需要也不应该自己处理 twisty；`collapsible` 取 `!this.getAttribute("no-collapse")`（110-112 行），`no-collapse` 在 `observedAttributes` 里（136-138 行），属性一改同步 `render()`，`render()` 末尾写 `twisty.hidden = … || !this.collapsible`（497 行）。开合状态存在 pref `panes.<命名空间化 paneID>.open` 里（`_saveOpenState` 364 行 / `_restoreOpenState` 369-377 行，203 行用 `registerObserver` 监听同一个 pref）：**按 section 记、不按条目**，所以切条目后折叠状态保持，插件不需要也不应该自己存。XUL 的 `hidden` 只认 `"true"`（同目录 Gecko `omni.ja` 的 `chrome/toolkit/content/global/xul.css:25` `[hidden="true"]`）：`setAttribute("hidden", "")` 不隐藏，还会覆盖 `render()` 写好的 `"true"`，要等下一次 `render()` 才收回。
+- **规避**：插件不写 `no-collapse`、不强制 `open`、不碰 `.twisty`，决策见 `docs/adr/0004-sidebar-as-scrolling-section.md`。标题是**对话列表**入口，`ui/sidebar.ts#onHeaderClick` 在 `.title` 上 `stopPropagation()`，事件到不了 `.head` 的折叠监听；twisty 的点击照常冒泡到 `.head`，由 Zotero 开合。要**展开**它也走同一个监听（`selectionEntry#expandSection` 点 `.head`，先看 `open` 属性，已展开就不动），因此开合状态始终只有 Zotero 一份。
+- **守卫**：`test/e2e/header-entry.test.ts` 断言 `no-collapse` 未被写、twisty 可见；`test/e2e/readerPane.test.ts` 真点击 twisty 断言折叠后只剩 header、再展开回到原高度，点标题后折叠状态不变，切条目后折叠状态保持；`test/e2e/selectionChain.test.ts` 的 `S2-9.7` 断言折叠状态下点「问 AI」后 section 真的展开（内容区不被 `max-height` 裁着）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
+
+## 上下文面板展开后条目面板还会重排
+
+- **症状**：折叠状态下点「问 AI」，section 展开了、也滚进了视野，但整块差十几 px 没到条目面板顶边、底部露出缺口（实测 section 底边 615 超出条目面板底边 600），输入区下沿被裁掉。
+- **证据**（Windows 11 + 10.0.10 实测）：`elements/contextPane.js#handleCollapse` 在上下文面板展开时调 `itemContext.render()`，整列 section 重渲染；上方原生 section 里有异步渲染的行，落地比这一帧晚——实测 `attachments-box` 从 35 长到 56（+21px，点击后 10–40ms）。Zotero 的 `scrollToPane`（`elements/itemPaneContainerBase.mjs:210`）在点击那一刻就算 `_makeSpaceForPane` 与 `scrollIntoView`，用的是重排前的布局，于是 section 落位差 21px；同文件的 `_beforeScrollToPane` / `_afterScrollToPane`（203 / 208 行）在本版本没有实现者，不会补滚。
+- **规避**：`selectionEntry#keepSectionAligned` 在点击后按帧盯条目面板滚动容器 `#zotero-view-item` 的布局指纹（section 上下边 + `scrollTop` + `scrollHeight`），连续两帧不变后若 section 没有整个落在可视区里就 `scrollIntoView({ block: "start" })` 补一次；已经整个在可视区里就什么都不做（展开状态下点「问 AI」不能抖）。只盯 45 帧，之后不再干预用户的滚动；窗口期内用户自己滚了条目面板（`wheel` / `pointerdown` / `keydown` / `touchstart`）就立即取消，不把视图拽回去。
+- **守卫**：`test/e2e/selectionChain.test.ts` 的 `S2-9.7` 断言折叠状态点「问 AI」后 section 顶边贴条目面板顶边、底边不出可视区、下方余量 ≤ 8px、侧边栏高 = 条目面板可视高 − header − 8；`S2-9.8` 断言已展开时点「问 AI」`scrollTop` 不变且条目面板一次 `scroll` 事件都没有。去掉 `keepSectionAligned` 后 `S2-9.7` 三次跑红两次，失败信息正是 section 135..615 / 条目面板 114..600。
+- **版本**：本地 10.0.10 实测；CI 同版本跑同一用例。
 
 ## 可信输入事件与系统剪贴板
 
 - **症状**：合成事件走不进真实输入路径——`new Event("paste")` 的 `clipboardData` 是 null；`windowUtils.sendKeyEvent` 一调就抛「不是函数」；只发一个带 `ctrlKey: true` 的 `v`，输入框里出现字面量「v」（修饰键没生效）；想把图片写进系统剪贴板再粘，写进去的剪贴板被清空。
 - **证据**（Windows 11 + 10.0.10 / Gecko 140 实测）：`win.windowUtils.sendKeyEvent` 的 `typeof` 为 `undefined`；`nsITextInputProcessor` 派发 Ctrl+V 必须先单独 `keydown` / `keyup` 一次 `Control`，否则 TIP 只看到一次普通 `v`；`new ClipboardEvent("paste", { clipboardData })` 的 init 被忽略——`event.clipboardData !== dt`、`files` 恒为 `[]`、`types` 为 `[]`（主窗口、测试页、内容 iframe 三处一致）；`navigator.clipboard.writeText` / `readText` 可写可读，但 `ClipboardItem({ "image/png" })` 的 promise resolve 而剪贴板被清空（`hasDataMatchingFlavors(["image/png"]) === false`、`read()` 返回 `[]`），`nsIClipboard.setData` 的 imgIContainer / 字符串流 / `application/x-moz-file` 路由同样写不进，同一个 transferable 同时带 text 与 png 时只留下文本 flavor。另有一条影响几何用例的事实：主窗口是 chrome 文档，`windowUtils.sendWheelEvent` 派发的滚轮在这里**不跨滚动容器链式滚动**（同一结构放进内容 iframe 才会链式滚），所以「外层不跟着滚」在本环境由 Gecko 侧保证，CSS 变异造不出红。
 - **规避**：文字走 `navigator.clipboard.writeText()` 写真系统剪贴板 + `nsITextInputProcessor` 派发可信 Ctrl+V，由平台自己发出 trusted `paste`；图片没有可用路由，走真 `ClipboardEvent` + 真 `DataTransfer`，只把 `clipboardData` 用 `Object.defineProperty` 绑到那个真 `DataTransfer` 上；滚轮用 `windowUtils.sendWheelEvent`。
-- **守卫**：`test/e2e/inputEvents.test.ts`（`S2-8.1 真实剪贴板与粘贴`、`S2-8.6 输入法组合序列`、`S2-9.4 / 9.5 可信滚轮下的滚动隔离`）。
+- **守卫**：`test/e2e/inputEvents.test.ts`（`S2-8.1 真实剪贴板与粘贴`、`S2-8.6 输入法组合序列`）。
 - **版本**：Windows 11 + 10.0.10 / Gecko 140 实测；CI（windows-latest）同版本跑同一用例。
 
 ## 平滑滚动与 reduced-motion

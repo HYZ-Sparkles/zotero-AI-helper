@@ -1066,16 +1066,13 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     const mainDoc: Document = mainWin.document;
     conversationKey = `ZAHWIN${Date.now().toString(36).toUpperCase()}`;
     const host = createSidebarHost(mainDoc);
-    const wrap = mainDoc.createElement("div");
-    wrap.className = "zah-thread-wrap";
     const thread = mainDoc.createElement("div");
     thread.className = "zah-thread";
     thread.setAttribute("data-zah", "thread");
     const composer = mainDoc.createElement("div");
     composer.className = "zah-composer";
     composer.setAttribute("data-zah", "composer");
-    wrap.append(thread);
-    host.append(wrap, composer);
+    host.append(thread, composer);
     mainDoc.documentElement!.append(host);
     panelBody = host;
 

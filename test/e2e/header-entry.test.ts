@@ -1,10 +1,6 @@
 // e2e S2-6.3 / S2-9.2：Zotero 把 section 的 paneID 命名空间化，标题节点是 `.head .title`。
 // 两处取错都会让入口静默失效：标题点击打不开对话列表，划选「问 AI」找不到 section 主体。
 // 依据见 docs/agents/zotero-host-constraints.md「section 的 paneID 被 Zotero 命名空间化」。
-import {
-  applyNoCollapse,
-  sectionHost,
-} from "../../src/modules/lifecycle/readerSection";
 import { decodeBase64, PLAIN_PDF_BASE64 } from "./fixtures";
 import { setContextPaneCollapsed } from "./harness";
 
@@ -56,7 +52,6 @@ describe("S2-6.3 / 9.2 section 头部的入口", function () {
   let parent: any = null;
   let attachment: any = null;
   let filePath = "";
-  let itemDetails: HTMLElement | null = null;
 
   before(function () {
     win = Zotero.getMainWindow();
@@ -67,7 +62,6 @@ describe("S2-6.3 / 9.2 section 头部的入口", function () {
     win.document.querySelector(".zah-conversation-list")?.remove();
     reader?.close();
     reader = null;
-    itemDetails = null;
     if (attachment) {
       await attachment.eraseTx();
     }
@@ -113,7 +107,6 @@ describe("S2-6.3 / 9.2 section 头部的入口", function () {
       30000,
       "上下文面板 item-details",
     )) as HTMLElement;
-    itemDetails = details;
     const section = (await waitFor(
       () => findSectionByKey(details, registeredPaneKey()),
       30000,
@@ -154,14 +147,16 @@ describe("S2-6.3 / 9.2 section 头部的入口", function () {
     ).to.exist;
   });
 
-  it("划选入口能找到 section 主体与 sidenav 按钮", async function () {
-    await openPanel();
+  it("section 主体与 sidenav 按钮都按注册返回的 key 找得到", async function () {
+    const section = await openPanel();
     const key = registeredPaneKey();
 
-    const section = sectionHost(itemDetails);
-    expect(section, "sectionHost 未找到 section").to.exist;
     expect(
-      section?.querySelector('[data-type="body"]'),
+      section.getAttribute("data-pane"),
+      "section 的 data-pane 不是注册返回的 key",
+    ).to.equal(key);
+    expect(
+      section.querySelector('[data-type="body"]'),
       "划选入口靠 section 主体回填材料",
     ).to.exist;
 
@@ -174,31 +169,20 @@ describe("S2-6.3 / 9.2 section 头部的入口", function () {
     ).to.equal(true);
   });
 
-  it("section header 不提供折叠入口", async function () {
+  it("section header 提供折叠入口", async function () {
     const section = await openPanel();
     const collapsible = section.querySelector("collapsible-section");
     const twisty = collapsible?.querySelector<HTMLElement>(".twisty");
 
     expect(
       collapsible?.hasAttribute("no-collapse"),
-      "section 不参与折叠",
-    ).to.equal(true);
-    expect(twisty?.hidden, "挂载后 twisty 应已隐藏").to.equal(true);
-
-    // no-collapse 已是真值，复跑不再触发 Zotero 的 render()：
-    // 任何手动改写 .twisty hidden 的写法都会在这一步立刻暴露。
-    const body = section.querySelector<HTMLElement>('[data-type="body"]');
-    if (!body) {
-      throw new Error("section 缺少 body");
-    }
-    applyNoCollapse(body);
-    expect(
-      twisty?.hidden,
-      '复跑后 twisty 重新可见：XUL 的 hidden 只认 "true"，手动打空串会覆盖 render() 的结果',
-    ).to.equal(true);
+      "插件又把 Zotero 的折叠关掉了",
+    ).to.equal(false);
+    expect(twisty, "section header 没有 twisty").to.exist;
+    expect(twisty?.hidden, "twisty 被隐藏：用户无从折叠").to.equal(false);
     expect(
       win.getComputedStyle(twisty).display,
-      "复跑后 twisty 仍占位",
-    ).to.equal("none");
+      "twisty 不占位：用户无从折叠",
+    ).to.not.equal("none");
   });
 });

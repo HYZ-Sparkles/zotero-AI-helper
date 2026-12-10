@@ -1,5 +1,6 @@
 // e2e S2-1.1a：真实 Zotero 里的对话区材料条、没说完的一轮的页脚文案与零内容失败的退回。
 // 真实停止按钮与 /retry 的现场操作见 stop-retry.test.ts 的侧边栏用例。
+// 另锁 `createThread` 的 root 监听注册与 `dispose` 注销成对、`dispose` 收走「回到最新」按钮。
 import type {
   AnswerTurn,
   Conversation,
@@ -113,21 +114,20 @@ interface Probe {
 
 function mountProbe(win: any): Probe {
   const doc: Document = win.document;
-  const wrap = doc.createElement("div");
-  wrap.className = "zah-thread-wrap";
+  const host = createSidebarHost(doc);
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
-  wrap.append(thread);
-  doc.documentElement!.append(wrap);
+  host.append(thread);
+  doc.documentElement!.append(host);
 
-  const renderThread = createThread(thread);
+  const renderThread = createThread(thread, { backToLatestAnchor: host });
   return {
     thread,
     render(state: SidebarState) {
       renderThread(state);
     },
     remove() {
-      wrap.remove();
+      host.remove();
     },
   };
 }
@@ -276,16 +276,13 @@ describe("S2-1.1a 对话区材料条与没说完的一轮的页脚", function ()
 
     function mountBody(doc: Document): HTMLElement {
       const host = createSidebarHost(doc);
-      const wrap = doc.createElement("div");
-      wrap.className = "zah-thread-wrap";
       const thread = doc.createElement("div");
       thread.className = "zah-thread";
       thread.setAttribute("data-zah", "thread");
-      wrap.append(thread);
       const composer = doc.createElement("div");
       composer.className = "zah-composer";
       composer.setAttribute("data-zah", "composer");
-      host.append(wrap, composer);
+      host.append(thread, composer);
       doc.documentElement!.append(host);
       return host;
     }
@@ -641,6 +638,53 @@ describe("S2-1.1a 对话区材料条与没说完的一轮的页脚", function ()
           timeoutMs: 4000,
         });
       });
+    });
+  });
+
+  describe("W2 监听器注销配对（回归）", function () {
+    this.timeout(30000);
+
+    let win: any;
+
+    before(function () {
+      win = Zotero.getMainWindow();
+      expect(win, "未取到主窗口").to.exist;
+    });
+
+    it("createThread 的 dispose 注销全部 root 监听并收走「回到最新」按钮", function () {
+      const doc: Document = win.document;
+      const anchor = doc.createElement("div");
+      anchor.style.position = "relative";
+      const root = doc.createElement("div");
+      anchor.append(root);
+      const added: string[] = [];
+      const removed: string[] = [];
+      const origAdd = root.addEventListener.bind(root);
+      const origRemove = root.removeEventListener.bind(root);
+      (root as any).addEventListener = (type: string, ...args: any[]) => {
+        added.push(type);
+        return (origAdd as any)(type, ...args);
+      };
+      (root as any).removeEventListener = (type: string, ...args: any[]) => {
+        removed.push(type);
+        return (origRemove as any)(type, ...args);
+      };
+      const render = createThread(root, { backToLatestAnchor: anchor });
+      expect(typeof render, "渲染函数契约被破坏").to.equal("function");
+      expect(typeof render.dispose).to.equal("function");
+      expect(added.length, "注册的 root 监听不足 5 个").to.be.at.least(5);
+      expect(
+        anchor.querySelector(".zah-back-to-latest"),
+        "「回到最新」按钮没有挂到传进来的锚点上",
+      ).to.exist;
+      render.dispose();
+      expect(removed.slice().sort(), "注册与注销未配对").to.deep.equal(
+        added.slice().sort(),
+      );
+      expect(
+        anchor.querySelector(".zah-back-to-latest"),
+        "dispose 后「回到最新」按钮还留在锚点上",
+      ).to.not.exist;
     });
   });
 });
