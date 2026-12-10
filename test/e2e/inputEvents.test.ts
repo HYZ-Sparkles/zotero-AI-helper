@@ -997,18 +997,47 @@ describe("S2-8 / 9 真实输入事件", function () {
         .map((value: string) => Number.parseFloat(value) || 0);
     }
 
-    async function waitForMatch(win: any, expected: boolean, label: string) {
-      const deadline = Date.now() + 5000;
-      while (
-        win.matchMedia("(prefers-reduced-motion: reduce)").matches !== expected
-      ) {
+    /** 轮询到条件成立；超时消息由 `state` 给出，带上当前观测值。 */
+    async function waitFor(check: () => boolean, state: () => string) {
+      const timeoutMs = 5000;
+      const deadline = Date.now() + timeoutMs;
+      while (!check()) {
         if (Date.now() > deadline) {
-          throw new Error(
-            `等待超时：${label}（当前 matches=${win.matchMedia("(prefers-reduced-motion: reduce)").matches}）`,
-          );
+          throw new Error(`等待超时：${state()}（等了 ${timeoutMs}ms）`);
         }
         await Zotero.Promise.delay(20);
       }
+    }
+
+    async function waitForMatch(win: any, expected: boolean, label: string) {
+      await waitFor(
+        () =>
+          win.matchMedia("(prefers-reduced-motion: reduce)").matches ===
+          expected,
+        () =>
+          `${label}（当前 matches=${win.matchMedia("(prefers-reduced-motion: reduce)").matches}）`,
+      );
+    }
+
+    /**
+     * `matchMedia` 翻转与样式重算不在同一个刷新 tick：媒体查询先翻，计算值要等下一次刷新才跟上，
+     * 中间读到的是旧值（读计算值只 flush 已挂起的重算，不会自己触发它）。
+     * 见 `docs/agents/zotero-host-constraints.md`「平滑滚动与 reduced-motion」。
+     */
+    async function waitForDurations(
+      win: any,
+      node: Element,
+      expectation: "all-zero" | "some-positive",
+    ) {
+      const matched = (values: number[]) =>
+        expectation === "all-zero"
+          ? values.every((value: number) => value === 0)
+          : values.some((value: number) => value > 0);
+      await waitFor(
+        () => matched(transitionDurations(win, node)),
+        () =>
+          `过渡时长没有${expectation === "all-zero" ? "全部归零" : "出现大于 0 的值"}（当前 ${JSON.stringify(transitionDurations(win, node))}）`,
+      );
     }
 
     /** 上翻到顶部露出「回到最新」，点它并记录滚动请求与按帧采样的滚动位置。 */
@@ -1100,6 +1129,7 @@ describe("S2-8 / 9 真实输入事件", function () {
           win.matchMedia("(prefers-reduced-motion: reduce)").matches,
           "强制无偏好后系统仍在 reduced-motion，基线做不了",
         ).to.equal(false);
+        await waitForDurations(win, button!, "some-positive");
         const baseDurations = transitionDurations(win, button!);
         expect(
           baseDurations.some((value: number) => value > 0),
@@ -1117,6 +1147,7 @@ describe("S2-8 / 9 真实输入事件", function () {
         // 强制 reduced-motion：媒体查询真的翻转（环境对齐），过渡时长归零，回底不再平滑。
         Services.prefs.setIntPref(REDUCED_MOTION_PREF, 1);
         await waitForMatch(win, true, "prefers-reduced-motion 没有生效");
+        await waitForDurations(win, button!, "all-zero");
         expect(
           transitionDurations(win, button!),
           "reduced-motion 下过渡时长没有归零",

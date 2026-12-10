@@ -73,8 +73,8 @@
 ## 平滑滚动与 reduced-motion
 
 - **症状**：本地与 CI 对同一条「回到最新」用例给出不同的帧序列；CI 上即使把 `ui.prefersReducedMotion` 强制成 2（无偏好），点一下也第一帧就到到底。
-- **证据**（windows-latest 与本地同为 10.0.10）：`ui.prefersReducedMotion` 的 0 / 1 / 2 分别对应「跟随系统」/「强制 reduce」/「强制无偏好」，但**是否真的做平滑动画**由平台另判——CI runner 关掉了系统动画，Gecko 直接跳到目标位置；本地开着系统动画才有中间帧。另：CI runner 的系统设置本身就是 reduce，所以拿「系统默认值」当基线在 CI 上必红。
-- **规避**：`test/e2e/inputEvents.test.ts` 的 reduced-motion 用例显式写 `ui.prefersReducedMotion=2` 建基线、`=1` 验证，结束时还原原值；平滑性只锁「向平台请求了什么」（记录 `scrollTo` 的参数为 `{ top: scrollHeight, behavior: "smooth" }`）与「reduce 下第一帧就到到底」、过渡时长归零，不锁帧序列。
+- **证据**（windows-latest 与本地同为 10.0.10）：`ui.prefersReducedMotion` 的 0 / 1 / 2 分别对应「跟随系统」/「强制 reduce」/「强制无偏好」，但**是否真的做平滑动画**由平台另判——CI runner 关掉了系统动画，Gecko 直接跳到目标位置；本地开着系统动画才有中间帧。另：CI runner 的系统设置本身就是 reduce，所以拿「系统默认值」当基线在 CI 上必红。还有一条时序坑：写 pref 之后 `matchMedia(...).matches` 与 `getComputedStyle` 拿到的 `--zah-dur-fast` / `transition-duration` **不在同一个刷新 tick 翻转**，媒体查询先翻（实测 13–21ms；事件循环被 120ms 长任务占住时 145–155ms），样式重算要等下一次刷新（默认帧率下同 tick 内跟上，差 0.03–0.5ms；把 `layout.frame_rate` 降到 1 后复现出 matchMedia 已在 30.8ms 翻而 `--zah-dur-fast` 仍是 120ms、`transition-duration` 仍是 `0.12s, 0.12s`，同一帧率下计算值直到 671–1022ms 的刷新才翻）。这中间读计算值救不回来——读只 flush **已挂起**的重算（`offsetHeight` + `getBoundingClientRect` + 重读仍为旧值），CI 上那次偶发红就是 matchMedia 翻了而样式重算还没到，窗口超过了用例的 20ms 轮询间隔。
+- **规避**：`test/e2e/inputEvents.test.ts` 的 reduced-motion 用例显式写 `ui.prefersReducedMotion=2` 建基线、`=1` 验证，结束时还原原值；平滑性只锁「向平台请求了什么」（记录 `scrollTo` 的参数为 `{ top: scrollHeight, behavior: "smooth" }`）与「reduce 下第一帧就到到底」、过渡时长归零，不锁帧序列。断言过渡时长前先轮询到计算值真的翻到目标状态（`waitForDurations`），不只等 `matchMedia`。
 - **守卫**：`test/e2e/inputEvents.test.ts` 的 `S2-9.5` 用例（改 `behavior` 为 `auto` 立刻红）。
 - **版本**：本地（开系统动画）与 CI（关系统动画）都跑同一用例，两侧断言一致。
 
