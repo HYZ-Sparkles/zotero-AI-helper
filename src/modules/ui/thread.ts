@@ -213,16 +213,37 @@ function restoreSelection(
 }
 
 /**
- * 用户手动滚离底部的思考过程正文。只按距底距离记账：程序化的贴底滚动把距离归零，
- * 下一次滚动事件自动把标记清掉，不需要手势标记。
+ * 思考过程正文的离开状态按轮次记账：只记距底距离，程序化的贴底滚动把距离归零，
+ * 下一次滚动事件自动把状态清掉，不需要手势标记。按轮次而不是按元素记，
+ * 全量重建换掉节点后仍记得用户正读在哪。
  */
-const reasoningLeftBottom = new WeakSet<Element>();
+interface ReasoningFollow {
+  leftBottom(turnId: string): boolean;
+  /** 写离开状态；状态真的变化时才通知对话区。 */
+  setLeftBottom(turnId: string, left: boolean): void;
+}
 
 /** 流式中贴底跟最新推理；用户上翻过的那个正文框保持原位。 */
-function followReasoning(body: HTMLElement): void {
-  if (!reasoningLeftBottom.has(body)) {
+function followReasoning(
+  body: HTMLElement,
+  turnId: string,
+  reasoningFollow: ReasoningFollow,
+): void {
+  if (!reasoningFollow.leftBottom(turnId)) {
     body.scrollTop = body.scrollHeight;
   }
+}
+
+/** 流式轮的思考过程正文与它的轮次 id：贴底与清状态都按轮次记账。 */
+function liveReasoningOf(
+  root: HTMLElement,
+): { turnId: string; body: HTMLElement } | null {
+  const body = root.querySelector<HTMLElement>(
+    ".zah-reasoning-live .zah-reasoning-body",
+  );
+  const answer = body?.closest(".zah-answer") as HTMLElement | null;
+  const turnId = answer?.dataset.turnId;
+  return body && turnId ? { turnId, body } : null;
 }
 
 /** 重建前后的滚动锚点：末轮正文在视口里时按它的屏幕位置，否则退回数值 scrollTop。 */
@@ -271,6 +292,7 @@ function updateLastAnswer(
   root: HTMLElement,
   turn: Extract<TurnView, { kind: "answer" }>,
   sanitize: ReturnType<typeof createHtmlSanitizer>,
+  reasoningFollow: ReasoningFollow,
 ): void {
   const answer = root.lastElementChild;
   if (!answer?.classList.contains("zah-answer")) {
@@ -279,7 +301,7 @@ function updateLastAnswer(
   const reasoning = answer.querySelector<HTMLElement>(".zah-reasoning-body");
   if (reasoning && turn.reasoning) {
     reasoning.textContent = turn.reasoning.text;
-    followReasoning(reasoning);
+    followReasoning(reasoning, turn.id, reasoningFollow);
   }
   const body = answer.querySelector(".zah-answer-body");
   if (!body) {
@@ -389,6 +411,7 @@ function renderReasoning(
   turnId: string,
   view: ReasoningView,
   overrides: ReasoningOverrides,
+  reasoningFollow: ReasoningFollow,
 ): Element {
   const block = doc.createElement("div");
   block.className = "zah-reasoning";
@@ -413,13 +436,14 @@ function renderReasoning(
   const body = doc.createElement("div");
   body.className = "zah-reasoning-body";
   body.textContent = view.text;
-  body.addEventListener("scroll", () => {
-    if (distanceToBottom(body) >= FOLLOW_THRESHOLD_PX) {
-      reasoningLeftBottom.add(body);
-    } else {
-      reasoningLeftBottom.delete(body);
-    }
-  });
+  if (view.state === "streaming") {
+    body.addEventListener("scroll", () => {
+      reasoningFollow.setLeftBottom(
+        turnId,
+        distanceToBottom(body) >= FOLLOW_THRESHOLD_PX,
+      );
+    });
+  }
 
   const apply = (expanded: boolean) => {
     label.setAttribute("aria-expanded", String(expanded));
@@ -470,6 +494,7 @@ function renderAnswer(
   streaming: boolean,
   showReasoning: boolean,
   reasoningOverrides: ReasoningOverrides,
+  reasoningFollow: ReasoningFollow,
 ): Element {
   const block = doc.createElement("div");
   block.className = "zah-answer";
@@ -482,7 +507,13 @@ function renderAnswer(
   }
   if (turn.reasoning && showReasoning) {
     block.append(
-      renderReasoning(doc, turn.id, turn.reasoning, reasoningOverrides),
+      renderReasoning(
+        doc,
+        turn.id,
+        turn.reasoning,
+        reasoningOverrides,
+        reasoningFollow,
+      ),
     );
   }
   const body = doc.createElement("div");
@@ -553,6 +584,7 @@ export function createThread(
   let userScrolling = false;
 
   const manualReasoning = new Map<string, boolean>();
+  const reasoningLeftBottom = new Map<string, boolean>();
   const reasoningOverrides: ReasoningOverrides = {
     expanded(turnId, state) {
       const manual = manualReasoning.get(turnId);
@@ -584,6 +616,11 @@ export function createThread(
     following = true;
     userScrolling = false;
     showBackToLatest(false);
+    const live = liveReasoningOf(root);
+    if (live) {
+      reasoningLeftBottom.delete(live.turnId);
+      live.body.scrollTop = live.body.scrollHeight;
+    }
     root.scrollTo({ top: root.scrollHeight, behavior: "smooth" });
   };
   if (wrap) {
@@ -601,6 +638,28 @@ export function createThread(
     wrap.append(button);
     backToLatest = button;
   }
+
+  /**
+   * 用户在思考过程正文里上翻时对话区跟着停跟：正式回答每片段都吸底会把用户
+   * 正在读的思考过程推走。只在状态真的变化时动作，避开程序化贴底引起的循环。
+   */
+  const reasoningFollow: ReasoningFollow = {
+    leftBottom: (turnId) => reasoningLeftBottom.get(turnId) === true,
+    setLeftBottom: (turnId, left) => {
+      if ((reasoningLeftBottom.get(turnId) === true) === left) {
+        return;
+      }
+      reasoningLeftBottom.set(turnId, left);
+      following = !left;
+      userScrolling = false;
+      if (left) {
+        showBackToLatest(true);
+        return;
+      }
+      root.scrollTop = root.scrollHeight;
+      showBackToLatest(false);
+    },
+  };
 
   const onScroll = () => {
     if (!userScrolling) {
@@ -625,6 +684,7 @@ export function createThread(
     }
     if (state.conversation.id !== lastConversationId) {
       manualReasoning.clear();
+      reasoningLeftBottom.clear();
     }
     lastConversationId = state.conversation.id;
     lastTurnCount = state.turns.length;
@@ -633,7 +693,7 @@ export function createThread(
     const last = state.turns[state.turns.length - 1];
     if (!restructured) {
       if (last?.kind === "answer") {
-        updateLastAnswer(doc, root, last, sanitize);
+        updateLastAnswer(doc, root, last, sanitize, reasoningFollow);
       }
     } else {
       const anchor = following ? null : captureAnchor(root);
@@ -654,15 +714,14 @@ export function createThread(
                   state.composer.streaming && index === lastIndex,
                   showReasoning,
                   reasoningOverrides,
+                  reasoningFollow,
                 ),
           );
         });
         // 思考过程正文插入文档后才有布局，首帧的贴底只能放在这里。
-        const live = root.querySelector<HTMLElement>(
-          ".zah-reasoning-live .zah-reasoning-body",
-        );
+        const live = liveReasoningOf(root);
         if (live) {
-          followReasoning(live);
+          followReasoning(live.body, live.turnId, reasoningFollow);
         }
       }
       if (anchor) {
@@ -676,7 +735,11 @@ export function createThread(
       showBackToLatest(false);
       return;
     }
-    showBackToLatest(scrollAffordance(distanceToBottom(root)).showBackToLatest);
+    const live = liveReasoningOf(root);
+    showBackToLatest(
+      (!!live && reasoningFollow.leftBottom(live.turnId)) ||
+        scrollAffordance(distanceToBottom(root)).showBackToLatest,
+    );
   };
 
   const dispose = () => {

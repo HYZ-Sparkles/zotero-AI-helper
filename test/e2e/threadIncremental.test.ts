@@ -570,6 +570,281 @@ describe("S2-1.1c 流式增量更新", function () {
     });
   });
 
+  describe("思考过程被读时对话区停止跟随", function () {
+    let probe: Probe;
+
+    beforeEach(function () {
+      probe = mountProbe(win);
+    });
+
+    afterEach(function () {
+      probe.remove();
+    });
+
+    function backToLatestOf(): HTMLElement {
+      const button = probe.thread.parentElement?.querySelector(
+        ".zah-back-to-latest",
+      ) as HTMLElement | null;
+      expect(button, "回到最新按钮缺失").to.exist;
+      return button!;
+    }
+
+    function expectReasoningScrollable(body: HTMLElement): void {
+      expect(
+        body.scrollHeight,
+        `思考正文没超过折叠区高度，量不到滚动位置：scrollHeight=${body.scrollHeight} clientHeight=${body.clientHeight}`,
+      ).to.be.above(body.clientHeight + FOLLOW_THRESHOLD_PX);
+    }
+
+    /** 探针挂在视口外（left:-2000px），可信滚轮打不到它；上翻用滚轮事件加真 scroll 事件表达。 */
+    function leaveReasoning(body: HTMLElement): void {
+      body.dispatchEvent(
+        new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
+      );
+      body.scrollTop = 0;
+      body.dispatchEvent(new win.Event("scroll"));
+      expect(
+        distanceToBottom(body),
+        `上翻后距底不足阈值，量不到「已离开底部」：${reasoningMeasure(body)}`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+    }
+
+    function returnReasoningToBottom(body: HTMLElement): void {
+      body.dispatchEvent(
+        new win.WheelEvent("wheel", { bubbles: true, deltaY: 240 }),
+      );
+      body.scrollTop = body.scrollHeight;
+      body.dispatchEvent(new win.Event("scroll"));
+    }
+
+    it("思考过程上翻后正文片段到达不再把对话区拽走", function () {
+      probe.render(frame({ content: PARAGRAPH, reasoningBatch: 1 }));
+      expectScrollableProbe(probe);
+      const body = reasoningBodyOf(probe.thread);
+      expectReasoningScrollable(body);
+      expect(
+        distanceToBottom(probe.thread),
+        `首帧没有贴底：距底 ${distanceToBottom(probe.thread)}px`,
+      ).to.be.at.most(1);
+      const backToLatest = backToLatestOf();
+      expect(backToLatest.hidden, "还没上翻思考过程就露出了回到最新").to.equal(
+        true,
+      );
+
+      leaveReasoning(body);
+      expect(backToLatest.hidden, "思考过程上翻后没有露出回到最新").to.equal(
+        false,
+      );
+      const threadScrollTop = probe.thread.scrollTop;
+      const reasoningScrollTop = body.scrollTop;
+
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 4,
+        }),
+      );
+
+      const measured = `对话区 scrollTop ${threadScrollTop} → ${
+        probe.thread.scrollTop
+      }，思考框 scrollTop ${reasoningScrollTop} → ${body.scrollTop}`;
+      expect(
+        Math.abs(probe.thread.scrollTop - threadScrollTop),
+        `正文片段到达把对话区拽走了：${measured}`,
+      ).to.be.at.most(0.5);
+      expect(
+        body.scrollTop,
+        `正文片段到达把思考框拽走了：${measured}`,
+      ).to.equal(reasoningScrollTop);
+      expect(backToLatest.hidden, "正文片段到达后回到最新被藏掉了").to.equal(
+        false,
+      );
+    });
+
+    it("思考过程滚回底部后恢复跟随，正文片段到达仍贴底", function () {
+      probe.render(frame({ content: PARAGRAPH, reasoningBatch: 1 }));
+      expectScrollableProbe(probe);
+      const body = reasoningBodyOf(probe.thread);
+      expectReasoningScrollable(body);
+
+      leaveReasoning(body);
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 4,
+        }),
+      );
+      expect(
+        distanceToBottom(probe.thread),
+        `上翻后正文片段到达仍贴底，量不到停跟：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+
+      returnReasoningToBottom(body);
+      expect(
+        distanceToBottom(probe.thread),
+        `思考过程滚回底部后对话区没有立即贴底：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.most(1);
+      expect(backToLatestOf().hidden, "滚回底部后回到最新还露着").to.equal(
+        true,
+      );
+
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 6,
+        }),
+      );
+
+      expect(
+        distanceToBottom(probe.thread),
+        `滚回底部后新片段不再跟随：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.most(1);
+      expect(
+        distanceToBottom(body),
+        `滚回底部后思考框不再跟随：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+    });
+
+    it("点回到最新后对话区回底，思考过程重新贴底跟最新", async function () {
+      probe.render(frame({ content: PARAGRAPH, reasoningBatch: 1 }));
+      expectScrollableProbe(probe);
+      const body = reasoningBodyOf(probe.thread);
+      expectReasoningScrollable(body);
+
+      leaveReasoning(body);
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 4,
+        }),
+      );
+      expect(
+        distanceToBottom(probe.thread),
+        `上翻后正文片段到达仍贴底，量不到停跟：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+      const backToLatest = backToLatestOf();
+      expect(backToLatest.hidden, "思考过程上翻后没有露出回到最新").to.equal(
+        false,
+      );
+
+      // 平滑滚动的帧序列本地与 CI 不一致，这里只把目标位置变成可同步量到的 auto。
+      const scrollTo = probe.thread.scrollTo.bind(probe.thread);
+      (probe.thread as any).scrollTo = (options: any) =>
+        scrollTo({ ...options, behavior: "auto" });
+      backToLatest.click();
+      await until(
+        () => distanceToBottom(probe.thread) <= 1,
+        "点回到最新后对话区没有回到底部",
+        { timeoutMs: 3000 },
+      );
+
+      expect(
+        distanceToBottom(body),
+        `点回到最新后思考框没有贴底：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+      expect(backToLatest.hidden, "点回到最新后按钮还露着").to.equal(true);
+
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 6,
+        }),
+      );
+
+      expect(
+        distanceToBottom(probe.thread),
+        `点回到最新后新片段不再跟随：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.most(1);
+      expect(
+        distanceToBottom(body),
+        `点回到最新后思考框不再跟随：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+    });
+
+    it("没上翻思考过程时正文片段到达仍贴底", function () {
+      probe.render(frame({ content: PARAGRAPH, reasoningBatch: 1 }));
+      expectScrollableProbe(probe);
+      const body = reasoningBodyOf(probe.thread);
+      expectReasoningScrollable(body);
+
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 4,
+        }),
+      );
+
+      expect(
+        distanceToBottom(probe.thread),
+        `没上翻时新片段不再吸底：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.most(1);
+      expect(
+        distanceToBottom(body),
+        `没上翻时思考框不再贴底：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+      expect(backToLatestOf().hidden, "贴底时露出了回到最新").to.equal(true);
+    });
+
+    it("全量重建后仍在读思考过程，下一片段不拽走对话区", function () {
+      probe.render(frame({ content: PARAGRAPH, reasoningBatch: 1 }));
+      expectScrollableProbe(probe);
+      const body = reasoningBodyOf(probe.thread);
+      expectReasoningScrollable(body);
+
+      leaveReasoning(body);
+
+      // 材料条出现改结构签名而轮数不变：全量重建换掉思考过程正文的节点。
+      probe.render(
+        frame({ content: PARAGRAPH, reasoningBatch: 4, selection: true }),
+      );
+
+      const rebuilt = reasoningBodyOf(probe.thread);
+      expect(rebuilt, "材料条出现后思考过程正文没有换节点").to.not.equal(body);
+      expect(
+        distanceToBottom(rebuilt),
+        `全量重建把用户正读的思考框拽回了底部：${reasoningMeasure(rebuilt)}`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+      const backToLatest = backToLatestOf();
+      expect(backToLatest.hidden, "重建后回到最新被藏掉了").to.equal(false);
+      const threadScrollTop = probe.thread.scrollTop;
+
+      probe.render(
+        frame({
+          content: `${PARAGRAPH}\n\n${PARAGRAPH}\n\n${PARAGRAPH}`,
+          reasoningBatch: 6,
+          selection: true,
+        }),
+      );
+
+      expect(
+        Math.abs(probe.thread.scrollTop - threadScrollTop),
+        `重建后新片段把对话区拽走了：scrollTop ${threadScrollTop} → ${probe.thread.scrollTop}`,
+      ).to.be.at.most(0.5);
+      expect(
+        distanceToBottom(probe.thread),
+        `重建后新片段把对话区拽到底：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+      expect(
+        distanceToBottom(rebuilt),
+        `重建后新片段把思考框拽回了底部：${reasoningMeasure(rebuilt)}`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+    });
+  });
+
   describe("结构变化时全量重建", function () {
     let probe: Probe;
 
