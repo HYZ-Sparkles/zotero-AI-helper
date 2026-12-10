@@ -22,6 +22,14 @@
 - **守卫**：`test/e2e/readerPane.test.ts`（打开真实阅读器，量 section 与输入区高度）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
+## 自定义 section 的宽度被内容撑开
+
+- **症状**：回答里出现列数很多的长表格后，侧边栏连同输入区整体比上下文面板宽，右侧被裁掉、也滚不到；拖动上下文面板的宽度后恢复，直到下一次宽内容出现。
+- **证据**：真机量测（10.0.10 + 真 PDF 阅读器，上下文面板内宽 320）：表格单元格是 `white-space: nowrap`，整表最小内容宽度 767px，这条最小内容宽度经 `.zah-md-scroll` → `.zah-answer-body` → `.zah-thread` → `.zah-sidebar` → `[data-type="body"]` → `collapsible-section` → `item-pane-custom-section` 一路作为最小内容宽度上抛，把 Zotero 的 `hbox#zotero-view-item-container`（行向 flex，`min-width: auto` ⇒ 自动最小尺寸就是内容最小宽度）顶到 783px，`#zotero-view-item` 与 section 随之跨轴拉伸到 783 / 767；`item-details` 因为显式 `min-width: 320px` 不跟着长，整条链就裁在上下文面板右缘。`overflow-x: hidden/auto` 与 `min-width: 0` 都不改变最小内容宽度的上抛——实测给 section 补 `min-width: 0`、`max-width: 100%` 或给 `.zah-answer-body` 补 `width: 100%` 都无效。
+- **规避**：`.zah-section` 加 `contain: inline-size`（`addon/content/sidebar/base.css`）：inline 轴尺寸不再取决于内容，宽度只由 Zotero 的跨轴拉伸决定，宽表格的滚动落回 `.zah-md-scroll` 自己（上下文面板内宽 320 时 clientWidth 272 / scrollWidth 767）。
+- **守卫**：`test/e2e/sidebar-width.test.ts`（真阅读器、上下文面板内宽 320 与 372 两档、真流式宽表：section / `.zah-sidebar` / `.zah-composer` 右侧不越界、`.zah-thread` 无横向溢出、`.zah-md-scroll` 出现内部横向滚动）；`test/unit/sectionLayout.test.ts` 锁这条声明还在。
+- **版本**：本地与 CI 同版本（10.0.10）复现；`master` 上量到同一组数字，属既有缺陷，不是某次改动引入。
+
 ## 插件沙箱缺失的 Web 全局
 
 - **症状**：`new AbortController()` 抛 `ReferenceError`；`send()` 是 async 函数，抛错变成未处理的 promise rejection——「点发送完全没反应、输入草稿还在、日志里只有一行 ReferenceError」。
