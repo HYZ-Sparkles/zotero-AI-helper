@@ -80,6 +80,9 @@ const PARAGRAPH =
 /** 历史轮：把对话区撑到真的溢出，滚动位置才可观测。 */
 const HISTORY_ROUNDS = 5;
 
+/** 末轮长回答：正文够长，上翻到正文中段时思考过程条已经滚出视口。 */
+const LONG_ANSWER = Array.from({ length: 8 }, () => PARAGRAPH).join("\n\n");
+
 function profilesOf(showReasoning = true): ProfilesDocument {
   return {
     schemaVersion: PROFILES_SCHEMA_VERSION,
@@ -253,6 +256,20 @@ function reasoningMeasure(body: HTMLElement): string {
   } clientHeight=${body.clientHeight} 距底=${Math.round(
     distanceToBottom(body),
   )}px`;
+}
+
+/** 收尾位移的锚点：用户正在读的末轮正文，重建会换节点，量的是它相对视口的屏幕纵坐标。 */
+function bodyTopOfLastAnswer(probe: Probe): number {
+  return answerBodyOf(lastAnswer(probe.thread)).getBoundingClientRect().top;
+}
+
+/** 视口里第一个可见的轮次块：用户正在读它时，收尾不该动它。 */
+function firstVisibleTurnTop(thread: HTMLElement): number {
+  const block = Array.from<HTMLElement>(
+    thread.querySelectorAll("[data-turn-id]"),
+  ).find((node) => node.getBoundingClientRect().top >= 0);
+  expect(block, "视口里没有可见的轮次块").to.exist;
+  return block!.getBoundingClientRect().top;
 }
 
 function firstTextNode(root: Node): Text {
@@ -616,6 +633,121 @@ describe("S2-1.1c 流式增量更新", function () {
       expect(answerBodyOf(answer).textContent, "重建后正文不对").to.contain(
         "完整回答",
       );
+    });
+
+    it("非跟随状态下收尾重建后视图停在原来读的位置", function () {
+      probe.render(frame({ content: LONG_ANSWER }));
+      expectScrollableProbe(probe);
+
+      probe.thread.dispatchEvent(
+        new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
+      );
+      probe.thread.scrollTop =
+        probe.thread.scrollHeight - probe.thread.clientHeight - 300;
+      probe.thread.dispatchEvent(new win.Event("scroll"));
+      const backToLatest = probe.thread.parentElement?.querySelector(
+        ".zah-back-to-latest",
+      ) as HTMLElement | null;
+      expect(backToLatest, "回到最新按钮缺失").to.exist;
+      expect(backToLatest!.hidden, "上翻后没有露出回到最新").to.equal(false);
+      expect(
+        distanceToBottom(probe.thread),
+        `上翻后距底不足阈值，量不到非跟随：距底 ${distanceToBottom(
+          probe.thread,
+        )}px`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+
+      const scrollTopBefore = probe.thread.scrollTop;
+      const topBefore = bodyTopOfLastAnswer(probe);
+      expect(
+        topBefore,
+        `末轮正文不在视口里，量不到收尾位移：top=${topBefore} clientHeight=${probe.thread.clientHeight}`,
+      ).to.be.within(0, probe.thread.clientHeight);
+
+      probe.render(frame({ content: LONG_ANSWER, status: "ok" }));
+
+      const measured = `末轮正文 top ${topBefore} → ${bodyTopOfLastAnswer(
+        probe,
+      )}，scrollTop ${scrollTopBefore} → ${probe.thread.scrollTop}，距底 ${Math.round(
+        distanceToBottom(probe.thread),
+      )}px`;
+      expect(
+        Math.abs(bodyTopOfLastAnswer(probe) - topBefore),
+        `收尾重建把用户读的正文拽走了：${measured}`,
+      ).to.be.at.most(0.5);
+      expect(
+        probe.thread.scrollTop,
+        `收尾重建没有按正文位移补偿滚动：${measured}`,
+      ).to.be.below(scrollTopBefore);
+      expect(
+        distanceToBottom(probe.thread),
+        `收尾后被拽到底：${measured}`,
+      ).to.be.above(FOLLOW_THRESHOLD_PX);
+      expect(backToLatest!.hidden, "收尾后回到最新被藏掉了").to.equal(false);
+    });
+
+    it("末轮正文不在视口时收尾重建保持数值位置，正在读的轮次不动", function () {
+      probe.render(frame({ content: LONG_ANSWER }));
+      expectScrollableProbe(probe);
+
+      probe.thread.dispatchEvent(
+        new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
+      );
+      probe.thread.scrollTop = 300;
+      probe.thread.dispatchEvent(new win.Event("scroll"));
+      expect(
+        probe.thread.scrollTop,
+        `对话区没滚到 300，量不到收尾前后的数值位置：max=${
+          probe.thread.scrollHeight - probe.thread.clientHeight
+        }`,
+      ).to.equal(300);
+      const backToLatest = probe.thread.parentElement?.querySelector(
+        ".zah-back-to-latest",
+      ) as HTMLElement | null;
+      expect(backToLatest, "回到最新按钮缺失").to.exist;
+      expect(backToLatest!.hidden, "上翻后没有露出回到最新").to.equal(false);
+      expect(
+        bodyTopOfLastAnswer(probe),
+        `末轮正文还在视口里，量不到「在读更早的轮次」：top=${bodyTopOfLastAnswer(
+          probe,
+        )} clientHeight=${probe.thread.clientHeight}`,
+      ).to.be.at.least(probe.thread.clientHeight);
+
+      const scrollTopBefore = probe.thread.scrollTop;
+      const topBefore = firstVisibleTurnTop(probe.thread);
+
+      probe.render(frame({ content: LONG_ANSWER, status: "ok" }));
+
+      const measured = `可见轮次块 top ${topBefore} → ${firstVisibleTurnTop(
+        probe.thread,
+      )}，scrollTop ${scrollTopBefore} → ${probe.thread.scrollTop}`;
+      expect(
+        probe.thread.scrollTop,
+        `收尾重建把数值位置改了：${measured}`,
+      ).to.equal(scrollTopBefore);
+      expect(
+        Math.abs(firstVisibleTurnTop(probe.thread) - topBefore),
+        `收尾重建把用户读的内容拽走了：${measured}`,
+      ).to.be.at.most(0.5);
+    });
+
+    it("跟随状态下收尾重建后仍停在底部", function () {
+      probe.render(frame({ content: PARAGRAPH }));
+      expectScrollableProbe(probe);
+      expect(
+        distanceToBottom(probe.thread),
+        `首帧没有贴底：距底 ${distanceToBottom(probe.thread)}px`,
+      ).to.be.at.most(1);
+
+      probe.render(frame({ content: PARAGRAPH, status: "ok" }));
+
+      expectScrollableProbe(probe);
+      expect(
+        distanceToBottom(probe.thread),
+        `收尾重建后不再贴底：距底 ${Math.round(
+          distanceToBottom(probe.thread),
+        )}px`,
+      ).to.be.at.most(1);
     });
 
     it("流式变为已停止时重建：出现页脚、思考过程标为已停止", function () {

@@ -225,6 +225,46 @@ function followReasoning(body: HTMLElement): void {
   }
 }
 
+/** 重建前后的滚动锚点：末轮正文在视口里时按它的屏幕位置，否则退回数值 scrollTop。 */
+interface ScrollAnchor {
+  scrollTop: number;
+  body: { selector: string; top: number } | null;
+}
+
+/** 收尾重建里唯一改高度的是思考过程条按既有规则收起，而正文是用户流式中在读的内容。 */
+function captureAnchor(root: HTMLElement): ScrollAnchor {
+  const scrollTop = root.scrollTop;
+  const answer = root.lastElementChild as HTMLElement | null;
+  const body = answer?.querySelector<HTMLElement>(".zah-answer-body");
+  const bodyRect = body?.getBoundingClientRect();
+  const threadRect = root.getBoundingClientRect();
+  const visible =
+    !!bodyRect &&
+    bodyRect.bottom > threadRect.top &&
+    bodyRect.top < threadRect.bottom;
+  if (!answer || !bodyRect || !visible) {
+    return { scrollTop, body: null };
+  }
+  return {
+    scrollTop,
+    body: {
+      selector: `.zah-answer[data-turn-id="${answer.dataset.turnId}"] .zah-answer-body`,
+      top: bodyRect.top,
+    },
+  };
+}
+
+function restoreAnchor(root: HTMLElement, anchor: ScrollAnchor): void {
+  const node = anchor.body
+    ? root.querySelector<HTMLElement>(anchor.body.selector)
+    : null;
+  if (!anchor.body || !node) {
+    root.scrollTop = anchor.scrollTop;
+    return;
+  }
+  root.scrollTop += node.getBoundingClientRect().top - anchor.body.top;
+}
+
 /** 结构未变时只重写末轮正文与思考过程正文：容器节点不换，滚动位置与展开态才保住。 */
 function updateLastAnswer(
   doc: Document,
@@ -596,6 +636,7 @@ export function createThread(
         updateLastAnswer(doc, root, last, sanitize);
       }
     } else {
+      const anchor = following ? null : captureAnchor(root);
       root.replaceChildren();
       if (!state.turns.length) {
         root.append(renderEmpty(doc));
@@ -623,6 +664,9 @@ export function createThread(
         if (live) {
           followReasoning(live);
         }
+      }
+      if (anchor) {
+        restoreAnchor(root, anchor);
       }
     }
 
