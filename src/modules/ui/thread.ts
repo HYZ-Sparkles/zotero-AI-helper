@@ -212,6 +212,19 @@ function restoreSelection(
   );
 }
 
+/**
+ * 用户手动滚离底部的思考过程正文。只按距底距离记账：程序化的贴底滚动把距离归零，
+ * 下一次滚动事件自动把标记清掉，不需要手势标记。
+ */
+const reasoningLeftBottom = new WeakSet<Element>();
+
+/** 流式中贴底跟最新推理；用户上翻过的那个正文框保持原位。 */
+function followReasoning(body: HTMLElement): void {
+  if (!reasoningLeftBottom.has(body)) {
+    body.scrollTop = body.scrollHeight;
+  }
+}
+
 /** 结构未变时只重写末轮正文与思考过程正文：容器节点不换，滚动位置与展开态才保住。 */
 function updateLastAnswer(
   doc: Document,
@@ -223,9 +236,10 @@ function updateLastAnswer(
   if (!answer?.classList.contains("zah-answer")) {
     return;
   }
-  const reasoning = answer.querySelector(".zah-reasoning-body");
+  const reasoning = answer.querySelector<HTMLElement>(".zah-reasoning-body");
   if (reasoning && turn.reasoning) {
     reasoning.textContent = turn.reasoning.text;
+    followReasoning(reasoning);
   }
   const body = answer.querySelector(".zah-answer-body");
   if (!body) {
@@ -359,6 +373,13 @@ function renderReasoning(
   const body = doc.createElement("div");
   body.className = "zah-reasoning-body";
   body.textContent = view.text;
+  body.addEventListener("scroll", () => {
+    if (distanceToBottom(body) >= FOLLOW_THRESHOLD_PX) {
+      reasoningLeftBottom.add(body);
+    } else {
+      reasoningLeftBottom.delete(body);
+    }
+  });
 
   const apply = (expanded: boolean) => {
     label.setAttribute("aria-expanded", String(expanded));
@@ -595,6 +616,13 @@ export function createThread(
                 ),
           );
         });
+        // 思考过程正文插入文档后才有布局，首帧的贴底只能放在这里。
+        const live = root.querySelector<HTMLElement>(
+          ".zah-reasoning-live .zah-reasoning-body",
+        );
+        if (live) {
+          followReasoning(live);
+        }
       }
     }
 

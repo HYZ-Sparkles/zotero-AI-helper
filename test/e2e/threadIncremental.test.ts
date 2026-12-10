@@ -38,7 +38,7 @@ import type { SidebarState } from "../../src/modules/ui/state";
 import { emptyDraft } from "../../src/modules/draft/draft";
 import { deriveSidebarState } from "../../src/modules/ui/state";
 import { mountSidebar, type SidebarHandle } from "../../src/modules/ui/sidebar";
-import { createThread } from "../../src/modules/ui/thread";
+import { createThread, FOLLOW_THRESHOLD_PX } from "../../src/modules/ui/thread";
 import {
   CHAIN_SLOW_CHUNKS,
   CHAIN_SLOW_MARKER,
@@ -246,6 +246,15 @@ function distanceToBottom(element: HTMLElement): number {
   return element.scrollHeight - element.scrollTop - element.clientHeight;
 }
 
+/** 思考过程正文的贴底断言口径：距底 ≤ 1px。 */
+function reasoningMeasure(body: HTMLElement): string {
+  return `思考过程正文 scrollTop=${Math.round(body.scrollTop)} scrollHeight=${
+    body.scrollHeight
+  } clientHeight=${body.clientHeight} 距底=${Math.round(
+    distanceToBottom(body),
+  )}px`;
+}
+
 function firstTextNode(root: Node): Text {
   const walker = (root.ownerDocument as Document).createTreeWalker(root, 4);
   const node = walker.nextNode();
@@ -330,6 +339,8 @@ describe("S2-1.1c 流式增量更新", function () {
         body.scrollTop,
         `思考正文没滚到 60，量不到保留：max=${body.scrollHeight - body.clientHeight}`,
       ).to.equal(60);
+      // 平台为程序化滚动补发的 scroll 事件是异步的，探针同步补一次，让思考过程正文框记下「已离开底部」。
+      body.dispatchEvent(new win.Event("scroll"));
 
       probe.render(frame({ reasoningBatch: 4 }));
 
@@ -455,6 +466,90 @@ describe("S2-1.1c 流式增量更新", function () {
       expect(backToLatest!.hidden, "增量更新后回到最新按钮被藏掉了").to.equal(
         false,
       );
+    });
+  });
+
+  describe("思考过程条跟随最新", function () {
+    let probe: Probe;
+
+    beforeEach(function () {
+      probe = mountProbe(win);
+    });
+
+    afterEach(function () {
+      probe.remove();
+    });
+
+    it("思考过程内容超过折叠区后贴底，继续增长仍在底", function () {
+      probe.render(frame({ reasoningBatch: 1 }));
+      const body = reasoningBodyOf(probe.thread);
+      expect(
+        body.scrollHeight,
+        `思考正文没超过折叠区高度，量不到跟随：scrollHeight=${body.scrollHeight} clientHeight=${body.clientHeight}`,
+      ).to.be.above(body.clientHeight + FOLLOW_THRESHOLD_PX);
+      expect(
+        distanceToBottom(body),
+        `首帧没有贴底：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+      const firstScrollTop = body.scrollTop;
+
+      probe.render(frame({ reasoningBatch: 4 }));
+
+      expect(body.textContent, "思考正文没有更新到最新片段").to.equal(
+        reasoningText(4),
+      );
+      expect(
+        body.scrollTop,
+        `内容增长后没有跟着往下走：${reasoningMeasure(body)}`,
+      ).to.be.above(firstScrollTop);
+      expect(
+        distanceToBottom(body),
+        `内容增长后不再贴底：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+    });
+
+    it("用户上翻后不再跟随，滚回底部后恢复", function () {
+      probe.render(frame({ reasoningBatch: 1 }));
+      const body = reasoningBodyOf(probe.thread);
+      expect(
+        body.scrollHeight,
+        `思考正文没超过折叠区高度，量不到跟随：scrollHeight=${body.scrollHeight} clientHeight=${body.clientHeight}`,
+      ).to.be.above(body.clientHeight + FOLLOW_THRESHOLD_PX);
+
+      // 探针挂在视口外（left:-2000px），可信滚轮打不到它；上翻用滚轮事件加真 scroll 事件表达。
+      body.dispatchEvent(
+        new win.WheelEvent("wheel", { bubbles: true, deltaY: -240 }),
+      );
+      body.scrollTop = 0;
+      body.dispatchEvent(new win.Event("scroll"));
+      expect(
+        distanceToBottom(body),
+        `上翻后距底不足阈值，量不到「已离开底部」：${reasoningMeasure(body)}`,
+      ).to.be.at.least(FOLLOW_THRESHOLD_PX);
+
+      probe.render(frame({ reasoningBatch: 4 }));
+
+      expect(body.textContent, "思考正文没有更新到最新片段").to.equal(
+        reasoningText(4),
+      );
+      expect(
+        body.scrollTop,
+        `用户上翻后新片段把思考框拽走了：${reasoningMeasure(body)}`,
+      ).to.equal(0);
+
+      body.scrollTop = body.scrollHeight;
+      body.dispatchEvent(new win.Event("scroll"));
+      expect(
+        distanceToBottom(body),
+        `滚回底部后没有恢复跟随：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
+
+      probe.render(frame({ reasoningBatch: 6 }));
+
+      expect(
+        distanceToBottom(body),
+        `滚回底部后新片段不再跟随：${reasoningMeasure(body)}`,
+      ).to.be.at.most(1);
     });
   });
 
