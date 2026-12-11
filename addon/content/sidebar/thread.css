@@ -31,7 +31,7 @@
 .zah-back-to-latest {
   position: absolute;
   left: 50%;
-  bottom: var(--zah-sp-2);
+  bottom: calc(100% + var(--zah-sp-2));
   display: inline-flex;
   align-items: center;
   gap: var(--zah-sp-1);

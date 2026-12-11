@@ -116,22 +116,19 @@ function mountProbe(win: any, width: number): Probe {
   const host = createSidebarHost(doc, { unstyled: true });
   host.style.cssText = `position:fixed;top:0;left:-${width + 200}px;width:${width}px;height:600px;display:flex;flex-direction:column;`;
 
-  const wrap = doc.createElement("div");
-  wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
-  wrap.append(thread);
 
   const composer = doc.createElement("div");
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
 
-  host.append(wrap, composer);
+  host.append(thread, composer);
   doc.documentElement!.append(host);
 
   let sends = 0;
-  const renderThread = createThread(thread);
+  const renderThread = createThread(thread, { backToLatestAnchor: composer });
   const renderComposer = createComposer(composer, {
     onDraft() {},
     onSend() {
@@ -455,7 +452,7 @@ describe("S2-9.3 / 9.5 侧边栏布局与键盘", function () {
       probe.thread.scrollTop = 0;
       probe.thread.dispatchEvent(new win.Event("scroll"));
 
-      const backToLatest = probe.thread.parentElement?.querySelector(
+      const backToLatest = probe.composer.querySelector(
         ".zah-back-to-latest",
       ) as HTMLButtonElement | null;
       expect(backToLatest, "回到最新按钮缺失").to.exist;

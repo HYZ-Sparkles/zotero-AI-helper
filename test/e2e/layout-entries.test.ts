@@ -425,13 +425,12 @@ describe("S2-9 / 6 布局与入口", function () {
       const panel = await openReaderPanel("三段布局贴底探针");
       const section = panel.section;
       const sidebar = section.querySelector<HTMLElement>(".zah-sidebar");
-      const wrap = sidebar?.querySelector<HTMLElement>(".zah-thread-wrap");
       const thread = sidebar?.querySelector<HTMLElement>(".zah-thread");
       const composer = composerOf(section);
       const textarea = textareaOf(section);
       expect(
-        sidebar && wrap && thread && composer && textarea,
-        "三段布局缺节点：侧边栏 / 对话区包裹 / 对话区 / 输入区",
+        sidebar && thread && composer && textarea,
+        "三段布局缺节点：侧边栏 / 对话区 / 输入区",
       ).to.exist;
 
       // 环境对齐（每条都必须能失败）：标准模式、Zotero 基础样式表已载入、上方原生 section 压过上下文面板。
@@ -500,7 +499,6 @@ describe("S2-9 / 6 布局与入口", function () {
           label,
           section: box(section),
           sidebar: box(sidebar!),
-          wrap: box(wrap!),
           thread: {
             box: box(thread!),
             scrollHeight: thread!.scrollHeight,
@@ -520,7 +518,7 @@ describe("S2-9 / 6 布局与入口", function () {
           `${label}：输入区底边离开了侧边栏底边 ${value}`,
         ).to.be.at.most(1);
         expect(
-          Math.abs(box(composer).top - box(wrap!).bottom),
+          Math.abs(box(composer).top - box(thread!).bottom),
           `${label}：输入区与对话区之间出现缝隙或重叠 ${value}`,
         ).to.be.at.most(1);
       };

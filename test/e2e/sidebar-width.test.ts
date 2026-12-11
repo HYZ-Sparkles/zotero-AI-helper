@@ -245,7 +245,7 @@ describe("S2-9.6 含长表格的回答不把上下文面板撑宽", function () 
     );
     section = await waitFor(() => {
       const host = itemDetails.querySelector<HTMLElement>(
-        "item-pane-custom-section.zah-section",
+        "item-pane-custom-section:has(.zah-sidebar)",
       );
       return host?.querySelector(".zah-sidebar textarea") ? host : null;
     }, "AI Helper section 与输入区");

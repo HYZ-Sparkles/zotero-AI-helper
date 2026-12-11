@@ -199,16 +199,13 @@ function mountProbe(win: any): Probe {
   const host = createSidebarHost(doc, { unstyled: true });
   host.style.cssText =
     "position:fixed;top:0;left:-2000px;width:372px;height:600px;display:flex;flex-direction:column;";
-  const wrap = doc.createElement("div");
-  wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
-  wrap.append(thread);
-  host.append(wrap);
+  host.append(thread);
   doc.documentElement!.append(host);
 
-  const renderThread = createThread(thread);
+  const renderThread = createThread(thread, { backToLatestAnchor: host });
   return {
     host,
     thread,
@@ -1269,16 +1266,13 @@ describe("S2-1.1c 流式增量更新", function () {
 
     function mountBody(): HTMLElement {
       const host = createSidebarHost(doc);
-      const wrap = doc.createElement("div");
-      wrap.className = "zah-thread-wrap";
       const thread = doc.createElement("div");
       thread.className = "zah-thread";
       thread.setAttribute("data-zah", "thread");
-      wrap.append(thread);
       const composer = doc.createElement("div");
       composer.className = "zah-composer";
       composer.setAttribute("data-zah", "composer");
-      host.append(wrap, composer);
+      host.append(thread, composer);
       doc.documentElement!.append(host);
       return host;
     }

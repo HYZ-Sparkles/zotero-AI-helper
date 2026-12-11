@@ -168,19 +168,16 @@ function mountProbe(win: any): Probe {
   const host = createSidebarHost(doc, { unstyled: true });
   host.style.cssText =
     "position:fixed;top:0;left:-2000px;width:372px;height:600px;display:flex;flex-direction:column;";
-  const wrap = doc.createElement("div");
-  wrap.className = "zah-thread-wrap";
   const thread = doc.createElement("div");
   thread.className = "zah-thread";
   thread.setAttribute("data-zah", "thread");
-  wrap.append(thread);
   const composer = doc.createElement("div");
   composer.className = "zah-composer";
   composer.setAttribute("data-zah", "composer");
-  host.append(wrap, composer);
+  host.append(thread, composer);
   doc.documentElement!.append(host);
 
-  const renderThread = createThread(thread);
+  const renderThread = createThread(thread, { backToLatestAnchor: composer });
   const renderComposer = createComposer(composer, {
     onDraft() {},
     onSend() {},

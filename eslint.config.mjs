@@ -9,6 +9,7 @@ import zotero from "@zotero-plugin/eslint-config";
  */
 const SANDBOX_MISSING_GLOBALS = [
   "AbortController",
+  "ResizeObserver",
   "AbortSignal",
   "console",
   "document",
