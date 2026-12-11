@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderAnswerHtml } from "../../src/modules/ui/markdown";
 import {
   answerErrorHints,
+  followAfterUserScroll,
   PARAMETER_HINT,
   scrollAffordance,
 } from "../../src/modules/ui/thread";
@@ -117,5 +118,30 @@ describe("S2-9.5 对话区跟随判定", () => {
       following: false,
       showBackToLatest: true,
     });
+  });
+});
+
+describe("S2-9.5 用户滚动后的跟随决定", () => {
+  it("scrollTop 变小就停止跟随，不看上翻幅度", () => {
+    expect(followAfterUserScroll(800, 780, 20)).toBe("stop");
+    expect(followAfterUserScroll(800, 700, 100)).toBe("stop");
+    expect(followAfterUserScroll(800, 799, 1)).toBe("stop");
+  });
+
+  it("往下滚且距底不到阈值时恢复跟随", () => {
+    expect(followAfterUserScroll(700, 800, 0)).toBe("follow");
+    expect(followAfterUserScroll(700, 770, 30)).toBe("follow");
+    expect(followAfterUserScroll(700, 752, 48)).toBe("follow");
+  });
+
+  it("往下滚但距底仍超过阈值时保持原状态", () => {
+    expect(followAfterUserScroll(700, 720, 49)).toBe("keep");
+    expect(followAfterUserScroll(700, 720, 900)).toBe("keep");
+  });
+
+  it("没有位移的滚动事件（程序化滚动的重复事件）不改状态", () => {
+    expect(followAfterUserScroll(800, 800, 0)).toBe("keep");
+    expect(followAfterUserScroll(800, 800, 20)).toBe("keep");
+    expect(followAfterUserScroll(800, 800, 900)).toBe("keep");
   });
 });

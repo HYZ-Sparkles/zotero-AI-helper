@@ -1,3 +1,8 @@
+/* 见 docs/agents/zotero-host-constraints.md「自定义 section 的宽度被内容撑开」。 */
+item-pane-custom-section:has(.zah-sidebar) {
+  contain: inline-size;
+}
+
 /* 收掉 section 的上下内边距，固定高度才落在面板可视高之内；锚点与依据见 docs/agents/zotero-host-constraints.md「Reader 上下文面板的 section 高度」。 */
 item-pane-custom-section > collapsible-section:has(.zah-sidebar) {
   padding-block: 0;
@@ -36,6 +41,7 @@ item-pane-custom-section > collapsible-section:has(.zah-sidebar) {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--zah-border) transparent;
+  scrollbar-gutter: stable;
 }
 
 .zah-thread > * {

@@ -44,6 +44,7 @@ import type {
   AnswerTurn,
   Conversation,
   ConversationDocument,
+  FullTextEntry,
   ImageEntry,
 } from "./schema";
 import {
@@ -112,6 +113,8 @@ export interface AttachmentConversationsState {
   unknownCommand: string | null;
   /** 已落盘的图片条目，与输入草稿里的条目合并后的索引。 */
   images: Record<string, ImageEntry>;
+  /** 文档里已缓存的全文，按全文指纹索引：轮次只存指纹，正文由它取回。 */
+  fullTexts: Record<string, FullTextEntry>;
 }
 
 export interface ConversationsOverview {
@@ -331,6 +334,7 @@ export async function openAttachmentConversations(
       notice,
       unknownCommand,
       images: imageIndex().images,
+      fullTexts: document.fullTexts ?? {},
     };
   }
 

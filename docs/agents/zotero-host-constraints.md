@@ -22,6 +22,14 @@
 - **守卫**：`test/e2e/readerPane.test.ts`（打开真实阅读器，量 section 与输入区高度）。
 - **版本**：本地与 CI 同版本复现（`test:e2e` 跑同一用例）。
 
+## 自定义 section 的宽度被内容撑开
+
+- **症状**：回答里出现列数很多的长表格后，侧边栏连同输入区整体比上下文面板宽，右侧被裁掉、也滚不到；拖动上下文面板的宽度后恢复，直到下一次宽内容出现。
+- **证据**：真机量测（10.0.10 + 真 PDF 阅读器，上下文面板内宽 320）：表格单元格是 `white-space: nowrap`，整表最小内容宽度 767px，这条最小内容宽度经 `.zah-md-scroll` → `.zah-answer-body` → `.zah-thread` → `.zah-sidebar` → `[data-type="body"]` → `collapsible-section` → `item-pane-custom-section` 一路作为最小内容宽度上抛，把 Zotero 的 `hbox#zotero-view-item-container`（行向 flex，`min-width: auto` ⇒ 自动最小尺寸就是内容最小宽度）顶到 783px，`#zotero-view-item` 与 section 随之跨轴拉伸到 783 / 767；`item-details` 因为显式 `min-width: 320px` 不跟着长，整条链就裁在上下文面板右缘。`overflow-x: hidden/auto` 与 `min-width: 0` 都不改变最小内容宽度的上抛——实测给 section 补 `min-width: 0`、`max-width: 100%` 或给 `.zah-answer-body` 补 `width: 100%` 都无效。
+- **规避**：`item-pane-custom-section:has(.zah-sidebar)` 加 `contain: inline-size`（`addon/content/sidebar/base.css`）：inline 轴尺寸不再取决于内容，宽度只由 Zotero 的跨轴拉伸决定，宽表格的滚动落回 `.zah-md-scroll` 自己（上下文面板内宽 320 时 clientWidth 272 / scrollWidth 767）。锚在插件自己的根元素上，与同文件收 `padding-block` 的规则同一套选择器：section 上没有插件自己的 class。
+- **守卫**：`test/e2e/sidebar-width.test.ts`（真阅读器、上下文面板内宽 320 与 372 两档、真流式宽表：section / `.zah-sidebar` / `.zah-composer` 右侧不越界、`.zah-thread` 无横向溢出、`.zah-md-scroll` 出现内部横向滚动）。
+- **版本**：本地与 CI 同版本（10.0.10）复现；`master` 上量到同一组数字，属既有缺陷，不是某次改动引入。
+
 ## 第一个阅读器 tab 的量高早于上下文面板布局
 
 - **症状**：侧边栏只有半屏（247px），切 tab 也不自愈。
@@ -81,8 +89,8 @@
 ## 平滑滚动与 reduced-motion
 
 - **症状**：本地与 CI 对同一条「回到最新」用例给出不同的帧序列；CI 上即使把 `ui.prefersReducedMotion` 强制成 2（无偏好），点一下也第一帧就到到底。
-- **证据**（windows-latest 与本地同为 10.0.10）：`ui.prefersReducedMotion` 的 0 / 1 / 2 分别对应「跟随系统」/「强制 reduce」/「强制无偏好」，但**是否真的做平滑动画**由平台另判——CI runner 关掉了系统动画，Gecko 直接跳到目标位置；本地开着系统动画才有中间帧。另：CI runner 的系统设置本身就是 reduce，所以拿「系统默认值」当基线在 CI 上必红。
-- **规避**：`test/e2e/inputEvents.test.ts` 的 reduced-motion 用例显式写 `ui.prefersReducedMotion=2` 建基线、`=1` 验证，结束时还原原值；平滑性只锁「向平台请求了什么」（记录 `scrollTo` 的参数为 `{ top: scrollHeight, behavior: "smooth" }`）与「reduce 下第一帧就到到底」、过渡时长归零，不锁帧序列。
+- **证据**（windows-latest 与本地同为 10.0.10）：`ui.prefersReducedMotion` 的 0 / 1 / 2 分别对应「跟随系统」/「强制 reduce」/「强制无偏好」，但**是否真的做平滑动画**由平台另判——CI runner 关掉了系统动画，Gecko 直接跳到目标位置；本地开着系统动画才有中间帧。另：CI runner 的系统设置本身就是 reduce，所以拿「系统默认值」当基线在 CI 上必红。还有一条时序坑：写 pref 之后 `matchMedia(...).matches` 与 `getComputedStyle` 拿到的 `--zah-dur-fast` / `transition-duration` **不在同一个刷新 tick 翻转**，媒体查询先翻（实测 13–21ms；事件循环被 120ms 长任务占住时 145–155ms），样式重算要等下一次刷新（默认帧率下同 tick 内跟上，差 0.03–0.5ms；把 `layout.frame_rate` 降到 1 后复现出 matchMedia 已在 30.8ms 翻而 `--zah-dur-fast` 仍是 120ms、`transition-duration` 仍是 `0.12s, 0.12s`，同一帧率下计算值直到 671–1022ms 的刷新才翻）。这中间读计算值救不回来——读只 flush **已挂起**的重算（`offsetHeight` + `getBoundingClientRect` + 重读仍为旧值），CI 上那次偶发红就是 matchMedia 翻了而样式重算还没到，窗口超过了用例的 20ms 轮询间隔。
+- **规避**：`test/e2e/inputEvents.test.ts` 的 reduced-motion 用例显式写 `ui.prefersReducedMotion=2` 建基线、`=1` 验证，结束时还原原值；平滑性只锁「向平台请求了什么」（记录 `scrollTo` 的参数为 `{ top: scrollHeight, behavior: "smooth" }`）与「reduce 下第一帧就到到底」、过渡时长归零，不锁帧序列。断言过渡时长前先轮询到计算值真的翻到目标状态（`waitForDurations`），不只等 `matchMedia`。
 - **守卫**：`test/e2e/inputEvents.test.ts` 的 `S2-9.5` 用例（改 `behavior` 为 `auto` 立刻红）。
 - **版本**：本地（开系统动画）与 CI（关系统动画）都跑同一用例，两侧断言一致。
 
@@ -93,3 +101,11 @@
 - **规避**：`fullTextCache.ts#pdfDocumentOfReader` 先取 `_iframeWindow`，再取 `_internalReader._primaryView._iframeWindow`；页对象用 `wrappedJSObject` 解包，由同一函数包一层 `getTextContent`（`pageText.ts` / `extractFullText` / 缓存 / 开关零改动）。两个入口都委托它：`readerPdfDocument(win)` 从主窗口当前阅读器 tab 拿 reader 再转交，划选入口 `selectionEntry.ts` 直接传自己手里的 reader。首分支（`_iframeWindow`）是 Zotero API 的回退路径，当前版本走 `_primaryView`。
 - **守卫**：`test/e2e/fulltextReader.test.ts`（真实阅读器上三条：标记句回答、页文本提取计数、纯图片页拒绝）与 `test/e2e/selectionChain.test.ts`（划选复用同一实现：annotation 的页码与矩形都从内层 `pdfDocument` 的页文本项里取）。
 - **版本**：本地与 CI 同版本（10.0.10）复现。
+
+## Zotero 主窗口的 button 高度
+
+- **症状**：回答块顶部的材料条（`.zah-materials-toggle` 是 `<button>`）折叠态比同款思考过程条高出一截，两条并排时上沿对不齐。
+- **证据**：10.0.10 `app/omni.ja` `chrome/content/zotero-platform/win/zotero.css`（压缩成 2 行，规则在第 1 行内，按选择器搜）：`:is(button:where(:not(.btn,[type=checkbox],[type=radio])),input:where([type=button],[type=submit])){height:28px;…;padding:4px 11px 6px 11px}`——主窗口文档里所有普通 `<button>` 一律 28px 高。侧边栏样式表由 `ui/sidebar.ts#ensureSidebarStyles` 挂到 `body.ownerDocument.documentElement`，和 Zotero 自己的规则同一个 chrome 文档，`<button>` 直接吃到它。`unix` 变体没有这条规则（macOS / Linux 未验证）。
+- **规避**：`.zah-materials-toggle` 显式写 `height: auto`（`addon/content/sidebar/thread.css`）；思考过程条的标签是 `<div role="button">`，不吃这条规则。
+- **守卫**：`test/e2e/reasoning.test.ts`「折叠态的思考过程条与选中文字条是同一个盒子」断言两条折叠条的高度差 ≤ 0.6px（同一条用例另断言折叠高 ≤ 28px）——去掉 `height: auto` 后按钮取 28px、再加上下内距与边框共 38px，与思考过程条的 26.8px 差 11.2px，立刻红。
+- **版本**：本地与 CI 同版本（10.0.10）复现（`test:e2e` 跑同一用例）。

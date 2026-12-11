@@ -27,6 +27,9 @@ import {
   REASONING_ROUTES,
   SELECTION_CHUNK_DELAY_MS,
   SELECTION_ROUTE_PREFIX,
+  WIDE_CHUNK_DELAY_MS,
+  WIDE_ROUTE_PREFIX,
+  WIDE_TABLE_CHUNKS,
   chainAnswerText,
   imeAnswerText,
   selectionAnswerChunks,
@@ -374,6 +377,20 @@ function startAnswerServer(onError) {
         setTimeout(
           () => finishStream(response),
           SELECTION_CHUNK_DELAY_MS * (chunks.length + 1),
+        );
+        return;
+      }
+      // 侧边栏宽度用例：分块推一张列数很多的长表格，留出「表格已上屏、回答未结束」的窗口。
+      if (request.url.includes(WIDE_ROUTE_PREFIX)) {
+        WIDE_TABLE_CHUNKS.forEach((content, index) => {
+          setTimeout(
+            () => writeLive(response, sseAnswerChunk(content)),
+            WIDE_CHUNK_DELAY_MS * (index + 1),
+          );
+        });
+        setTimeout(
+          () => finishStream(response),
+          WIDE_CHUNK_DELAY_MS * (WIDE_TABLE_CHUNKS.length + 1),
         );
         return;
       }
