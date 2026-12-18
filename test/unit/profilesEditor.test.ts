@@ -15,8 +15,8 @@ import {
 
 const DEEPSEEK_URL = "https://api.deepseek.com/v1";
 const DEEPSEEK = BUILT_IN_PROVIDERS[0];
-const KIMI = BUILT_IN_PROVIDERS.find((provider) =>
-  provider.baseURL.includes("moonshot"),
+const GLM_CODING = BUILT_IN_PROVIDERS.find((provider) =>
+  provider.baseURL.includes("/coding/"),
 )!;
 
 function newEdit(
@@ -73,7 +73,7 @@ describe("S2-7.1 编辑的未保存修改与脏判定", () => {
       true,
     );
     expect(
-      profileEditIsDirty({ ...edit, baseURL: KIMI.baseURL }, profile),
+      profileEditIsDirty({ ...edit, baseURL: GLM_CODING.baseURL }, profile),
     ).toBe(true);
   });
 
@@ -121,9 +121,9 @@ describe("S2-7.1 内置服务商与地址联动", () => {
 
   it("手改地址恰好匹配另一个内置服务商（允许尾斜杠）时，标记跟随而地址保留原文", () => {
     const edit = applyBuiltInProvider(newProfileEdit(), DEEPSEEK);
-    const edited = addressEdited(edit, `${KIMI.baseURL}/`);
-    expect(edited.baseURL).toBe(`${KIMI.baseURL}/`);
-    expect(edited.builtInProviderBaseURL).toBe(KIMI.baseURL);
+    const edited = addressEdited(edit, `${GLM_CODING.baseURL}/`);
+    expect(edited.baseURL).toBe(`${GLM_CODING.baseURL}/`);
+    expect(edited.builtInProviderBaseURL).toBe(GLM_CODING.baseURL);
   });
 });
 
@@ -145,7 +145,7 @@ describe("S2-7.2 保存后是否自动拉取", () => {
     expect(editProfileChanged(edit, profile)).toBe(false);
     expect(editProfileChanged({ ...edit, name: "改名" }, profile)).toBe(false);
     expect(
-      editProfileChanged({ ...edit, baseURL: KIMI.baseURL }, profile),
+      editProfileChanged({ ...edit, baseURL: GLM_CODING.baseURL }, profile),
     ).toBe(true);
     expect(
       editProfileChanged(

@@ -892,15 +892,15 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
 
     const name = nameInput(profileSlot());
     setValue(name, "手写名称");
-    const kimi = selectOptions(provider).find((option) =>
-      (option.textContent ?? "").includes("Kimi"),
+    const preset = selectOptions(provider).find((option) =>
+      (option.textContent ?? "").includes("MiniMax"),
     )!;
-    setValue(provider, kimi.value);
-    expect(address.value, "选服务商应填入地址").to.equal(kimi.value);
+    setValue(provider, preset.value);
+    expect(address.value, "选服务商应填入地址").to.equal(preset.value);
     expect(name.value, "已手改的名称不应被内置服务商覆盖").to.equal("手写名称");
-    expect(provider.value).to.equal(kimi.value);
+    expect(provider.value).to.equal(preset.value);
 
-    setValue(address, `${kimi.value}/proxy`);
+    setValue(address, `${preset.value}/proxy`);
     expect(provider.value, "手改地址应自动切为自定义").to.equal("__custom__");
     expect(
       fieldValue(profileSlot(), "接口地址"),
