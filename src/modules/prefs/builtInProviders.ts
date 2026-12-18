@@ -2,6 +2,8 @@
 export interface BuiltInProvider {
   name: string;
   baseURL: string;
+  /** 同一供应商的其它接口地址：匹配层认，但不进内置服务商下拉。 */
+  aliases?: string[];
   suggestedName: string;
   needsProxy?: boolean;
 }
@@ -15,36 +17,20 @@ export const BUILT_IN_PROVIDERS: readonly BuiltInProvider[] = [
     suggestedName: "DeepSeek 官方",
   },
   {
-    name: "Kimi 官方 — api.moonshot.cn",
-    baseURL: "https://api.moonshot.cn/v1",
-    suggestedName: "Kimi 官方",
-  },
-  {
     name: "智谱 GLM — open.bigmodel.cn",
     baseURL: "https://open.bigmodel.cn/api/paas/v4",
     suggestedName: "智谱 GLM",
   },
   {
-    name: "通义千问 — DashScope 兼容模式",
-    baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    suggestedName: "通义千问 DashScope",
+    name: "智谱 GLM Coding Plan — open.bigmodel.cn",
+    baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
+    suggestedName: "智谱 GLM Coding Plan",
   },
   {
-    name: "硅基流动 — api.siliconflow.cn",
-    baseURL: "https://api.siliconflow.cn/v1",
-    suggestedName: "硅基流动",
-  },
-  {
-    name: "OpenAI 官方 — api.openai.com",
-    baseURL: "https://api.openai.com/v1",
-    suggestedName: "OpenAI 官方",
-    needsProxy: true,
-  },
-  {
-    name: "OpenRouter — openrouter.ai",
-    baseURL: "https://openrouter.ai/api/v1",
-    suggestedName: "OpenRouter",
-    needsProxy: true,
+    name: "MiniMax — api.minimaxi.com",
+    baseURL: "https://api.minimaxi.com/v1",
+    aliases: ["https://api.minimax.cn/v1"],
+    suggestedName: "MiniMax",
   },
 ];
 
@@ -52,7 +38,11 @@ export function builtInProviderForBaseURL(
   baseURL: string,
 ): BuiltInProvider | undefined {
   const trimmed = baseURL.trim().replace(/\/+$/, "");
-  return BUILT_IN_PROVIDERS.find((provider) => provider.baseURL === trimmed);
+  return BUILT_IN_PROVIDERS.find(
+    (provider) =>
+      provider.baseURL === trimmed ||
+      (provider.aliases ?? []).includes(trimmed),
+  );
 }
 
 export function builtInProviderLabel(provider: BuiltInProvider): string {
