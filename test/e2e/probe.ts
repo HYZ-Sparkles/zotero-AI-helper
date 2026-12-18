@@ -1,7 +1,16 @@
 // e2e 共用探针装置：产品样式表的加载与「探针环境与生产一致」的断言。
 // scaffold 只把 `*.test.ts` 当用例，这里的导出不会自成一组测试。
+import { until } from "./harness";
 
 const STYLE_LINK = "data-zah-probe";
+
+/**
+ * CI 与本地都是浅色系统主题，只有这个 pref 能翻转主窗口（含探针文档）的
+ * `prefers-color-scheme`：`layout.css.prefers-color-scheme.content-override` 在本机实测不生效。
+ * 0 = dark / 1 = light / 2 = auto。
+ */
+const TOOLBAR_THEME_PREF = "browser.theme.toolbar-theme";
+const TOOLBAR_THEME_VALUE = { light: 1, dark: 0 } as const;
 
 function addonRef(): string {
   const instance = (Zotero as any).ZoteroAIHelper;
@@ -45,9 +54,72 @@ export function removeProbeStyles(doc: Document): void {
   }
 }
 
+export type ProbeColorScheme = "light" | "dark";
+
+function viewOf(doc: Document): Window {
+  const view = doc.defaultView;
+  expect(view, "探针文档没有 defaultView，读不到媒体查询").to.not.equal(null);
+  return view!;
+}
+
+function prefersDark(doc: Document): boolean {
+  const query = viewOf(doc).matchMedia("(prefers-color-scheme: dark)");
+  expect(query, "读不到 prefers-color-scheme 的媒体查询").to.not.equal(null);
+  return query!.matches;
+}
+
+async function nextFrame(doc: Document): Promise<void> {
+  await new Promise<void>((resolve) => {
+    viewOf(doc).requestAnimationFrame(() => resolve());
+  });
+}
+
+export interface ColorSchemeOverride {
+  /** 恢复原 pref，等媒体查询回到原值。 */
+  restore(): Promise<void>;
+}
+
+/**
+ * 强制探针文档的 `prefers-color-scheme`，等媒体查询真的翻转。
+ * 媒体查询翻转与计算值重算不在同一个刷新 tick（读计算值只 flush 已挂起的重算），
+ * 所以翻转后再等两帧，调用方读到的才是新一档的计算值。
+ */
+export async function setColorScheme(
+  doc: Document,
+  scheme: ProbeColorScheme,
+): Promise<ColorSchemeOverride> {
+  const wantDark = scheme === "dark";
+  const originalPref = Services.prefs.prefHasUserValue(TOOLBAR_THEME_PREF)
+    ? Services.prefs.getIntPref(TOOLBAR_THEME_PREF)
+    : null;
+  const originalMatches = prefersDark(doc);
+  Services.prefs.setIntPref(TOOLBAR_THEME_PREF, TOOLBAR_THEME_VALUE[scheme]);
+  await until(
+    () => prefersDark(doc) === wantDark,
+    `强制 ${scheme} 后 prefers-color-scheme 没有翻转（当前 matches=${prefersDark(doc)}）`,
+  );
+  await nextFrame(doc);
+  await nextFrame(doc);
+  return {
+    async restore() {
+      if (originalPref === null) {
+        Services.prefs.clearUserPref(TOOLBAR_THEME_PREF);
+      } else {
+        Services.prefs.setIntPref(TOOLBAR_THEME_PREF, originalPref);
+      }
+      await until(
+        () => prefersDark(doc) === originalMatches,
+        `还原 pref 后 prefers-color-scheme 没有回到原值（当前 matches=${prefersDark(doc)}）`,
+      );
+    },
+  };
+}
+
 export interface ProbeEnvironment {
   /** 必须已经生效的产品样式表文件名（`addon/content/sidebar/` 下）。 */
   sheets: string[];
+  /** 探针文档必须处在的 `prefers-color-scheme` 档位；不给就不查媒体查询。 */
+  colorScheme?: ProbeColorScheme;
   /** 探针宽度档位与承载它的两个元素；不给就不量宽度。 */
   width?: { expected: number; host: HTMLElement; thread: HTMLElement };
 }
@@ -72,6 +144,13 @@ export function expectProbeEnvironment(
       loaded!.cssRules.length,
       `${sheet} 没有生效：读不到任何规则`,
     ).to.be.above(0);
+  }
+  if (environment.colorScheme) {
+    const dark = prefersDark(doc);
+    expect(
+      dark,
+      `探针文档的 prefers-color-scheme 不是 ${environment.colorScheme}：matches=${dark}`,
+    ).to.equal(environment.colorScheme === "dark");
   }
   const width = environment.width;
   if (!width) {
