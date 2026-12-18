@@ -32,6 +32,8 @@ export interface QuestionTurn {
   material: QuestionMaterial;
   profileId: string;
   modelId: string;
+  /** 本轮实际发出的思考强度；模型未设置时没有这个键。 */
+  reasoningEffort?: string;
 }
 
 export interface AnswerTurn {
@@ -86,7 +88,7 @@ export interface ConversationDocument {
   images?: Record<string, ImageEntry>;
 }
 
-export const CONVERSATION_SCHEMA_VERSION = 2;
+export const CONVERSATION_SCHEMA_VERSION = 3;
 
 export function tempTitle(text: string): string {
   const trimmed = text.trim();
