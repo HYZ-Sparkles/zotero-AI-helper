@@ -13,6 +13,7 @@
     "scripts/check-terms",
     "scripts/answerServerFixtures.mjs",
     "scripts/answerServerPort.mjs",
+    "scripts/e2eShutdown.mjs",
     "scripts/restartHandoff.mjs"
   ],
   "exclude": ["build", "addon"]
