@@ -64,12 +64,9 @@ describe("#113 注册给 Zotero 的图标地址", function () {
       registeredPane().image,
     ];
     for (const uri of uris) {
-      let resource: string | null = null;
-      try {
-        resource = await Zotero.File.getResourceAsync(uri);
-      } catch {
-        resource = null;
-      }
+      const resource = await Zotero.File.getResourceAsync(uri).catch(
+        () => null,
+      );
       expect(resource, `${uri} 读不出 SVG 文本`).to.be.a("string");
       expect(resource, `${uri} 不是 SVG`).to.contain("<svg");
     }
