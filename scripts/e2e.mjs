@@ -5,6 +5,7 @@ import http from "node:http";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -36,6 +37,7 @@ import {
   selectionPageTextEvidence,
 } from "./answerServerFixtures.mjs";
 import { ANSWER_SERVER_PORT } from "./answerServerPort.mjs";
+import { decideOnShutdownPoll, SHUTDOWN_GRACE_MS } from "./e2eShutdown.mjs";
 import {
   RESTART_HANDOFF_DIR,
   RESTART_HANDOFF_FILE,
@@ -59,6 +61,9 @@ const SHUTDOWN_POLL_MS = 2000;
 // cpSync 只保留到毫秒，同一文件的亚毫秒差不是变化；真自退的 mtime 差一个启动周期（秒级）。
 const SHUTDOWN_MTIME_TOLERANCE_MS = 1000;
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+const ZOTERO_LOG_DIR = resolve(".scaffold/logs");
+const ZOTERO_LOG_TAIL_LINES = 40;
+const ZOTERO_LOG_LINE_MAX = 200;
 
 /** 两阶段重启：阶段 A 写交接状态并快照，阶段 B 读回并断言重启后恢复。 */
 const PHASES = [{ name: RESTART_PHASE_A }, { name: RESTART_PHASE_B }];
@@ -616,6 +621,77 @@ function shutdownTimeChange(state) {
   return mtime;
 }
 
+function describeMtime(mtime) {
+  return mtime === 0 ? "文件不存在" : new Date(mtime).toLocaleString();
+}
+
+function latestZoteroLog() {
+  try {
+    const logs = readdirSync(ZOTERO_LOG_DIR)
+      .filter((name) => /^zotero-.*\.log$/.test(name))
+      .map((name) => join(ZOTERO_LOG_DIR, name))
+      .sort((a, b) => mtimeOrZero(b) - mtimeOrZero(a));
+    return logs[0];
+  } catch {
+    return undefined;
+  }
+}
+
+function zoteroLogTail(file) {
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    return [`e2e: 读 ${file} 失败：${error.message}`];
+  }
+  return text
+    .split(/\r?\n/)
+    .slice(-ZOTERO_LOG_TAIL_LINES)
+    .map((line) => line.slice(0, ZOTERO_LOG_LINE_MAX));
+}
+
+function zoteroProcessLines() {
+  if (process.platform !== "win32") {
+    return ["e2e: 非 Windows，跳过 tasklist。"];
+  }
+  const result = spawnSync("tasklist", ["/FI", "IMAGENAME eq zotero.exe"], {
+    encoding: "utf8",
+  });
+  if (result.error || result.status !== 0) {
+    return [
+      `e2e: tasklist 失败：${result.error?.message ?? `退出码 ${result.status}`}`,
+    ];
+  }
+  const lines = (result.stdout ?? "")
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
+  return [
+    `e2e: tasklist /FI "IMAGENAME eq zotero.exe" 输出 ${lines.length} 行：${lines.join(" | ")}`,
+  ];
+}
+
+function timeoutDiagnostic(state) {
+  const lines = [
+    `e2e: 阶段 ${state.name} 超时：npm test 已运行 ${Math.round(
+      phaseTimeoutMs / 1000,
+    )} 秒仍未结束，已杀掉整个进程树。`,
+    `e2e: 每个阶段的上限默认 10 分钟，可用 ZAH_E2E_TIMEOUT_MS 覆盖（当前 ${phaseTimeoutMs} ms）。`,
+    `e2e: 超时现场：完成标记${state.buffer.includes(COMPLETION_MARK) ? "已出现" : "未出现"}，失败数 ${testCounts(state).failedCount}。`,
+    `e2e: ${SHUTDOWN_TIME_FILE} 的写入时间：启动基线 ${formatMtime(
+      state.shutdownMtimeAtStart,
+    )}，当前 ${describeMtime(mtimeOrZero(SHUTDOWN_TIME_FILE))}。`,
+    ...zoteroProcessLines(),
+  ];
+  const log = latestZoteroLog();
+  if (log === undefined) {
+    lines.push(`e2e: 没有找到 ${ZOTERO_LOG_DIR}/zotero-*.log。`);
+  } else {
+    lines.push(`e2e: ${log} 的最后 ${ZOTERO_LOG_TAIL_LINES} 行：`);
+    lines.push(...zoteroLogTail(log));
+  }
+  return lines;
+}
+
 function selfQuitDiagnostic(state, mtime) {
   return [
     `e2e: 阶段 ${state.name}：Zotero 已自行退出：${SHUTDOWN_TIME_FILE} 的写入时间从 ${formatMtime(
@@ -632,6 +708,7 @@ function runPhase(state) {
     let settled = false;
     let timeoutTimer;
     let pollTimer;
+    let settlingSince;
 
     const finish = (outcome) => {
       if (settled) return;
@@ -645,6 +722,27 @@ function runPhase(state) {
       const result = phaseResult(state, false);
       killTree(child);
       finish({ ok: false, result, diagnostic });
+    };
+
+    // Zotero 已退出、完成标记已到，但 `close` 迟迟不来（scaffold 只监听 close，
+    // 孙进程握着 stdio 管道时永不触发）：宽限期后强收，按测试结果判定。
+    const settleAfterShutdown = () => {
+      const diagnostic = [
+        `e2e: 阶段 ${state.name}：Zotero 已退出（${basename(
+          SHUTDOWN_TIME_FILE,
+        )} 已更新），但 npm test 在 ${
+          SHUTDOWN_GRACE_MS / 1000
+        } 秒内没有结束，已结束进程树，按测试结果判定。`,
+      ];
+      const result = phaseResult(state, testCounts(state).failedCount === 0);
+      killTree(child);
+      if (!result.ok) {
+        finish({ ok: false, result, diagnostic });
+        return;
+      }
+      for (const line of diagnostic) console.log(line);
+      reportFirstTestOutput(state);
+      finish({ ok: true, result, diagnostic: [] });
     };
 
     const child = spawn("npm test", {
@@ -684,20 +782,26 @@ function runPhase(state) {
     });
 
     timeoutTimer = setTimeout(() => {
-      failWith([
-        `e2e: 阶段 ${state.name} 超时：npm test 已运行 ${Math.round(
-          phaseTimeoutMs / 1000,
-        )} 秒，仍未出现「${COMPLETION_MARK}」，已杀掉整个进程树。`,
-        `e2e: 每个阶段的上限默认 10 分钟，可用 ZAH_E2E_TIMEOUT_MS 覆盖（当前 ${phaseTimeoutMs} ms）。`,
-      ]);
+      failWith(timeoutDiagnostic(state));
     }, phaseTimeoutMs);
 
     const poll = () => {
       if (settled) return;
       const mtime = shutdownTimeChange(state);
-      if (mtime !== undefined && !state.buffer.includes(COMPLETION_MARK)) {
+      const decision = decideOnShutdownPoll({
+        shutdownMtime: mtime,
+        hasCompletionMark: state.buffer.includes(COMPLETION_MARK),
+      });
+      if (decision === "self-quit") {
         failWith(selfQuitDiagnostic(state, mtime));
         return;
+      }
+      if (decision === "settling") {
+        if (settlingSince === undefined) settlingSince = Date.now();
+        if (Date.now() - settlingSince >= SHUTDOWN_GRACE_MS) {
+          settleAfterShutdown();
+          return;
+        }
       }
       pollTimer = setTimeout(poll, SHUTDOWN_POLL_MS);
     };
