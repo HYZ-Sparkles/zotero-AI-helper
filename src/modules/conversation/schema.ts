@@ -32,7 +32,7 @@ export interface QuestionTurn {
   material: QuestionMaterial;
   profileId: string;
   modelId: string;
-  /** 本轮实际发出的思考强度；模型未设置时没有这个键。 */
+  /** 本轮取用的模型思考强度；模型未设置时没有这个键。 */
   reasoningEffort?: string;
 }
 
