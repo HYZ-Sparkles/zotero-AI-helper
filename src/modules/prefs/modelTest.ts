@@ -29,12 +29,34 @@ export interface ModelListEntry {
   contextWindow?: number;
   multimodal: boolean;
   showReasoning: boolean;
-  reasoningLevels: string[];
+  reasoningEffort?: { levels: string[]; defaultLevel?: string };
 }
 
 export function modelsURL(profile: Profile): string {
   const base = profile.baseURL.trim().replace(/\/+$/, "");
   return `${base}/models`;
+}
+
+/** 接口元数据给的思考强度档位；格式不合法或为空时视为没给，由内置表回退。 */
+function parseEffortMetadata(
+  raw: unknown,
+): { levels: string[]; defaultLevel?: string } | undefined {
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
+  const effort = raw as Record<string, unknown>;
+  const levels = Array.isArray(effort.supported_levels)
+    ? effort.supported_levels.filter(
+        (level: unknown): level is string =>
+          typeof level === "string" && level.trim() !== "",
+      )
+    : [];
+  if (!levels.length) {
+    return undefined;
+  }
+  const defaultLevel =
+    typeof effort.default_level === "string" ? effort.default_level.trim() : "";
+  return defaultLevel ? { levels, defaultLevel } : { levels };
 }
 
 export function parseModelList(payload: unknown): ModelListEntry[] {
@@ -60,12 +82,11 @@ export function parseModelList(payload: unknown): ModelListEntry[] {
         Array.isArray(raw.modalities?.input) &&
         raw.modalities.input.includes("image"),
       showReasoning: raw.reasoning !== false,
-      reasoningLevels: Array.isArray(raw.reasoning_levels)
-        ? raw.reasoning_levels.filter(
-            (level: unknown): level is string => typeof level === "string",
-          )
-        : [],
     };
+    const effort = parseEffortMetadata(raw.effort);
+    if (effort) {
+      model.reasoningEffort = effort;
+    }
     if (typeof raw.display_name === "string" && raw.display_name.trim()) {
       model.displayName = raw.display_name.trim();
     }
@@ -86,7 +107,9 @@ export function modelFromListEntry(
     displayName: entry.displayName,
     contextWindow: entry.contextWindow,
     multimodal: entry.multimodal,
-    reasoningLevels: reasoningLevelsFor(baseURL, entry.id),
+    reasoningLevels: entry.reasoningEffort?.levels.length
+      ? entry.reasoningEffort.levels
+      : reasoningLevelsFor(baseURL, entry.id),
   });
   model.showReasoning = entry.showReasoning;
   return model;

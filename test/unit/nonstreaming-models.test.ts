@@ -287,7 +287,7 @@ const MODEL_LIST_PAYLOAD = {
       context_window: 8192,
       modalities: { input: ["text", "image"] },
       reasoning: true,
-      reasoning_levels: ["low", "medium", "high"],
+      effort: { supported_levels: ["low", "medium", "high"] },
     },
     { id: "seam2-text-only", context_window: 4096 },
     { object: "model" },
@@ -303,7 +303,7 @@ const MODEL_LIST_METADATA = {
       context_window: 8192,
       modalities: { input: ["text", "image"] },
       reasoning: true,
-      reasoning_levels: ["low", "medium"],
+      effort: { supported_levels: ["low", "medium"] },
     },
     { id: "bare-model" },
     { id: "no-thinking", reasoning: false, context_window: 0 },
@@ -366,19 +366,18 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
       contextWindow: 8192,
       multimodal: true,
       showReasoning: true,
-      reasoningLevels: ["low", "medium"],
+      reasoningEffort: { levels: ["low", "medium"] },
     });
     expect(bare).toEqual({
       id: "bare-model",
       multimodal: false,
       showReasoning: true,
-      reasoningLevels: [],
     });
     expect(noThinking.showReasoning).toBe(false);
     expect(noThinking.contextWindow).toBeUndefined();
   });
 
-  it("只返回 id 的模型用保守默认值，且不预填思考强度与档位", () => {
+  it("只返回 id 的模型用保守默认值，档位按元数据填充且不预选思考强度", () => {
     const { document, profile } = profileWithModels();
     const {
       document: next,
@@ -402,7 +401,7 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
     expect(echo?.contextWindow).toBe(8192);
     expect(echo?.multimodal).toBe(true);
     expect(echo?.showReasoning).toBe(true);
-    expect(echo?.reasoningLevels).toEqual([]);
+    expect(echo?.reasoningLevels).toEqual(["low", "medium"]);
     expect(echo?.reasoningEffort).toBeUndefined();
 
     const bare = models.find((model) => model.modelName === "bare-model");

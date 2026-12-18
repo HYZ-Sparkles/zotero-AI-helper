@@ -51,7 +51,10 @@ const MODELS_PAYLOAD = {
       context_window: 8192,
       modalities: { input: ["text", "image"] },
       reasoning: true,
-      reasoning_levels: ["low", "medium", "high"],
+      effort: {
+        supported_levels: ["low", "medium", "high"],
+        default_level: "medium",
+      },
     },
     { id: "seam2-text-only", context_window: 4096 },
     { id: "bare-model" },
@@ -420,7 +423,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(probe.slot.textContent).to.contain("还没有拉取到模型");
   });
 
-  it("按元数据拉取模型并提示显示名、窗口、多模态与思考过程档位", async function () {
+  it("按元数据拉取模型并提示显示名、窗口、多模态与思考强度", async function () {
     probe = mountProbe(responder);
     probe.showView("add");
     await fetchOnce();
@@ -461,7 +464,9 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(hovers[0]).to.contain("接口模型名 seam2-echo");
     expect(hovers[0]).to.contain("上下文窗口 8192 tokens");
     expect(hovers[0]).to.contain("支持图片输入");
-    expect(hovers[0]).to.contain("可用思考档位 low / medium / high");
+    expect(hovers[0]).to.contain(
+      "可用思考强度 low / medium / high，接口默认 medium",
+    );
     expect(hovers[2]).to.contain("接口模型名 bare-model");
     expect(hovers[2]).to.contain("接口只返回 ID，能力按默认值处理");
     expect(hovers.join(" ")).not.to.contain("（不自动填写）");
@@ -496,7 +501,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(echo.contextWindow).to.equal(8192);
     expect(echo.multimodal).to.equal(true);
     expect(echo.showReasoning).to.equal(true);
-    expect(echo.reasoningLevels).to.deep.equal([]);
+    expect(echo.reasoningLevels).to.deep.equal(["low", "medium", "high"]);
     expect(echo.reasoningEffort).to.equal(undefined);
 
     const bare = models.find((model) => model.modelName === "bare-model")!;

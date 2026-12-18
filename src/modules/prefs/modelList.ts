@@ -54,7 +54,7 @@ function hasCapabilityMetadata(entry: ModelListEntry): boolean {
     !!entry.displayName ||
     (typeof entry.contextWindow === "number" && entry.contextWindow > 0) ||
     entry.multimodal ||
-    entry.reasoningLevels.length > 0 ||
+    (entry.reasoningEffort?.levels.length ?? 0) > 0 ||
     entry.showReasoning === false
   );
 }
@@ -89,8 +89,14 @@ export function listEntryHint(entry: ModelListEntry): string {
   );
   parts.push(entry.multimodal ? "支持图片输入" : "不含图片输入");
   parts.push(entry.showReasoning ? "已声明思考能力" : "未声明思考能力");
-  if (entry.reasoningLevels.length) {
-    parts.push(`可用思考档位 ${entry.reasoningLevels.join(" / ")}`);
+  const effort = entry.reasoningEffort;
+  if (effort?.levels.length) {
+    const levels = `可用思考强度 ${effort.levels.join(" / ")}`;
+    parts.push(
+      effort.defaultLevel
+        ? `${levels}，接口默认 ${effort.defaultLevel}`
+        : levels,
+    );
   }
   if (!hasCapabilityMetadata(entry)) {
     parts.push("接口只返回 ID，能力按默认值处理");
