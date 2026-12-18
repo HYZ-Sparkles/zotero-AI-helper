@@ -1,6 +1,8 @@
-import { builtInProviderForBaseURL } from "./builtInProviders";
+import {
+  builtInProviderForBaseURL,
+  normalizeBaseURL,
+} from "./builtInProviders";
 
-/** 内置档位表：按供应商接口地址 + 模型名模式匹配，匹配不上返回空。 */
 interface ReasoningLevelRule {
   baseURL: string;
   models: Array<{ pattern: RegExp; levels: string[] }>;
@@ -64,8 +66,7 @@ export function reasoningLevelsFor(
   modelName: string,
 ): string[] {
   const canonical =
-    builtInProviderForBaseURL(baseURL)?.baseURL ??
-    baseURL.trim().replace(/\/+$/, "");
+    builtInProviderForBaseURL(baseURL)?.baseURL ?? normalizeBaseURL(baseURL);
   const rule = BUILT_IN_REASONING_LEVELS.find(
     (item) => item.baseURL === canonical,
   );

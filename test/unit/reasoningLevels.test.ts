@@ -37,7 +37,7 @@ const MINIMAX_DEEPSEEK_LEVELS = [
   "none",
 ];
 
-describe("思考强度：内置兜底档位", () => {
+describe("思考强度：内置表回退", () => {
   it("DeepSeek 在供模型按模型名给出四档", () => {
     expect(reasoningLevelsFor(DEEPSEEK_URL, "deepseek-flash")).toEqual(
       DEEPSEEK_LEVELS,

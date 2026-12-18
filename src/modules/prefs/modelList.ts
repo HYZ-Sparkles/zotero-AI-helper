@@ -54,7 +54,7 @@ function hasCapabilityMetadata(entry: ModelListEntry): boolean {
     !!entry.displayName ||
     (typeof entry.contextWindow === "number" && entry.contextWindow > 0) ||
     entry.multimodal ||
-    (entry.reasoningEffort?.levels.length ?? 0) > 0 ||
+    (entry.effort?.levels.length ?? 0) > 0 ||
     entry.showReasoning === false
   );
 }
@@ -89,7 +89,7 @@ export function listEntryHint(entry: ModelListEntry): string {
   );
   parts.push(entry.multimodal ? "支持图片输入" : "不含图片输入");
   parts.push(entry.showReasoning ? "已声明思考能力" : "未声明思考能力");
-  const effort = entry.reasoningEffort;
+  const effort = entry.effort;
   if (effort?.levels.length) {
     const levels = `可用思考强度 ${effort.levels.join(" / ")}`;
     parts.push(

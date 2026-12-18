@@ -5,7 +5,6 @@ export interface BuiltInProvider {
   /** 同一供应商的其它接口地址：匹配层认，但不进内置服务商下拉。 */
   aliases?: string[];
   suggestedName: string;
-  needsProxy?: boolean;
 }
 
 export const CUSTOM_PROVIDER = "__custom__";
@@ -34,17 +33,17 @@ export const BUILT_IN_PROVIDERS: readonly BuiltInProvider[] = [
   },
 ];
 
+export function normalizeBaseURL(baseURL: string): string {
+  return baseURL.trim().replace(/\/+$/, "");
+}
+
 export function builtInProviderForBaseURL(
   baseURL: string,
 ): BuiltInProvider | undefined {
-  const trimmed = baseURL.trim().replace(/\/+$/, "");
+  const normalized = normalizeBaseURL(baseURL);
   return BUILT_IN_PROVIDERS.find(
     (provider) =>
-      provider.baseURL === trimmed ||
-      (provider.aliases ?? []).includes(trimmed),
+      provider.baseURL === normalized ||
+      (provider.aliases ?? []).includes(normalized),
   );
-}
-
-export function builtInProviderLabel(provider: BuiltInProvider): string {
-  return provider.needsProxy ? `${provider.name} · 需代理` : provider.name;
 }

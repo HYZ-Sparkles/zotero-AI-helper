@@ -366,7 +366,7 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
       contextWindow: 8192,
       multimodal: true,
       showReasoning: true,
-      reasoningEffort: { levels: ["low", "medium"] },
+      effort: { levels: ["low", "medium"] },
     });
     expect(bare).toEqual({
       id: "bare-model",

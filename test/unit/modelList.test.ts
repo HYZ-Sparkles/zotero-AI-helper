@@ -335,7 +335,7 @@ describe("S2-7.2 徽标与悬停说明", () => {
         contextWindow: 128000,
         multimodal: true,
         showReasoning: true,
-        reasoningEffort: {
+        effort: {
           levels: ["low", "medium", "high"],
           defaultLevel: "medium",
         },
