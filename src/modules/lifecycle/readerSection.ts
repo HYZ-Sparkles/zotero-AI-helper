@@ -251,11 +251,13 @@ async function register(): Promise<void> {
     header: {
       l10nID: getLocaleID("aisidebar-head-text"),
       l10nArgs: JSON.stringify({ title: "新对话" }),
-      icon: `chrome://${addon.data.config.addonRef}/content/icons/favicon@0.5x.png`,
+      icon: `chrome://${addon.data.config.addonRef}/content/icons/icon-16.svg`,
+      darkIcon: `chrome://${addon.data.config.addonRef}/content/icons/icon-16-dark.svg`,
     },
     sidenav: {
       l10nID: getLocaleID("aisidebar-sidenav-tooltip"),
-      icon: `chrome://${addon.data.config.addonRef}/content/icons/favicon.png`,
+      icon: `chrome://${addon.data.config.addonRef}/content/icons/icon-20.svg`,
+      darkIcon: `chrome://${addon.data.config.addonRef}/content/icons/icon-20-dark.svg`,
     },
     bodyXHTML: String(template),
     sectionButtons: [
