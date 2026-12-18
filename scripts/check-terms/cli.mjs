@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkText, parseGlossary } from "./core.mjs";
+import { checkFiles, parseGlossary } from "./core.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -75,15 +75,15 @@ function inPrefix(path, prefix) {
 const { prefix } = parseArgs(process.argv.slice(2));
 const glossary = parseGlossary(readFileSync(join(root, "GLOSSARY.md"), "utf8"));
 const selected = targets().filter((target) => inPrefix(target.path, prefix));
-if (selected.length === 0) usage(`没有匹配到要扫描的文件：${prefix}`);
-
-const violations = [];
-for (const { path, kind } of selected) {
-  const text = readFileSync(join(root, path), "utf8");
-  for (const violation of checkText(glossary, text, kind)) {
-    violations.push({ path, ...violation });
-  }
-}
+const { scanned, violations } = checkFiles(
+  glossary,
+  selected.map(({ path, kind }) => ({
+    path,
+    kind,
+    text: readFileSync(join(root, path), "utf8"),
+  })),
+);
+if (scanned === 0) usage(`没有匹配到要扫描的文件：${prefix}`);
 
 for (const { path, line, word, canonical, entry } of violations) {
   console.log(
@@ -91,10 +91,8 @@ for (const { path, line, word, canonical, entry } of violations) {
   );
 }
 if (violations.length === 0) {
-  console.log(`扫描 ${selected.length} 个文件，未发现违规。`);
+  console.log(`扫描 ${scanned} 个文件，未发现违规。`);
   process.exit(0);
 }
-console.log(
-  `扫描 ${selected.length} 个文件，发现 ${violations.length} 处违规。`,
-);
+console.log(`扫描 ${scanned} 个文件，发现 ${violations.length} 处违规。`);
 process.exit(1);

@@ -45,7 +45,7 @@ clone 后执行 `git config core.hooksPath .githooks` 会一并启用 `.githooks
 - PR 检查：GitHub Actions 的 `check` job 运行 `lint:check`、`test:unit`、`build`，`e2e` job 在隔离 Zotero dev 实例里运行 `test:e2e`；两者都通过才算 PR 绿。
 - 提交检查（格式）：`.githooks/pre-commit` 对暂存文件跑 `prettier --check`；失败时用 `npx prettier --write <file>` 修好再 `git add`。
 - 提交检查（聚焦标记）：`.githooks/pre-commit` 拒绝暂存 `test/**/*.ts` 里的 `.only` 与静态 `it.skip` / `describe.skip` / `xit`（`this.skip()` 是运行时能力检测，允许；带 `.only` 的 e2e 只跑命中用例却仍以退出码 0 结束）。单用例迭代用临时 `.only`，跑完删掉。
-- 提交检查（术语）：`.githooks/pre-commit` 与 `lint:check` 都跑 `npm run check-terms`，从 `GLOSSARY.md` 的 `_避免_` 派生禁词，只扫 `src` / `test` 的注释与标识符、`docs` 与本文件；**新增术语只改 `GLOSSARY.md`**。用户可见文案不归它管。
+- 提交检查（术语）：`.githooks/pre-commit` 与 `lint:check` 都跑 `npm run check-terms`，从 `GLOSSARY.md` 的 `_避免_` 派生禁词，只扫 `src` / `test` 的注释与标识符、`docs`（`docs/adr/` 除外）与本文件；**新增术语只改 `GLOSSARY.md`**。用户可见文案不归它管。
 - push 检查：`.githooks/pre-push` 跑 `npm run build`，不通过拒绝 push；绕过用 `git push --no-verify` 并在 PR 正文写明理由。
 - 类型检查：`lint:check` 含 `tsc -p tsconfig.test.json`，覆盖 `test/` 全部（unit、e2e、e2e 重启）。
 - 完成判据（可检查）：**关闭 spec issue 前必须 `npm run test:all` 全绿且 CI 的 `e2e` job 通过；缺 e2e 证据视为未完成**。细则见 `docs/agents/issue-tracker.md` 的「关闭 spec 的判据」。涉及 Web 全局、Zotero API 或布局的改动另需 CI e2e 通过。

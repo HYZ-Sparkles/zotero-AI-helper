@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkText, parseGlossary } from "../../scripts/check-terms/core.mjs";
+import {
+  checkFiles,
+  checkText,
+  isScannedPath,
+  parseGlossary,
+} from "../../scripts/check-terms/core.mjs";
 
 // 夹具全部用自造词：本文件自己也在扫描范围内，注释里写真实术语表的 `_避免_` 词会自伤。
 // 条目行、`_避免_` 行与两种分隔符的形状照抄真实术语表。
@@ -178,6 +183,68 @@ describe("checkText：TypeScript", () => {
       { line: 2, word: "乙", canonical: "甲", entry: "甲（Alpha）" },
       { line: 3, word: "丁戊子", canonical: "亥", entry: "亥（Iota）" },
     ]);
+  });
+});
+
+describe("isScannedPath", () => {
+  it("docs/adr 下的文件不参与扫描，斜杠方向无关", () => {
+    expect(isScannedPath("docs/adr/0005-reasoning-effort.md")).toBe(false);
+    expect(isScannedPath("docs\\adr\\0005-reasoning-effort.md")).toBe(false);
+  });
+
+  it("其它 docs、src、test 与本文件仍参与扫描", () => {
+    for (const path of [
+      "docs/agents/x.md",
+      "docs/x.md",
+      "src/a.ts",
+      "test/a.ts",
+      "AGENTS.md",
+    ]) {
+      expect(isScannedPath(path)).toBe(true);
+    }
+  });
+});
+
+describe("checkFiles", () => {
+  it("docs/adr 文本里的避免用词不报", () => {
+    const files = [
+      {
+        path: "docs/adr/0005-reasoning-effort.md",
+        kind: "prose" as const,
+        text: "旧决策里的 乙 与 丙",
+      },
+      {
+        path: "docs\\adr\\0004-sidebar.md",
+        kind: "prose" as const,
+        text: "旧决策里的 乙",
+      },
+    ];
+    expect(checkFiles(glossary, files)).toEqual({
+      scanned: 0,
+      violations: [],
+    });
+  });
+
+  it("非 ADR 的 docs 文本仍报", () => {
+    const files = [
+      {
+        path: "docs/agents/x.md",
+        kind: "prose" as const,
+        text: "正文里的 乙",
+      },
+    ];
+    expect(checkFiles(glossary, files)).toEqual({
+      scanned: 1,
+      violations: [
+        {
+          path: "docs/agents/x.md",
+          line: 1,
+          word: "乙",
+          canonical: "甲",
+          entry: "甲（Alpha）",
+        },
+      ],
+    });
   });
 });
 
