@@ -116,4 +116,4 @@
 - **证据**：10.0.10 真机实测：pref `browser.theme.toolbar-theme` 写 `0` 立刻把 `matchMedia("(prefers-color-scheme: dark)")` 翻到 dark、写 `1` 翻回 light（`2` = auto），主窗口与内容 iframe 都翻转；`layout.css.prefers-color-scheme.content-override` 同样写法实测无效。
 - **规避**：`test/e2e/probe.ts#setColorScheme` 写 `browser.theme.toolbar-theme`，轮询到可观察的计算值翻到目标状态才返回；收尾还原原 pref 并轮询回原值。
 - **守卫**：`test/e2e/themeTokens.test.ts`（浅色与深色两档的 token 计算值）。
-- **版本**：本地 10.0.10 实测；CI 同版本跑同一用例。
+- **版本**：本地 10.0.11 实测；CI 同版本跑同一用例。
