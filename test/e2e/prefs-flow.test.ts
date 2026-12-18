@@ -1298,4 +1298,153 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       "有未保存的更改",
     );
   });
+
+  it("模型没有档位时详情不出现思考强度控件", async function () {
+    probe!.showAddedView();
+    const row = controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
+    exactButton(row, "编辑").click();
+    const detail =
+      probe!.models.querySelector<HTMLElement>(".zah-model-detail");
+    expect(detail, "点编辑没有进入模型详情").to.exist;
+    expect(
+      detail!.querySelectorAll("select"),
+      "没有档位仍出现选择器",
+    ).to.have.lengthOf(0);
+    expect(detail!.textContent, "没有档位仍出现思考强度提示").not.to.contain(
+      "未选择思考强度",
+    );
+  });
+
+  it("模型详情选思考强度：选项与提示、未保存修改、改后测试标回未验证", async function () {
+    const base = await readProfiles();
+    modelsOf(base, fixtureProfileId)[0].reasoningLevels = [
+      "none",
+      "low",
+      "high",
+      "max",
+    ];
+    await writeProfiles(base);
+    probe!.remove();
+    probe = mountProbe();
+    await until(
+      () =>
+        controls<HTMLElement>(probe!.models, ".zah-model-added-row").length ===
+        1,
+      "带档位的模型列表重新填充",
+    );
+
+    const row = () =>
+      controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
+    const badgeTexts = () =>
+      controls<HTMLElement>(row(), ".zah-badge").map((badge) =>
+        (badge.textContent ?? "").trim(),
+      );
+    const detail = () =>
+      probe!.models.querySelector<HTMLElement>(".zah-model-detail");
+    const reasoningSelect = () =>
+      detail()!.querySelector<HTMLSelectElement>(".zah-pref-select")!;
+    const reasoningHint = () =>
+      reasoningSelect()
+        .closest(".zah-pref-field")!
+        .querySelector<HTMLElement>(".zah-pref-hint")!;
+
+    // 未设置时测试成功：请求不带 reasoning_effort，默认模型已验证。
+    requests = [];
+    exactButton(row(), "测试").click();
+    await until(
+      () => (row().textContent ?? "").includes("测试通过"),
+      "模型测试通过",
+    );
+    expect(
+      "reasoning_effort" in requests[0].body,
+      "未设置思考强度时请求仍带了 reasoning_effort",
+    ).to.equal(false);
+    expect(badgeTexts(), "测试通过后默认模型仍标未验证").not.to.include(
+      "未验证",
+    );
+
+    exactButton(row(), "编辑").click();
+    expect(detail(), "点编辑没有进入模型详情").to.exist;
+    expect(
+      selectOptions(reasoningSelect()).map((option) => option.value),
+      "思考强度选择器选项不是未设置加四档",
+    ).to.deep.equal(["", "none", "low", "high", "max"]);
+    expect(selectOptions(reasoningSelect())[0].textContent).to.equal("未设置");
+    expect(reasoningSelect().value).to.equal("");
+    expect(reasoningHint().hidden, "未设置时缺少按接口默认提示").to.equal(
+      false,
+    );
+    expect(reasoningHint().textContent).to.equal("未选择思考强度，按接口默认");
+    expect(
+      exactButton(detail()!, "保存模型").disabled,
+      "未改动时保存模型仍可用",
+    ).to.equal(true);
+
+    setValue(reasoningSelect(), "high");
+    expect(reasoningHint().hidden, "选中档位后仍显示未设置提示").to.equal(true);
+    expect(
+      exactButton(detail()!, "保存模型").disabled,
+      "改思考强度后保存模型仍不可用",
+    ).to.equal(false);
+
+    // 返回时走未保存修改三选一：取消留下，放弃不落盘。
+    exactButton(probe!.models, "← 返回模型列表").click();
+    const dialog = () =>
+      probe!.models.querySelector<HTMLElement>('[role="dialog"]');
+    await until(() => dialog() !== null, "返回时被未保存修改拦住");
+    expect(dialog()!.textContent).to.contain("还有未保存的更改");
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="cancel"]')!
+      .click();
+    await until(() => dialog() === null, "取消后确认层收起");
+    expect(detail(), "取消后离开了详情").to.exist;
+    expect(reasoningSelect().value, "取消后未保存的档位丢了").to.equal("high");
+    exactButton(probe!.models, "← 返回模型列表").click();
+    await until(() => dialog() !== null, "再次返回被未保存修改拦住");
+    dialog()!
+      .querySelector<HTMLButtonElement>('[data-choice="discard"]')!
+      .click();
+    await until(() => detail() === null, "放弃修改后回到列表");
+    expect(
+      modelsOf(await readProfiles(), fixtureProfileId)[0].reasoningEffort,
+      "放弃修改仍写入了思考强度",
+    ).to.equal(undefined);
+
+    // 选中档位保存后落盘，默认模型的测试结果标回未验证。
+    exactButton(row(), "编辑").click();
+    expect(reasoningSelect().value, "重新打开没有回填未设置").to.equal("");
+    setValue(reasoningSelect(), "high");
+    exactButton(detail()!, "保存模型").click();
+    await until(
+      async () =>
+        modelsOf(await readProfiles(), fixtureProfileId)[0].reasoningEffort ===
+        "high",
+      "思考强度落盘",
+    );
+    await until(() => detail() === null, "保存后回到列表");
+    expect(badgeTexts(), "改思考强度后测试结果没有标回未验证").to.include(
+      "未验证",
+    );
+    expect(row().textContent, "改思考强度后旧测试结果仍显示").not.to.contain(
+      "测试通过",
+    );
+
+    // 重新打开回填已保存档位并隐藏未设置提示；选回未设置保存会删掉字段。
+    exactButton(row(), "编辑").click();
+    expect(reasoningSelect().value, "重新打开没有回填已保存档位").to.equal(
+      "high",
+    );
+    expect(reasoningHint().hidden, "已保存档位仍显示未设置提示").to.equal(true);
+    setValue(reasoningSelect(), "");
+    expect(reasoningHint().hidden, "选回未设置后没有显示提示").to.equal(false);
+    exactButton(detail()!, "保存模型").click();
+    await until(
+      async () =>
+        !(
+          "reasoningEffort" in
+          modelsOf(await readProfiles(), fixtureProfileId)[0]
+        ),
+      "选回未设置后落盘删掉字段",
+    );
+  });
 });

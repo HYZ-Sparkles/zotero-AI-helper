@@ -54,7 +54,7 @@ describe("S1-10 AI 标题请求", () => {
     const model: Model = {
       ...defaultModel,
       generationParams: { temperature: 0.3 },
-      reasoningParams: { reasoning_effort: "medium" },
+      reasoningEffort: "medium",
     };
 
     const outcome = await requestTitle({

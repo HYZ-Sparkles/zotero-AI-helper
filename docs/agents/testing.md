@@ -2,11 +2,11 @@
 
 ## 两层
 
-|      | unit                          | e2e                                                      |
-| ---- | ----------------------------- | -------------------------------------------------------- |
-| 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                       |
-| 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段     |
-| 规模 | 363 用例，实测 1.6 秒         | 255 + 5 用例，实测 112 秒（阶段 A 103 秒 / 阶段 B 8 秒） |
+|      | unit                          | e2e                                                       |
+| ---- | ----------------------------- | --------------------------------------------------------- |
+| 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                        |
+| 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段      |
+| 规模 | 365 用例，实测 1.6 秒         | 257 + 5 用例，实测 224 秒（阶段 A 209 秒 / 阶段 B 15 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
@@ -18,7 +18,7 @@ unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM�
 
 ```text
 test/
-├── unit/          34 个用例文件 + harness.ts（记录请求的 transport、SSE 分块
+├── unit/          35 个用例文件 + harness.ts（记录请求的 transport、SSE 分块
 │                   构造器、默认配置与对话夹具、until）
 │                   + hostStorage.ts（内存存储后端）
 ├── e2e/           35 个用例文件 + harness.ts（until、setContextPaneCollapsed）
@@ -40,7 +40,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 
 ## 用例清单
 
-### unit（34 文件）
+### unit（35 文件）
 
 | 文件                          | 锁什么                                                                                                 |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -64,6 +64,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `profilesEditor.test.ts`      | 偏好面板编辑器：名称、未保存修改、服务商联动、自动拉取                                                 |
 | `readerSection.test.ts`       | 阅读器条目面板传父条目时启用 section、按 PDF 附件 key 存对话                                           |
 | `reasoning.test.ts`           | 两类 reasoning 字段归一化、思考过程不混入正文、不回放                                                  |
+| `reasoningLevels.test.ts`     | 思考强度内置档位表：DeepSeek 两个模型、地址归一化、匹配不上为空与添加时落盘                            |
 | `renderKey.test.ts`           | 侧边栏渲染键：无关配置写盘不变、当前配置变了必变、全文正文不进键而指纹进键                             |
 | `request.test.ts`             | 请求装配与参数浅合并、流式回答的分块与思考过程与 usage、停止与 HTTP 错误、携带全文的 system            |
 | `retry.test.ts`               | `/retry` 识别、撤回末轮、引用释放、撤回后重发                                                          |
@@ -96,7 +97,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `layout.test.ts`             | 三档宽度布局、跟随、键盘行为                                                      |
 | `models.test.ts`             | 模型拉取与添加模型工作区                                                          |
 | `persistence.test.ts`        | 对话按 PDF 附件 key 落盘、损坏隔离                                                |
-| `prefs-flow.test.ts`         | 偏好面板供应商配置流程、模型清单搜索与分页                                        |
+| `prefs-flow.test.ts`         | 偏好面板供应商配置流程、模型清单搜索与分页、思考强度选择与测试作废                |
 | `prefs-layout.test.ts`       | 偏好面板布局与真实视口下的视觉方向                                                |
 | `prefs-window.test.ts`       | 真实偏好面板窗口里的完整配置路径（进程内回环 socket 假服务）                      |
 | `profiles.test.ts`           | 供应商配置、默认模型、回退、密钥落盘                                              |

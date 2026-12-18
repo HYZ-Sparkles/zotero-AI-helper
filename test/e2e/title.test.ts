@@ -47,7 +47,7 @@ const model: Model = {
   contextWindow: 8192,
   multimodal: false,
   showReasoning: true,
-  reasoningParams: {},
+  reasoningLevels: [],
   isDefault: true,
 };
 

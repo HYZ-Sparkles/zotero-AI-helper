@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createModel,
-  modelsOf,
-  normalizeProfilesDocument,
-  PROFILES_SCHEMA_VERSION,
-  upsertModel,
-} from "../../src/modules/profiles/schema";
-import type { ProfilesDocument } from "../../src/modules/profiles/schema";
+import { createModel } from "../../src/modules/profiles/schema";
 import {
   generationEditFromParams,
   generationEditIsDirty,
@@ -59,19 +52,19 @@ describe("S1-1 模型级生成参数进入请求体", () => {
     expect(body.top_k).toBe(5);
   });
 
-  it("模型思考参数里的同名键排在生成参数之后", async () => {
+  it("模型思考强度排在生成参数之后，只写 reasoning_effort", async () => {
     const recorded = answered();
     await runAsk({
       transport: recorded.transport,
       model: {
         ...defaultModel,
         generationParams: { temperature: 0.2, max_tokens: 512 },
-        reasoningParams: { temperature: 0.4, reasoning_effort: "medium" },
+        reasoningEffort: "medium",
       },
     });
 
     const body = recorded.requests[0].body;
-    expect(body.temperature).toBe(0.4);
+    expect(body.temperature).toBe(0.2);
     expect(body.max_tokens).toBe(512);
     expect(body.reasoning_effort).toBe("medium");
   });
@@ -89,137 +82,6 @@ describe("S1-1 模型级生成参数进入请求体", () => {
     const body = recorded.requests[0].body;
     expect("temperature" in body).toBe(false);
     expect(body.top_p).toBe(0.5);
-  });
-});
-
-interface LegacyDocument {
-  schemaVersion: number;
-  profiles: Array<Record<string, unknown>>;
-  models: Record<string, Array<Record<string, unknown>>>;
-}
-
-function legacyModel(id: string, modelName: string): Record<string, unknown> {
-  return {
-    id,
-    modelName,
-    multimodal: false,
-    showReasoning: true,
-    reasoningParams: {},
-    isDefault: false,
-  };
-}
-
-function legacyDocument(advanced: Record<string, unknown>): LegacyDocument {
-  return {
-    schemaVersion: 1,
-    profiles: [
-      {
-        id: "profile-legacy",
-        name: "Magpie",
-        baseURL: "https://magpie/v1",
-        keyCipher: "oskv1:old",
-        advanced,
-        extraParams: {},
-      },
-    ],
-    models: {
-      "profile-legacy": [
-        { ...legacyModel("model-a", "glm-4"), isDefault: true },
-        legacyModel("model-b", "glm-5"),
-      ],
-    },
-  };
-}
-
-describe("一次性迁移：配置级生成参数复制给当时已有的模型", () => {
-  it("升级老文档时每个已有模型各复制一份，配置侧不再保留 advanced", () => {
-    const upgraded = normalizeProfilesDocument(
-      legacyDocument({
-        temperature: 0.2,
-        max_tokens: 4096,
-      }) as unknown as ProfilesDocument,
-    );
-
-    expect(upgraded.schemaVersion).toBe(PROFILES_SCHEMA_VERSION);
-    expect(PROFILES_SCHEMA_VERSION).toBe(2);
-    expect(upgraded.profiles[0]).not.toHaveProperty("advanced");
-    for (const model of modelsOf(upgraded, "profile-legacy")) {
-      expect(model.generationParams, model.modelName).toEqual({
-        temperature: 0.2,
-        max_tokens: 4096,
-      });
-    }
-  });
-
-  it("只复制已启用的项：占位文本与非数字不进模型", () => {
-    const upgraded = normalizeProfilesDocument(
-      legacyDocument({
-        temperature: 0.2,
-        top_p: "1",
-        max_tokens: null,
-      }) as unknown as ProfilesDocument,
-    );
-
-    expect(modelsOf(upgraded, "profile-legacy")[0].generationParams).toEqual({
-      temperature: 0.2,
-    });
-  });
-
-  it("旧值超出编辑范围也照原样复制，迁移不做二次取舍", () => {
-    const upgraded = normalizeProfilesDocument(
-      legacyDocument({ temperature: 3 }) as unknown as ProfilesDocument,
-    );
-
-    expect(modelsOf(upgraded, "profile-legacy")[1].generationParams).toEqual({
-      temperature: 3,
-    });
-  });
-
-  it("升级后新添加的模型不受旧值影响，三项都不发送", () => {
-    const upgraded = normalizeProfilesDocument(
-      legacyDocument({
-        temperature: 0.2,
-        max_tokens: 4096,
-        top_p: 1,
-      }) as unknown as ProfilesDocument,
-    );
-    const fresh = createModel({ modelName: "glm-6" });
-    const next = upsertModel(upgraded, "profile-legacy", fresh);
-
-    expect(fresh.generationParams).toBeUndefined();
-    expect(
-      modelsOf(next, "profile-legacy")[2].generationParams,
-    ).toBeUndefined();
-  });
-
-  it("已是新版本文档时不再迁移，各模型自己的值原样保留", () => {
-    const current = normalizeProfilesDocument(
-      legacyDocument({ temperature: 0.2 }) as unknown as ProfilesDocument,
-    );
-    const edited = upsertModel(current, "profile-legacy", {
-      ...modelsOf(current, "profile-legacy")[0],
-      generationParams: { top_p: 0.3 },
-    });
-    const again = normalizeProfilesDocument(edited);
-
-    expect(modelsOf(again, "profile-legacy")[0].generationParams).toEqual({
-      top_p: 0.3,
-    });
-    expect(modelsOf(again, "profile-legacy")[1].generationParams).toEqual({
-      temperature: 0.2,
-    });
-  });
-
-  it("重复读盘是幂等的：同一个老文档读两次结果一致", () => {
-    const once = normalizeProfilesDocument(
-      legacyDocument({
-        temperature: 0.2,
-        top_p: 0.9,
-      }) as unknown as ProfilesDocument,
-    );
-    const twice = normalizeProfilesDocument(once);
-
-    expect(twice).toEqual(once);
   });
 });
 

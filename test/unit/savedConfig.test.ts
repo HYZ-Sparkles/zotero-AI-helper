@@ -174,15 +174,13 @@ describe("已保存配置指纹", () => {
       ...document,
       models: {
         [profileId]: document.models[profileId].map((model) =>
-          model.id === modelId
-            ? { ...model, reasoningParams: { reasoning_effort: "high" } }
-            : model,
+          model.id === modelId ? { ...model, reasoningEffort: "high" } : model,
         ),
       },
     };
     expect(
       savedConfigFingerprint(reasoningChanged, profileId),
-      "改默认模型的思考参数后验证状态没有失效",
+      "改默认模型的思考强度后验证状态没有失效",
     ).not.toBe(base);
   });
 

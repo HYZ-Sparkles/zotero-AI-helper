@@ -509,7 +509,7 @@ describe("S2-6 对话列表、新建对话与模型记忆", function () {
                 modelName: "seam2-echo",
                 multimodal: false,
                 showReasoning: true,
-                reasoningParams: {},
+                reasoningLevels: [],
                 isDefault: true,
               },
             ],

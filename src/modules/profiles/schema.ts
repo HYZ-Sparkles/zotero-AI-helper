@@ -31,7 +31,8 @@ export interface Model {
   contextWindow?: number;
   multimodal: boolean;
   showReasoning: boolean;
-  reasoningParams: Record<string, unknown>;
+  reasoningEffort?: string;
+  reasoningLevels: string[];
   /** 缺省表示三项都不发送：新添加的模型没有预填推荐值。 */
   generationParams?: GenerationParams;
   isDefault: boolean;
@@ -44,35 +45,10 @@ export interface ProfilesDocument {
   models: Record<string, Model[]>;
 }
 
-/** 读盘接受 v1 并迁移，写盘恒为 v2。 */
-export const PROFILES_SCHEMA_VERSION = 2;
-
-export type JSONObjectParse =
-  { ok: true; value: Record<string, unknown> } | { ok: false; message: string };
+export const PROFILES_SCHEMA_VERSION = 3;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** 额外请求参数与思考参数只接受 JSON 对象；空白文本等价于空对象。 */
-export function parseJSONObjectField(text: string): JSONObjectParse {
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return { ok: true, value: {} };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch {
-    return { ok: false, message: "JSON 格式无效" };
-  }
-  if (!isPlainObject(parsed)) {
-    return {
-      ok: false,
-      message: '必须是 JSON 对象，例如 {"reasoning_effort":"medium"}',
-    };
-  }
-  return { ok: true, value: parsed };
 }
 
 function newId(prefix: string): string {
@@ -112,13 +88,14 @@ export function createModel(input: {
   contextWindow?: number;
   multimodal?: boolean;
   isDefault?: boolean;
+  reasoningLevels?: string[];
 }): Model {
   const model: Model = {
     id: newModelId(),
     modelName: input.modelName,
     multimodal: input.multimodal ?? false,
     showReasoning: true,
-    reasoningParams: {},
+    reasoningLevels: input.reasoningLevels ? [...input.reasoningLevels] : [],
     isDefault: input.isDefault ?? false,
   };
   if (input.displayName) {
@@ -297,18 +274,27 @@ function sanitizeModel(value: Model): Model | null {
   if (typeof value.modelName !== "string") {
     return null;
   }
+  const reasoningLevels = Array.isArray(value.reasoningLevels)
+    ? value.reasoningLevels.filter(
+        (level): level is string => typeof level === "string" && !!level,
+      )
+    : [];
   const model: Model = {
     id: value.id,
     modelName: value.modelName,
     multimodal: value.multimodal === true,
     showReasoning: value.showReasoning !== false,
-    reasoningParams: isPlainObject(value.reasoningParams)
-      ? value.reasoningParams
-      : {},
+    reasoningLevels,
     isDefault: value.isDefault === true,
   };
   if (typeof value.displayName === "string" && value.displayName) {
     model.displayName = value.displayName;
+  }
+  if (
+    typeof value.reasoningEffort === "string" &&
+    reasoningLevels.includes(value.reasoningEffort)
+  ) {
+    model.reasoningEffort = value.reasoningEffort;
   }
   if (typeof value.contextWindow === "number" && value.contextWindow > 0) {
     model.contextWindow = value.contextWindow;
@@ -334,29 +320,11 @@ function sanitizeProfile(value: Profile): Profile | null {
   return profile;
 }
 
-/** 旧版配置级生成参数一次性复制给当时已有的每个模型；模型自己的值优先。 */
-function withMigratedGenerationParams(
-  model: Model,
-  legacy: GenerationParams | undefined,
-): Model {
-  if (!legacy || !Object.keys(legacy).length) {
-    return model;
-  }
-  return {
-    ...model,
-    generationParams: { ...legacy, ...model.generationParams },
-  };
-}
-
 /** 读盘后的整形：补默认模型、丢弃损坏条目，保证「每组配置恰有一个默认模型」。 */
 export function normalizeProfilesDocument(
   document: ProfilesDocument,
 ): ProfilesDocument {
-  const migrating =
-    typeof document.schemaVersion !== "number" ||
-    document.schemaVersion < PROFILES_SCHEMA_VERSION;
   const profiles: Profile[] = [];
-  const legacyGeneration = new Map<string, GenerationParams>();
   const seen = new Set<string>();
   for (const raw of Array.isArray(document.profiles) ? document.profiles : []) {
     const profile = sanitizeProfile(raw);
@@ -364,12 +332,6 @@ export function normalizeProfilesDocument(
       continue;
     }
     seen.add(profile.id);
-    if (migrating) {
-      legacyGeneration.set(
-        profile.id,
-        sanitizeGenerationParams((raw as { advanced?: unknown }).advanced),
-      );
-    }
     profiles.push(profile);
   }
   const models: Record<string, Model[]> = {};
@@ -377,15 +339,7 @@ export function normalizeProfilesDocument(
     const rawModels = document.models?.[profile.id];
     const cleaned = (Array.isArray(rawModels) ? rawModels : [])
       .map(sanitizeModel)
-      .filter((model): model is Model => model !== null)
-      .map((model) =>
-        migrating
-          ? withMigratedGenerationParams(
-              model,
-              legacyGeneration.get(profile.id),
-            )
-          : model,
-      );
+      .filter((model): model is Model => model !== null);
     models[profile.id] = withSingleDefault(cleaned);
   }
   return { schemaVersion: PROFILES_SCHEMA_VERSION, profiles, models };

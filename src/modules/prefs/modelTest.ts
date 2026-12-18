@@ -16,6 +16,7 @@ import {
   modelsOf,
   upsertModel,
 } from "../profiles/schema";
+import { reasoningLevelsFor } from "./reasoningLevels";
 
 export const MODEL_TEST_GUIDANCE =
   "尚未配置模型：请先新建供应商配置、填写接口地址与密钥，保存后添加模型";
@@ -76,12 +77,16 @@ export function parseModelList(payload: unknown): ModelListEntry[] {
   return models;
 }
 
-export function modelFromListEntry(entry: ModelListEntry): Model {
+export function modelFromListEntry(
+  entry: ModelListEntry,
+  baseURL: string,
+): Model {
   const model = createModel({
     modelName: entry.id,
     displayName: entry.displayName,
     contextWindow: entry.contextWindow,
     multimodal: entry.multimodal,
+    reasoningLevels: reasoningLevelsFor(baseURL, entry.id),
   });
   model.showReasoning = entry.showReasoning;
   return model;
@@ -102,6 +107,7 @@ export function addFromModelList(
   const known = new Set(
     modelsOf(document, profileId).map((model) => model.modelName),
   );
+  const baseURL = findProfile(document, profileId)?.baseURL ?? "";
   const added: Model[] = [];
   const skipped: string[] = [];
   let next = document;
@@ -111,7 +117,7 @@ export function addFromModelList(
       continue;
     }
     known.add(entry.id);
-    const model = modelFromListEntry(entry);
+    const model = modelFromListEntry(entry, baseURL);
     next = upsertModel(next, profileId, model);
     added.push(model);
   }

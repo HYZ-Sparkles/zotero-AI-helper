@@ -41,19 +41,6 @@ export function textInput(
   return input;
 }
 
-export function textArea(
-  doc: Document,
-  placeholder: string,
-): HTMLTextAreaElement {
-  const area = htmlElement(doc, "textarea", "zah-pref-textarea");
-  area.placeholder = placeholder;
-  area.rows = 2;
-  area.addEventListener("input", () => {
-    delete area.dataset.invalid;
-  });
-  return area;
-}
-
 export function checkbox(
   doc: Document,
   labelText: string,
@@ -95,8 +82,4 @@ export function showError(
   slot.textContent = message ?? "";
   slot.hidden = !message;
   slot.dataset.kind = "danger";
-}
-
-export function jsonString(value: Record<string, unknown>): string {
-  return Object.keys(value).length ? JSON.stringify(value, null, 2) : "";
 }

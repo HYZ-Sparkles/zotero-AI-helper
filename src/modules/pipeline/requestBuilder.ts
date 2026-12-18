@@ -63,7 +63,7 @@ function commonParams(params: unknown): Record<string, unknown> {
 }
 
 /**
- * 浅合并顺序固定：接口公共参数 → 模型生成参数 → 模型思考参数 → 核心字段。
+ * 浅合并顺序固定：接口公共参数 → 模型生成参数 → 模型思考强度 → 核心字段。
  * 生成参数只归属当前模型，因此排在公共参数之后；核心字段最后写入，
  * 先出现的同名键被覆盖；空参数对象等价于不发送。
  */
@@ -72,14 +72,12 @@ export function mergeParams(
   model: Model,
   core: ChatCoreParams,
 ): Record<string, unknown> {
-  const objectOrEmpty = (params: unknown): Record<string, unknown> =>
-    params && typeof params === "object" && !Array.isArray(params)
-      ? (params as Record<string, unknown>)
-      : {};
   return {
     ...commonParams(profile.extraParams),
     ...definedGenerationParams(model.generationParams),
-    ...objectOrEmpty(model.reasoningParams),
+    ...(typeof model.reasoningEffort === "string" && model.reasoningEffort
+      ? { reasoning_effort: model.reasoningEffort }
+      : {}),
     ...core,
   };
 }

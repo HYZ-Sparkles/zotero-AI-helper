@@ -9,7 +9,8 @@ import {
   modelsOf,
   newModelId,
   newProfileId,
-  parseJSONObjectField,
+  normalizeProfilesDocument,
+  PROFILES_SCHEMA_VERSION,
   removeModel,
   removeProfile,
   setDefaultModel,
@@ -89,23 +90,27 @@ afterEach(() => {
 });
 
 describe("S1-1 参数合并顺序", () => {
-  it("公共 JSON → 模型生成参数 → 思考参数 → 核心字段，后者浅覆盖前者", async () => {
+  it("公共 JSON → 模型生成参数 → 思考强度 → 核心字段，后者浅覆盖前者", async () => {
     const recorded = okTransport();
     await runAsk({
       transport: recorded.transport,
       profile: {
         ...defaultProfile,
-        extraParams: { temperature: 0.7, extra_flag: true },
+        extraParams: {
+          temperature: 0.7,
+          extra_flag: true,
+          reasoning_effort: "low",
+        },
       },
       model: {
         ...defaultModel,
         generationParams: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
-        reasoningParams: { temperature: 0.2, reasoning_effort: "medium" },
+        reasoningEffort: "medium",
       },
     });
 
     const body = recorded.requests[0].body;
-    expect(body.temperature).toBe(0.2);
+    expect(body.temperature).toBe(0.1);
     expect(body.reasoning_effort).toBe("medium");
     expect(body.extra_flag).toBe(true);
     expect(body.max_tokens).toBe(512);
@@ -125,7 +130,7 @@ describe("S1-1 参数合并顺序", () => {
           messages: [],
         },
       },
-      model: { ...defaultModel, reasoningParams: { model: "hacked-too" } },
+      model: { ...defaultModel, reasoningEffort: "medium" },
     });
 
     const body = recorded.requests[0].body;
@@ -135,7 +140,7 @@ describe("S1-1 参数合并顺序", () => {
     expect(body.messages).toHaveLength(2);
   });
 
-  it("生成参数留空、额外与思考参数为空时完全不发送", async () => {
+  it("生成参数留空、额外与思考强度为空时完全不发送", async () => {
     const recorded = okTransport();
     await runAsk({ transport: recorded.transport });
 
@@ -157,7 +162,7 @@ describe("S1-1 参数合并顺序", () => {
       },
       model: {
         ...defaultModel,
-        reasoningParams: ["oops"] as unknown as Record<string, unknown>,
+        reasoningEffort: ["oops"] as unknown as string,
       },
     });
 
@@ -279,28 +284,59 @@ describe("S2-7.1 / 7.3 配置与模型 CRUD", () => {
   });
 });
 
-describe("S2-7.1 额外参数与思考参数的 JSON 校验", () => {
-  it("只接受 JSON 对象，空文本等价于空对象", () => {
-    expect(parseJSONObjectField("")).toEqual({ ok: true, value: {} });
-    expect(parseJSONObjectField("  \n")).toEqual({ ok: true, value: {} });
-    expect(parseJSONObjectField('{"enable_thinking":true}')).toEqual({
-      ok: true,
-      value: { enable_thinking: true },
-    });
-    for (const text of ["[]", '"text"', "1", "null", "true", "{oops"]) {
-      expect(parseJSONObjectField(text).ok, text).toBe(false);
-    }
-  });
-
-  it("新建模型不预填思考参数", () => {
-    expect(createModel({ modelName: "any" }).reasoningParams).toEqual({});
-    expect(createModel({ modelName: "any" }).showReasoning).toBe(true);
+describe("S2-7.1 模型字段与配置版本", () => {
+  it("新建模型不预填思考强度与档位", () => {
+    const model = createModel({ modelName: "any" });
+    expect(model.reasoningLevels).toEqual([]);
+    expect(model).not.toHaveProperty("reasoningEffort");
+    expect(model).not.toHaveProperty("reasoningParams");
+    expect(model.showReasoning).toBe(true);
     expect(createProfile({ name: "任意" }).extraParams).toEqual({});
   });
 
   it("新建配置与新建模型都不预填生成参数：默认三项都不发送", () => {
     expect(createProfile({ name: "任意" })).not.toHaveProperty("advanced");
     expect(createModel({ modelName: "任意" }).generationParams).toBeUndefined();
+  });
+
+  it("读盘保留思考强度与只读档位，忽略非法类型", () => {
+    const normalized = normalizeProfilesDocument({
+      schemaVersion: PROFILES_SCHEMA_VERSION,
+      profiles: [defaultProfile],
+      models: {
+        [defaultProfile.id]: [
+          {
+            ...defaultModel,
+            reasoningEffort: "high",
+            reasoningLevels: ["none", "low", "high", "max"],
+          },
+          {
+            ...defaultModel,
+            id: "model-bad",
+            reasoningEffort: 1 as unknown as string,
+            reasoningLevels: ["low", 2, ""] as unknown as string[],
+          },
+          {
+            ...defaultModel,
+            id: "model-outside",
+            reasoningEffort: "max",
+            reasoningLevels: ["low", "high"],
+          },
+        ],
+      },
+    });
+
+    const [kept, cleaned, outside] = modelsOf(normalized, defaultProfile.id);
+    expect(kept.reasoningEffort).toBe("high");
+    expect(kept.reasoningLevels).toEqual(["none", "low", "high", "max"]);
+    expect(cleaned).not.toHaveProperty("reasoningEffort");
+    expect(cleaned.reasoningLevels).toEqual(["low"]);
+    expect(outside).not.toHaveProperty("reasoningEffort");
+    expect(outside.reasoningLevels).toEqual(["low", "high"]);
+  });
+
+  it("配置 schema 版本为 3", () => {
+    expect(PROFILES_SCHEMA_VERSION).toBe(3);
   });
 });
 

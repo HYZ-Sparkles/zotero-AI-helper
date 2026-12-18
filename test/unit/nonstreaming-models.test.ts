@@ -67,7 +67,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
-  it("核心字段最后写入，沿用模型生成参数与思考参数且不额外设置 max_tokens", async () => {
+  it("核心字段最后写入，沿用模型生成参数与思考强度且不额外设置 max_tokens", async () => {
     const profile: Profile = {
       ...defaultProfile,
       extraParams: { top_k: 5, stream: true, model: "被覆盖的模型" },
@@ -75,7 +75,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
     const model: Model = {
       ...defaultModel,
       generationParams: { temperature: 0.3 },
-      reasoningParams: { reasoning_effort: "medium" },
+      reasoningEffort: "medium",
     };
     const recorded = recordTransport(() =>
       nonStreamingResponse({ content: "OK" }),
@@ -378,7 +378,7 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
     expect(noThinking.contextWindow).toBeUndefined();
   });
 
-  it("只返回 id 的模型用保守默认值，且不预填思考参数", () => {
+  it("只返回 id 的模型用保守默认值，且不预填思考强度与档位", () => {
     const { document, profile } = profileWithModels();
     const {
       document: next,
@@ -402,14 +402,16 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
     expect(echo?.contextWindow).toBe(8192);
     expect(echo?.multimodal).toBe(true);
     expect(echo?.showReasoning).toBe(true);
-    expect(echo?.reasoningParams).toEqual({});
+    expect(echo?.reasoningLevels).toEqual([]);
+    expect(echo?.reasoningEffort).toBeUndefined();
 
     const bare = models.find((model) => model.modelName === "bare-model");
     expect(bare?.multimodal).toBe(false);
     expect(bare?.showReasoning).toBe(true);
     expect(bare?.displayName).toBeUndefined();
     expect(bare?.contextWindow).toBeUndefined();
-    expect(bare?.reasoningParams).toEqual({});
+    expect(bare?.reasoningLevels).toEqual([]);
+    expect(bare?.reasoningEffort).toBeUndefined();
 
     expect(
       models.find((model) => model.modelName === "no-thinking")?.showReasoning,
@@ -430,7 +432,7 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
       contextWindow: 128000,
       multimodal: false,
     });
-    existing.reasoningParams = { reasoning_effort: "high" };
+    existing.reasoningEffort = "high";
     let document = upsertProfile(emptyProfilesDocument(), profile);
     document = upsertModel(document, profile.id, existing);
 
@@ -446,7 +448,7 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
     expect(
       modelsOf(first.document, profile.id).map((model) => model.modelName),
     ).toEqual(["seam2-echo", "seam2-text-only"]);
-    // 拉取与重复添加都不许覆盖已有模型的显示名、能力与思考参数。
+    // 拉取与重复添加都不许覆盖已有模型的显示名、能力与思考强度。
     const kept = modelsOf(first.document, profile.id).find(
       (model) => model.modelName === "seam2-echo",
     );
@@ -454,7 +456,7 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
     expect(kept?.displayName).toBe("我自己起的名字");
     expect(kept?.contextWindow).toBe(128000);
     expect(kept?.multimodal).toBe(false);
-    expect(kept?.reasoningParams).toEqual({ reasoning_effort: "high" });
+    expect(kept?.reasoningEffort).toBe("high");
 
     const second = addFromModelList(first.document, profile.id, entries);
     expect(second.added).toEqual([]);

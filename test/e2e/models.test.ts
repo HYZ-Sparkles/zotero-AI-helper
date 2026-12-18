@@ -275,7 +275,8 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       contextWindow: 128000,
       multimodal: true,
     });
-    seed.reasoningParams = { reasoning_effort: "high" };
+    seed.reasoningLevels = ["none", "low", "high", "max"];
+    seed.reasoningEffort = "high";
     let next = upsertProfile(emptyProfilesDocument(), profile);
     next = upsertModel(next, profile.id, seed);
     next = setDefaultModel(next, profile.id, seed.id);
@@ -495,14 +496,16 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(echo.contextWindow).to.equal(8192);
     expect(echo.multimodal).to.equal(true);
     expect(echo.showReasoning).to.equal(true);
-    expect(echo.reasoningParams).to.deep.equal({});
+    expect(echo.reasoningLevels).to.deep.equal([]);
+    expect(echo.reasoningEffort).to.equal(undefined);
 
     const bare = models.find((model) => model.modelName === "bare-model")!;
     expect(bare.multimodal).to.equal(false);
     expect(bare.showReasoning).to.equal(true);
     expect(bare.contextWindow).to.equal(undefined);
     expect(bare.displayName).to.equal(undefined);
-    expect(bare.reasoningParams).to.deep.equal({});
+    expect(bare.reasoningLevels).to.deep.equal([]);
+    expect(bare.reasoningEffort).to.equal(undefined);
     expect(
       models.filter((model) => model.isDefault).map((model) => model.modelName),
       "首个添加的模型没有接棒默认",
@@ -1039,17 +1042,16 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(requests, "打开详情就发了请求").to.have.lengthOf(1);
   });
 
-  it("读盘时把老配置的生成参数一次性复制给当时已有的模型，新模型仍全不发送", async function () {
+  it("旧 schema 版本的配置文档直接丢弃，不迁移也不回写", async function () {
     const keyCipher = baseline.profiles[0].keyCipher;
     await writeJSONFileAtomic(profilesPath(), {
-      schemaVersion: 1,
+      schemaVersion: 2,
       profiles: [
         {
           id: "profile-legacy",
           name: "老配置",
           baseURL: "http://127.0.0.1:8787/v1",
           keyCipher,
-          advanced: { temperature: 0.2, max_tokens: 4096 },
           extraParams: {},
         },
       ],
@@ -1060,50 +1062,17 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
             modelName: "legacy-a",
             multimodal: false,
             showReasoning: true,
-            reasoningParams: {},
+            reasoningParams: { reasoning_effort: "high" },
             isDefault: true,
-          },
-          {
-            id: "legacy-b",
-            modelName: "legacy-b",
-            multimodal: false,
-            showReasoning: true,
-            reasoningParams: {},
-            isDefault: false,
           },
         ],
       },
     });
 
     const loaded = await readProfiles();
-    expect(loaded.schemaVersion, "老文档没有升级版本").to.equal(2);
-    expect(loaded.profiles[0], "配置侧仍留着 advanced").to.not.have.property(
-      "advanced",
-    );
-    expect(
-      modelsOf(loaded, "profile-legacy").map((model) => model.generationParams),
-      "老配置的生成参数没有复制给当时已有的每个模型",
-    ).to.deep.equal([
-      { temperature: 0.2, max_tokens: 4096 },
-      { temperature: 0.2, max_tokens: 4096 },
-    ]);
-    expect(
-      createModel({ modelName: "legacy-c" }).generationParams,
-      "新添加的模型带上了旧值",
-    ).to.equal(undefined);
-
-    // 迁移后的值真的进请求体：默认模型的温度照旧发送，未启用的项不出现。
-    document = loaded;
-    probe = mountProbe(responder, { profileId: () => "profile-legacy" });
-    requests = [];
-    exactButton(probe.addedRows()[0], "测试").click();
-    await until(
-      () => (probe!.addedRows()[0]?.textContent ?? "").includes("测试通过"),
-      "迁移后的模型测试",
-    );
-    expect(requests[0].body.model).to.equal("legacy-a");
-    expect(requests[0].body.temperature).to.equal(0.2);
-    expect("top_p" in requests[0].body).to.equal(false);
+    expect(loaded.profiles, "旧版本文档被当成有效配置").to.have.lengthOf(0);
+    expect(loaded.schemaVersion).to.equal(3);
+    expect(await readProfiles()).to.deep.equal(loaded);
 
     // 未知版本不猜：当作空配置读入，不迁移也不回写原文件。
     await writeJSONFileAtomic(profilesPath(), {
@@ -1113,10 +1082,10 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     });
     const unknown = await readProfiles();
     expect(unknown.profiles, "未知版本文档被当成有效配置").to.have.lengthOf(0);
-    expect(unknown.schemaVersion).to.equal(2);
+    expect(unknown.schemaVersion).to.equal(3);
   });
 
-  it("保存模型只提交显示名、上下文窗口、能力与思考参数，供应商配置不受影响", async function () {
+  it("保存模型只提交显示名、上下文窗口、能力与思考强度，供应商配置不受影响", async function () {
     const detailLog: boolean[] = [];
     probe = mountProbe(responder, { detailLog });
     const before = await readProfiles();
@@ -1143,9 +1112,10 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       .querySelector("input")!;
     multimodal.checked = false;
     multimodal.dispatchEvent(new win.Event("change", { bubbles: true }));
-    const reasoning = detail.querySelector<HTMLTextAreaElement>("textarea")!;
-    reasoning.value = '{"reasoning_effort":"low"}';
-    reasoning.dispatchEvent(new win.Event("input", { bubbles: true }));
+    const reasoning = detail.querySelector<HTMLSelectElement>("select")!;
+    expect(reasoning, "详情缺少思考强度选择器").to.exist;
+    reasoning.value = "low";
+    reasoning.dispatchEvent(new win.Event("change", { bubbles: true }));
 
     expect(
       exactButton(detail, "保存模型").disabled,
@@ -1167,9 +1137,10 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(afterModel.contextWindow).to.equal(64000);
     expect(afterModel.multimodal).to.equal(false);
     expect(afterModel.showReasoning).to.equal(beforeModel.showReasoning);
-    expect(afterModel.reasoningParams).to.deep.equal({
-      reasoning_effort: "low",
-    });
+    expect(afterModel.reasoningEffort).to.equal("low");
+    expect(afterModel.reasoningLevels).to.deep.equal(
+      beforeModel.reasoningLevels,
+    );
     expect(afterModel.isDefault, "保存模型改动了默认标记").to.equal(
       beforeModel.isDefault,
     );
@@ -1193,7 +1164,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(row.textContent, "回到列表后没有显示新上下文窗口").to.contain("64K");
   });
 
-  it("详情里无效的上下文窗口与思考参数留在原页并就近报错", async function () {
+  it("详情里无效的上下文窗口留在原页并就近报错", async function () {
     probe = mountProbe(responder);
     exactButton(probe.addedRows()[0], "编辑").click();
     const detail = probe.slot.querySelector<HTMLElement>(".zah-model-detail")!;
@@ -1213,20 +1184,6 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(contextError!.textContent).to.contain("数字");
     expect(probe.slot.querySelector(".zah-model-detail"), "无效保存离开了详情")
       .to.exist;
-
-    contextWindow.value = "32000";
-    contextWindow.dispatchEvent(new win.Event("input", { bubbles: true }));
-    const reasoning = detail.querySelector<HTMLTextAreaElement>("textarea")!;
-    reasoning.value = "[1,2]";
-    reasoning.dispatchEvent(new win.Event("input", { bubbles: true }));
-    exactButton(detail, "保存模型").click();
-    const reasoningError = reasoning
-      .closest(".zah-pref-field")
-      ?.querySelector<HTMLElement>(".zah-pref-error");
-    expect(reasoningError?.hidden, "思考参数不是对象时没有就近报错").to.equal(
-      false,
-    );
-    expect(reasoningError!.textContent).to.contain("JSON");
     expect(
       modelsOf(await readProfiles(), profileId)[0].contextWindow,
       "无效保存仍写入了上下文窗口",
@@ -1319,7 +1276,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     );
   });
 
-  it("拉取只更新模型清单：显示名、能力、思考参数与生成参数都不被覆盖，消失的模型仍可测试", async function () {
+  it("拉取只更新模型清单：显示名、能力、思考强度与生成参数都不被覆盖，消失的模型仍可测试", async function () {
     const before = modelsOf(await readProfiles(), profileId)[0];
     payload = OVERWRITE_PAYLOAD;
     probe = mountProbe(responder);
@@ -1333,9 +1290,13 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     );
     expect(after.multimodal, "拉取覆盖了图片能力").to.equal(true);
     expect(after.showReasoning, "拉取覆盖了思考过程能力").to.equal(true);
-    expect(after.reasoningParams, "拉取覆盖了思考参数").to.deep.equal({
-      reasoning_effort: "high",
-    });
+    expect(after.reasoningEffort, "拉取覆盖了思考强度").to.equal("high");
+    expect(after.reasoningLevels, "拉取覆盖了只读档位").to.deep.equal([
+      "none",
+      "low",
+      "high",
+      "max",
+    ]);
     expect(after.modelName).to.equal("seam2-seed");
 
     // 模型清单里没有这个模型了：已添加视图照样列出，并且能就地测试。
@@ -1434,7 +1395,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(request.body.messages[0].content).to.contain("OK");
     expect(
       request.body.reasoning_effort,
-      "测试没有带上已保存的思考参数",
+      "测试没有带上已保存的思考强度",
     ).to.equal("high");
     expect(rowStatus!.textContent).not.to.contain(TEST_KEY);
   });
