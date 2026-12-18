@@ -109,3 +109,11 @@
 - **规避**：`.zah-materials-toggle` 显式写 `height: auto`（`addon/content/sidebar/thread.css`）；思考过程条的标签是 `<div role="button">`，不吃这条规则。
 - **守卫**：`test/e2e/reasoning.test.ts`「折叠态的思考过程条与选中文字条是同一个盒子」断言两条折叠条的高度差 ≤ 0.6px（同一条用例另断言折叠高 ≤ 28px）——去掉 `height: auto` 后按钮取 28px、再加上下内距与边框共 38px，与思考过程条的 26.8px 差 11.2px，立刻红。
 - **版本**：本地与 CI 同版本（10.0.10）复现（`test:e2e` 跑同一用例）。
+
+## 强制深色模式
+
+- **症状**：本地与 CI 的系统主题都是浅色，主窗口（含探针文档）的 `prefers-color-scheme` 不翻转，深色媒体查询下的计算值测不到。
+- **证据**：10.0.10 真机实测：pref `browser.theme.toolbar-theme` 写 `0` 立刻把 `matchMedia("(prefers-color-scheme: dark)")` 翻到 dark、写 `1` 翻回 light（`2` = auto），主窗口与内容 iframe 都翻转；`layout.css.prefers-color-scheme.content-override` 同样写法实测无效。
+- **规避**：`test/e2e/probe.ts#setColorScheme` 写 `browser.theme.toolbar-theme`，轮询到可观察的计算值翻到目标状态才返回；收尾还原原 pref 并轮询回原值。
+- **守卫**：`test/e2e/themeTokens.test.ts`（浅色与深色两档的 token 计算值）。
+- **版本**：本地 10.0.10 实测；CI 同版本跑同一用例。

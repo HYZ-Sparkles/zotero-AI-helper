@@ -4,11 +4,7 @@ import { until } from "./harness";
 
 const STYLE_LINK = "data-zah-probe";
 
-/**
- * CI 与本地都是浅色系统主题，只有这个 pref 能翻转主窗口（含探针文档）的
- * `prefers-color-scheme`：`layout.css.prefers-color-scheme.content-override` 在本机实测不生效。
- * 0 = dark / 1 = light / 2 = auto。
- */
+// 见 docs/agents/zotero-host-constraints.md「强制深色模式」。
 const TOOLBAR_THEME_PREF = "browser.theme.toolbar-theme";
 const TOOLBAR_THEME_VALUE = { light: 1, dark: 0 } as const;
 
@@ -68,38 +64,42 @@ function prefersDark(doc: Document): boolean {
   return query!.matches;
 }
 
-async function nextFrame(doc: Document): Promise<void> {
-  await new Promise<void>((resolve) => {
-    viewOf(doc).requestAnimationFrame(() => resolve());
-  });
+function computedProperty(doc: Document, property: string): string {
+  const style = viewOf(doc).getComputedStyle(doc.documentElement!);
+  expect(style, "取不到探针文档的计算样式").to.not.equal(null);
+  return style!.getPropertyValue(property).trim();
 }
 
 export interface ColorSchemeOverride {
-  /** 恢复原 pref，等媒体查询回到原值。 */
+  /** 恢复原 pref，等媒体查询与计算值回到原值。 */
   restore(): Promise<void>;
 }
 
-/**
- * 强制探针文档的 `prefers-color-scheme`，等媒体查询真的翻转。
- * 媒体查询翻转与计算值重算不在同一个刷新 tick（读计算值只 flush 已挂起的重算），
- * 所以翻转后再等两帧，调用方读到的才是新一档的计算值。
- */
+export interface ColorSchemeTarget {
+  /** 随 `prefers-color-scheme` 翻转的自定义属性名与目标值。 */
+  property: string;
+  value: string;
+}
+
+/** 强制探针文档的 `prefers-color-scheme`，等计算值真的翻到目标；时序见 docs/agents/zotero-host-constraints.md「平滑滚动与 reduced-motion」。 */
 export async function setColorScheme(
   doc: Document,
   scheme: ProbeColorScheme,
+  target: ColorSchemeTarget,
 ): Promise<ColorSchemeOverride> {
   const wantDark = scheme === "dark";
   const originalPref = Services.prefs.prefHasUserValue(TOOLBAR_THEME_PREF)
     ? Services.prefs.getIntPref(TOOLBAR_THEME_PREF)
     : null;
   const originalMatches = prefersDark(doc);
+  const originalValue = computedProperty(doc, target.property);
   Services.prefs.setIntPref(TOOLBAR_THEME_PREF, TOOLBAR_THEME_VALUE[scheme]);
   await until(
-    () => prefersDark(doc) === wantDark,
-    `强制 ${scheme} 后 prefers-color-scheme 没有翻转（当前 matches=${prefersDark(doc)}）`,
+    () =>
+      prefersDark(doc) === wantDark &&
+      computedProperty(doc, target.property) === target.value,
+    `强制 ${scheme} 后 prefers-color-scheme 没有翻转（当前 matches=${prefersDark(doc)}，${target.property}=${computedProperty(doc, target.property)}）`,
   );
-  await nextFrame(doc);
-  await nextFrame(doc);
   return {
     async restore() {
       if (originalPref === null) {
@@ -108,8 +108,10 @@ export async function setColorScheme(
         Services.prefs.setIntPref(TOOLBAR_THEME_PREF, originalPref);
       }
       await until(
-        () => prefersDark(doc) === originalMatches,
-        `还原 pref 后 prefers-color-scheme 没有回到原值（当前 matches=${prefersDark(doc)}）`,
+        () =>
+          prefersDark(doc) === originalMatches &&
+          computedProperty(doc, target.property) === originalValue,
+        `还原 pref 后 prefers-color-scheme 没有回到原值（当前 matches=${prefersDark(doc)}，${target.property}=${computedProperty(doc, target.property)}）`,
       );
     },
   };

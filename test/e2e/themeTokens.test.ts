@@ -51,7 +51,10 @@ describe("#113 侧边栏 tokens 的浅色与深色计算值", function () {
     it(`${label}下背景、正文、强调色与 --zah-on-accent 的计算值`, async function () {
       const doc: Document = win.document;
       const expected = EXPECTED_TOKENS[scheme];
-      const override = await setColorScheme(doc, scheme);
+      const override = await setColorScheme(doc, scheme, {
+        property: "--zah-bg",
+        value: expected["--zah-bg"],
+      });
       try {
         expectProbeEnvironment(doc, {
           sheets: STYLE_SHEETS,

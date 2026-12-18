@@ -34,7 +34,10 @@ import {
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
-import { writeJSONFileAtomic } from "../../src/modules/storage/file";
+import {
+  readJSONFile,
+  writeJSONFileAtomic,
+} from "../../src/modules/storage/file";
 import type { Transport } from "../../src/modules/pipeline/transport";
 import { until } from "./harness";
 
@@ -1049,7 +1052,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
 
   it("旧 schema 版本的配置文档直接丢弃，不迁移也不回写", async function () {
     const keyCipher = baseline.profiles[0].keyCipher;
-    await writeJSONFileAtomic(profilesPath(), {
+    const legacy = {
       schemaVersion: 2,
       profiles: [
         {
@@ -1072,22 +1075,27 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
           },
         ],
       },
-    });
+    };
+    await writeJSONFileAtomic(profilesPath(), legacy);
 
     const loaded = await readProfiles();
     expect(loaded.profiles, "旧版本文档被当成有效配置").to.have.lengthOf(0);
     expect(loaded.schemaVersion).to.equal(3);
-    expect(await readProfiles()).to.deep.equal(loaded);
+    expect(
+      await readJSONFile(profilesPath()),
+      "读旧版本文档时把原文件回写成了当前版本",
+    ).to.deep.equal(legacy);
 
     // 未知版本不猜：当作空配置读入，不迁移也不回写原文件。
-    await writeJSONFileAtomic(profilesPath(), {
-      schemaVersion: 99,
-      profiles: [],
-      models: {},
-    });
+    const unknownDocument = { schemaVersion: 99, profiles: [], models: {} };
+    await writeJSONFileAtomic(profilesPath(), unknownDocument);
     const unknown = await readProfiles();
     expect(unknown.profiles, "未知版本文档被当成有效配置").to.have.lengthOf(0);
     expect(unknown.schemaVersion).to.equal(3);
+    expect(
+      await readJSONFile(profilesPath()),
+      "读未知版本文档时把原文件回写成了当前版本",
+    ).to.deep.equal(unknownDocument);
   });
 
   it("保存模型只提交显示名、上下文窗口、能力与思考强度，供应商配置不受影响", async function () {

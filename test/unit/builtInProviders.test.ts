@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BUILT_IN_PROVIDERS,
   builtInProviderForBaseURL,
+  normalizeBaseURL,
 } from "../../src/modules/prefs/builtInProviders";
 
 const DEEPSEEK_URL = "https://api.deepseek.com/v1";
@@ -32,6 +33,16 @@ describe("内置服务商清单", () => {
         (provider) => provider.baseURL === MINIMAX_ALIAS_URL,
       ),
     ).toBe(false);
+  });
+});
+
+describe("接口地址归一", () => {
+  it("去掉首尾空白与末尾斜杠", () => {
+    expect(normalizeBaseURL(`  ${GLM_CODING_URL}/  `)).toBe(GLM_CODING_URL);
+    expect(normalizeBaseURL(DEEPSEEK_URL)).toBe(DEEPSEEK_URL);
+    expect(normalizeBaseURL("https://example.test/v1///")).toBe(
+      "https://example.test/v1",
+    );
   });
 });
 
