@@ -13,6 +13,7 @@
 
 const TERM_HEADING = /^\*\*(.+?)\*\*:\s*$/;
 const AVOID_LINE = /^_避免_:\s*(.*)$/;
+const FORMER_LINE = /^_旧称_:\s*(.*)$/;
 const PARENTHETICAL = /（[^）]*）|\([^)]*\)/g;
 
 /** 条目行 `**中文（English）**:`；英文可缺省。 */
@@ -55,12 +56,20 @@ export function parseGlossary(markdown) {
       continue;
     }
     const avoidLine = AVOID_LINE.exec(line.trim());
-    if (!avoidLine || !current) continue;
-    const entry = current.english
-      ? `${current.name}（${current.english}）`
-      : current.name;
-    for (const word of parseAvoidWords(avoidLine[1])) {
-      avoid.push({ word, canonical: current.name, entry });
+    if (avoidLine && current) {
+      const entry = current.english
+        ? `${current.name}（${current.english}）`
+        : current.name;
+      for (const word of parseAvoidWords(avoidLine[1])) {
+        avoid.push({ word, canonical: current.name, entry });
+      }
+      continue;
+    }
+    const formerLine = FORMER_LINE.exec(line.trim());
+    if (formerLine && current) {
+      for (const word of parseAvoidWords(formerLine[1])) {
+        terms.push({ name: word, english: null });
+      }
     }
   }
   return { terms, avoid };

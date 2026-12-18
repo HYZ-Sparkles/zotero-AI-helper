@@ -52,6 +52,14 @@ describe("parseGlossary", () => {
     ]);
   });
 
+  it("_旧称_ 项进规范词集合，供覆盖旧写法", () => {
+    const markdown = ["**甲（Alpha）**:", "定义。", "_旧称_: 乙丙"].join("\n");
+    expect(parseGlossary(markdown).terms).toEqual([
+      { name: "甲", english: "Alpha" },
+      { name: "乙丙", english: null },
+    ]);
+  });
+
   it("_避免_ 词按所属条目的中文规范词归属", () => {
     expect(glossary.avoid).toEqual([
       { word: "乙", canonical: "甲", entry: "甲（Alpha）" },
@@ -140,6 +148,23 @@ describe("checkText：TypeScript", () => {
     expect(checkText(glossary, source, "typescript")).toEqual([
       { line: 2, word: "ALPHA", canonical: "甲", entry: "甲（Alpha）" },
       { line: 2, word: "alpha", canonical: "甲", entry: "甲（Alpha）" },
+    ]);
+  });
+
+  it("旧称 不报，旧称里的禁词也不报", () => {
+    const mini = parseGlossary(
+      [
+        "**甲（Alpha）**:",
+        "定义。",
+        "_旧称_: 乙丙",
+        "",
+        "**丁戊（Delta）**:",
+        "定义。",
+        "_避免_: 乙",
+      ].join("\n"),
+    );
+    expect(checkText(mini, "// 乙丙 与 乙", "typescript")).toEqual([
+      { line: 1, word: "乙", canonical: "丁戊", entry: "丁戊（Delta）" },
     ]);
   });
 
