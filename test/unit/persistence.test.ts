@@ -259,9 +259,40 @@ describe("S2-10.1 旧 schema 的对话文件", () => {
     installHostStorage(null);
   });
 
-  it("schema 版本升到 2", () => {
-    expect(CONVERSATION_SCHEMA_VERSION).toBe(2);
-    expect(emptyConversationDocument(1).schemaVersion).toBe(2);
+  it("schema 版本升到 3", () => {
+    expect(CONVERSATION_SCHEMA_VERSION).toBe(3);
+    expect(emptyConversationDocument(1).schemaVersion).toBe(3);
+  });
+
+  it("schemaVersion 2 的旧文件不迁移，被改名隔离", async () => {
+    const key = "KEY00010";
+    const path = conversationFilePath(key);
+    await hostStorage().makeDirectory(conversationsDir());
+    await hostStorage().writeUTF8(
+      path,
+      JSON.stringify({
+        schemaVersion: 2,
+        libraryID: 1,
+        activeConversationId: "conversation-old",
+        conversations: [
+          {
+            ...emptyConversation({ id: "conversation-old" }),
+            turns: [question("旧的一问"), answer()],
+          },
+        ],
+      }),
+    );
+
+    const loaded = await loadConversationDocument(key);
+
+    expect(loaded.status).toBe("corrupt");
+    expect(loaded.document).toBeNull();
+    expect(await hostStorage().exists(path)).toBe(false);
+    const names = (await hostStorage().listEntries(conversationsDir())).map(
+      (entry) => entry.name,
+    );
+    expect(names).toHaveLength(1);
+    expect(names[0]).toMatch(/^KEY00010\.json\.corrupt-\d+$/);
   });
 
   it("schemaVersion 1 的旧文件（含 error 轮）被改名隔离，原路径不再存在", async () => {

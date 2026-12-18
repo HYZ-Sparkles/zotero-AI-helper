@@ -17,6 +17,7 @@ import type { ImageRef } from "../pipeline/requestBuilder";
 import {
   buildRequestBody,
   chatCompletionsURL,
+  reasoningEffortOf,
 } from "../pipeline/requestBuilder";
 import { buildSystem, type DocumentContext } from "../pipeline/systemPrompt";
 import { acceptedAiTitle, requestTitle } from "../pipeline/title";
@@ -111,6 +112,7 @@ export function beginTurn(input: BeginTurnInput): BeginTurnResult {
   const now = (input.now ?? Date.now)();
   const newId = input.newId ?? defaultId;
   const conversation = input.conversation;
+  const reasoningEffort = reasoningEffortOf(input.model);
   const question: QuestionTurn = {
     kind: "question",
     id: newId(),
@@ -119,6 +121,7 @@ export function beginTurn(input: BeginTurnInput): BeginTurnResult {
     material: buildMaterial(conversation, input.material),
     profileId: input.profile.id,
     modelId: input.model.id,
+    ...(reasoningEffort ? { reasoningEffort } : {}),
   };
   const answer: AnswerTurn = {
     kind: "answer",
