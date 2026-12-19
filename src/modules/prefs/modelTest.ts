@@ -111,9 +111,11 @@ export function modelFromListEntry(
     displayName: entry.displayName,
     contextWindow: entry.contextWindow,
     multimodal: entry.multimodal,
-    reasoningLevels: entry.effort?.levels.length
-      ? entry.effort.levels
-      : reasoningLevelsFor(baseURL, entry.id),
+    reasoningLevels: reasoningLevelsFor(
+      baseURL,
+      entry.id,
+      entry.effort?.levels,
+    ),
   });
   model.showReasoning = entry.showReasoning;
   return model;

@@ -11,6 +11,8 @@ import {
 } from "../../src/modules/profiles/schema";
 
 const DEEPSEEK_URL = "https://api.deepseek.com/v1";
+const GLM_URL = "https://open.bigmodel.cn/api/paas/v4";
+const MINIMAX_URL = "https://api.minimaxi.com/v1";
 
 function listOf(data: unknown[]): unknown {
   return { object: "list", data };
@@ -29,13 +31,58 @@ function addedModel(baseURL: string, entry: unknown) {
 }
 
 describe("思考强度：档位来源以接口元数据优先", () => {
-  it("清单条目带 effort 元数据时原样采用，不并入内置表也不补 none", () => {
+  it("内置表含 none 时把 none 补到元数据档位首位，其余档位原样采用", () => {
     const model = addedModel(DEEPSEEK_URL, {
       id: "deepseek-flash",
       effort: { supported_levels: ["minimal", "low"], default_level: "low" },
     });
 
-    expect(model.reasoningLevels).toEqual(["minimal", "low"]);
+    expect(model.reasoningLevels).toEqual(["none", "minimal", "low"]);
+  });
+
+  it("DeepSeek 元数据不含 none 时补 none，不并入内置表其余档位", () => {
+    const model = addedModel(DEEPSEEK_URL, {
+      id: "deepseek-flash",
+      effort: { supported_levels: ["low", "medium", "high"] },
+    });
+
+    expect(model.reasoningLevels).toEqual(["none", "low", "medium", "high"]);
+  });
+
+  it("内置表的 none 不在首位时也补到结果首位", () => {
+    const model = addedModel(MINIMAX_URL, {
+      id: "DeepSeek-Flash",
+      effort: { supported_levels: ["low", "high"] },
+    });
+
+    expect(model.reasoningLevels).toEqual(["none", "low", "high"]);
+  });
+
+  it("内置表不含 none 的模型不补 none", () => {
+    const model = addedModel(GLM_URL, {
+      id: "glm-5.4",
+      effort: { supported_levels: ["low", "high"] },
+    });
+
+    expect(model.reasoningLevels).toEqual(["low", "high"]);
+  });
+
+  it("元数据不含 none 且模型不在内置表时不补 none", () => {
+    const model = addedModel(DEEPSEEK_URL, {
+      id: "deepseek-chat",
+      effort: { supported_levels: ["low", "high"] },
+    });
+
+    expect(model.reasoningLevels).toEqual(["low", "high"]);
+  });
+
+  it("元数据已含 none 时不重复", () => {
+    const model = addedModel(DEEPSEEK_URL, {
+      id: "deepseek-flash",
+      effort: { supported_levels: ["none", "low", "high"] },
+    });
+
+    expect(model.reasoningLevels).toEqual(["none", "low", "high"]);
   });
 
   it("元数据档位对未收录的接口地址同样生效", () => {

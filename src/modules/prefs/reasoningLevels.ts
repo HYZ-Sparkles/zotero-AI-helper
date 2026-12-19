@@ -64,6 +64,22 @@ const BUILT_IN_REASONING_LEVELS: readonly ReasoningLevelRule[] = [
 export function reasoningLevelsFor(
   baseURL: string,
   modelName: string,
+  metadataLevels?: string[],
+): string[] {
+  const builtIn = builtInReasoningLevelsFor(baseURL, modelName);
+  if (!metadataLevels?.length) {
+    return builtIn;
+  }
+  // 能否关闭思考强度以内置表为准，其余档位以元数据为准（docs/adr/0005）。
+  if (builtIn.includes("none") && !metadataLevels.includes("none")) {
+    return ["none", ...metadataLevels];
+  }
+  return [...metadataLevels];
+}
+
+function builtInReasoningLevelsFor(
+  baseURL: string,
+  modelName: string,
 ): string[] {
   const canonical =
     builtInProviderForBaseURL(baseURL)?.baseURL ?? normalizeBaseURL(baseURL);
