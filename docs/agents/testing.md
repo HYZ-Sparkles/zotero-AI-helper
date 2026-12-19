@@ -6,11 +6,11 @@
 | ---- | ----------------------------- | -------------------------------------------------------- |
 | 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                       |
 | 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段     |
-| 规模 | 405 用例，实测 1.6 秒         | 262 + 5 用例，实测 119 秒（阶段 A 109 秒 / 阶段 B 9 秒） |
+| 规模 | 403 用例，实测 1.9 秒         | 262 + 5 用例，实测 133 秒（阶段 A 124 秒 / 阶段 B 8 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
-判断规则：一条断言要真 Zotero 才成立才进 e2e，否则进 unit——unit 跑一次 1.6 秒，e2e 跑一次 119 秒。
+判断规则：一条断言要真 Zotero 才成立才进 e2e，否则进 unit——unit 跑一次 1.9 秒，e2e 跑一次 133 秒。
 
 `npm start` 是开发工具（起一个带界面的 Zotero 看效果、试手感），**不是验收手段**：验收只认 `npm run test:all` 与 CI 的 `e2e` job。
 
@@ -51,7 +51,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `conversations.test.ts`         | 新建对话、手动重命名、切换与模型记忆、移入回收站                                                       |
 | `draft.test.ts`                 | 输入草稿的值转移：文本、选中文字、图片各自独立                                                         |
 | `fulltext.test.ts`              | 携带全文进前部 system、不重复页文本、空提取不发送、对话级开关、按页提取与缓存引用                      |
-| `generationParams.test.ts`      | 模型级生成参数只发启用的项，公共参数同名键不覆盖                                                       |
+| `generationParams.test.ts`      | 模型级生成参数只发启用的项，思考强度排在生成参数之后                                                   |
 | `hostStorage.test.ts`           | 原子写、移动、删除、prefs 往返，以及注入失败时的行为                                                   |
 | `images.test.ts`                | 按文件头识别格式、拒绝格式的可读提示                                                                   |
 | `locale.test.ts`                | 两种语言的 `.ftl` 文件名与消息 id 集合一致                                                             |
