@@ -15,6 +15,7 @@
   --zah-text-inverse: #ffffff;
 
   --zah-accent: #2f5ec4;
+  --zah-on-accent: #ffffff;
   --zah-accent-hover: #264da6;
   --zah-accent-subtle: #eaf0fa;
   --zah-accent-ring: rgba(47, 94, 196, 0.28);
@@ -59,6 +60,43 @@
   --zah-dur-base: 180ms;
   --zah-dur-slow: 240ms;
   --zah-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --zah-bg: #1e1e1e;
+    --zah-bg-subtle: #262626;
+    --zah-bg-pressed: #333333;
+    --zah-bg-overlay: #2a2a2a;
+
+    --zah-border: #4d4d4d;
+    --zah-border-hairline: #363636;
+    --zah-border-strong: #6e6e6e;
+
+    --zah-text: #e8e8e8;
+    --zah-text-secondary: #b3b3b3;
+    --zah-text-tertiary: #8c8c8c;
+    --zah-text-disabled: #666666;
+    --zah-text-inverse: #ffffff;
+
+    --zah-accent: #7aa7ff;
+    --zah-on-accent: #111111;
+    --zah-accent-hover: #9bbcff;
+    --zah-accent-subtle: #1f2f4d;
+    --zah-accent-ring: rgba(122, 167, 255, 0.35);
+
+    --zah-danger: #ff8a80;
+    --zah-danger-bg: #3a1e1c;
+    --zah-warning: #e6b85c;
+    --zah-warning-bg: #3a2e18;
+    --zah-success: #6ecb8f;
+
+    --zah-question-bg: #2a3340;
+    --zah-scrim: rgba(30, 30, 30, 0.72);
+
+    --zah-shadow-popover:
+      0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

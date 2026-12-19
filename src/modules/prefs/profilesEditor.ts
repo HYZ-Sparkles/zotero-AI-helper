@@ -42,7 +42,6 @@ import {
   CUSTOM_PROVIDER,
   type BuiltInProvider,
   builtInProviderForBaseURL,
-  builtInProviderLabel,
 } from "./builtInProviders";
 
 const PROFILE_SLOT_ID = "zah-profile-slot";
@@ -255,7 +254,7 @@ export function mountProfilesEditor(
   const providerSelect = htmlElement(doc, "select", "zah-pref-select");
   providerSelect.append(
     ...BUILT_IN_PROVIDERS.map((provider) =>
-      option(doc, provider.baseURL, builtInProviderLabel(provider)),
+      option(doc, provider.baseURL, provider.name),
     ),
     option(doc, CUSTOM_PROVIDER, "自定义"),
   );

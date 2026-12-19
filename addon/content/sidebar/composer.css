@@ -128,13 +128,13 @@
 .zah-icon-button.zah-send,
 .zah-icon-button.zah-stop {
   background: var(--zah-accent);
-  color: var(--zah-text-inverse);
+  color: var(--zah-on-accent);
 }
 
 .zah-icon-button.zah-send:hover,
 .zah-icon-button.zah-stop:hover {
   background: var(--zah-accent-hover);
-  color: var(--zah-text-inverse);
+  color: var(--zah-on-accent);
 }
 
 .zah-icon-button.zah-send:disabled {

@@ -1,4 +1,5 @@
 import type { ModelListEntry } from "./modelTest";
+import { reasoningLevelsFor } from "./reasoningLevels";
 import type { Model } from "../profiles/schema";
 
 /** 产品每页只渲染 20 条，DOM 节点数恒定；原型截图用的 8 条不进产品。 */
@@ -21,6 +22,8 @@ export interface ModelRow {
 
 export interface ModelListState {
   models: ModelListEntry[];
+  /** 当前清单所属配置的接口地址；悬停提示据此补内置表里的「关」。 */
+  baseURL?: string;
   known: Set<string>;
   selected: Set<string>;
   query: string;
@@ -54,7 +57,7 @@ function hasCapabilityMetadata(entry: ModelListEntry): boolean {
     !!entry.displayName ||
     (typeof entry.contextWindow === "number" && entry.contextWindow > 0) ||
     entry.multimodal ||
-    entry.reasoningLevels.length > 0 ||
+    (entry.effort?.levels.length ?? 0) > 0 ||
     entry.showReasoning === false
   );
 }
@@ -80,7 +83,7 @@ export function listEntryBadges(entry: ModelListEntry): ModelBadge[] {
   return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
 }
 
-export function listEntryHint(entry: ModelListEntry): string {
+export function listEntryHint(entry: ModelListEntry, baseURL = ""): string {
   const parts = [`接口模型名 ${entry.id}`];
   parts.push(
     typeof entry.contextWindow === "number" && entry.contextWindow > 0
@@ -89,8 +92,17 @@ export function listEntryHint(entry: ModelListEntry): string {
   );
   parts.push(entry.multimodal ? "支持图片输入" : "不含图片输入");
   parts.push(entry.showReasoning ? "已声明思考能力" : "未声明思考能力");
-  if (entry.reasoningLevels.length) {
-    parts.push(`可用思考档位 ${entry.reasoningLevels.join(" / ")}`);
+  const effort = entry.effort;
+  if (effort?.levels.length) {
+    const offered = baseURL
+      ? reasoningLevelsFor(baseURL, entry.id, effort.levels)
+      : effort.levels;
+    const levels = `可用思考强度 ${offered.join(" / ")}`;
+    parts.push(
+      effort.defaultLevel
+        ? `${levels}，接口默认 ${effort.defaultLevel}`
+        : levels,
+    );
   }
   if (!hasCapabilityMetadata(entry)) {
     parts.push("接口只返回 ID，能力按默认值处理");
@@ -152,7 +164,7 @@ export function buildModelPage(state: ModelListState): ModelPage {
             : entry.displayName
               ? entry.id
               : "接口模型名即显示名",
-        hover: listEntryHint(entry),
+        hover: listEntryHint(entry, state.baseURL),
         badges: listEntryBadges(entry),
         added,
         checked: !added && state.selected.has(entry.id),

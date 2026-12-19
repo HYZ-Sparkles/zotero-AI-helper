@@ -9,10 +9,13 @@
  *   canonical: string,
  *   entry: string,
  * }} Violation
+ * @typedef {{ path: string, kind: "typescript" | "prose", text: string }} ScanFile
+ * @typedef {{ path: string, line: number, word: string, canonical: string, entry: string }} FileViolation
  */
 
 const TERM_HEADING = /^\*\*(.+?)\*\*:\s*$/;
 const AVOID_LINE = /^_避免_:\s*(.*)$/;
+const FORMER_LINE = /^_旧称_:\s*(.*)$/;
 const PARENTHETICAL = /（[^）]*）|\([^)]*\)/g;
 
 /** 条目行 `**中文（English）**:`；英文可缺省。 */
@@ -55,12 +58,20 @@ export function parseGlossary(markdown) {
       continue;
     }
     const avoidLine = AVOID_LINE.exec(line.trim());
-    if (!avoidLine || !current) continue;
-    const entry = current.english
-      ? `${current.name}（${current.english}）`
-      : current.name;
-    for (const word of parseAvoidWords(avoidLine[1])) {
-      avoid.push({ word, canonical: current.name, entry });
+    if (avoidLine && current) {
+      const entry = current.english
+        ? `${current.name}（${current.english}）`
+        : current.name;
+      for (const word of parseAvoidWords(avoidLine[1])) {
+        avoid.push({ word, canonical: current.name, entry });
+      }
+      continue;
+    }
+    const formerLine = FORMER_LINE.exec(line.trim());
+    if (formerLine && current) {
+      for (const word of parseAvoidWords(formerLine[1])) {
+        terms.push({ name: word, english: null });
+      }
     }
   }
   return { terms, avoid };
@@ -362,4 +373,37 @@ export function checkText(glossary, text, kind) {
     canonical: item.canonical,
     entry: item.entry,
   }));
+}
+
+const SKIPPED_PATH_PREFIXES = ["docs/adr"];
+
+/**
+ * 相对仓库根的路径是否参与扫描。`docs/adr/` 记录旧决策与更替过程，由人审查，不走术语检查。
+ *
+ * @param {string} path
+ * @returns {boolean}
+ */
+export function isScannedPath(path) {
+  const normalized = path.replace(/\\/g, "/");
+  return !SKIPPED_PATH_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  );
+}
+
+/**
+ * @param {{ terms: Term[], avoid: AvoidWord[] }} glossary
+ * @param {ScanFile[]} files
+ * @returns {{ scanned: number, violations: FileViolation[] }}
+ */
+export function checkFiles(glossary, files) {
+  const violations = [];
+  let scanned = 0;
+  for (const { path, text, kind } of files) {
+    if (!isScannedPath(path)) continue;
+    scanned += 1;
+    for (const violation of checkText(glossary, text, kind)) {
+      violations.push({ path, ...violation });
+    }
+  }
+  return { scanned, violations };
 }

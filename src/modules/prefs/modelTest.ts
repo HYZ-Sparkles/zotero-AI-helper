@@ -16,6 +16,7 @@ import {
   modelsOf,
   upsertModel,
 } from "../profiles/schema";
+import { reasoningLevelsFor } from "./reasoningLevels";
 
 export const MODEL_TEST_GUIDANCE =
   "尚未配置模型：请先新建供应商配置、填写接口地址与密钥，保存后添加模型";
@@ -28,12 +29,38 @@ export interface ModelListEntry {
   contextWindow?: number;
   multimodal: boolean;
   showReasoning: boolean;
-  reasoningLevels: string[];
+  effort?: ReasoningEffortMetadata;
+}
+
+export interface ReasoningEffortMetadata {
+  levels: string[];
+  defaultLevel?: string;
 }
 
 export function modelsURL(profile: Profile): string {
   const base = profile.baseURL.trim().replace(/\/+$/, "");
   return `${base}/models`;
+}
+
+function parseEffortMetadata(
+  raw: unknown,
+): ReasoningEffortMetadata | undefined {
+  if (!raw || typeof raw !== "object") {
+    return undefined;
+  }
+  const effort = raw as Record<string, unknown>;
+  const levels = Array.isArray(effort.supported_levels)
+    ? effort.supported_levels.filter(
+        (level: unknown): level is string =>
+          typeof level === "string" && level.trim() !== "",
+      )
+    : [];
+  if (!levels.length) {
+    return undefined;
+  }
+  const defaultLevel =
+    typeof effort.default_level === "string" ? effort.default_level.trim() : "";
+  return defaultLevel ? { levels, defaultLevel } : { levels };
 }
 
 export function parseModelList(payload: unknown): ModelListEntry[] {
@@ -59,12 +86,11 @@ export function parseModelList(payload: unknown): ModelListEntry[] {
         Array.isArray(raw.modalities?.input) &&
         raw.modalities.input.includes("image"),
       showReasoning: raw.reasoning !== false,
-      reasoningLevels: Array.isArray(raw.reasoning_levels)
-        ? raw.reasoning_levels.filter(
-            (level: unknown): level is string => typeof level === "string",
-          )
-        : [],
     };
+    const effort = parseEffortMetadata(raw.effort);
+    if (effort) {
+      model.effort = effort;
+    }
     if (typeof raw.display_name === "string" && raw.display_name.trim()) {
       model.displayName = raw.display_name.trim();
     }
@@ -76,12 +102,20 @@ export function parseModelList(payload: unknown): ModelListEntry[] {
   return models;
 }
 
-export function modelFromListEntry(entry: ModelListEntry): Model {
+export function modelFromListEntry(
+  entry: ModelListEntry,
+  baseURL: string,
+): Model {
   const model = createModel({
     modelName: entry.id,
     displayName: entry.displayName,
     contextWindow: entry.contextWindow,
     multimodal: entry.multimodal,
+    reasoningLevels: reasoningLevelsFor(
+      baseURL,
+      entry.id,
+      entry.effort?.levels,
+    ),
   });
   model.showReasoning = entry.showReasoning;
   return model;
@@ -102,6 +136,7 @@ export function addFromModelList(
   const known = new Set(
     modelsOf(document, profileId).map((model) => model.modelName),
   );
+  const baseURL = findProfile(document, profileId)?.baseURL ?? "";
   const added: Model[] = [];
   const skipped: string[] = [];
   let next = document;
@@ -111,7 +146,7 @@ export function addFromModelList(
       continue;
     }
     known.add(entry.id);
-    const model = modelFromListEntry(entry);
+    const model = modelFromListEntry(entry, baseURL);
     next = upsertModel(next, profileId, model);
     added.push(model);
   }

@@ -61,7 +61,7 @@ export function savedConfigFingerprint(
     profile.keyCipher,
     profile.extraParams,
     model?.id ?? "",
-    model?.reasoningParams ?? {},
+    model?.reasoningEffort ?? "",
     model?.generationParams ?? {},
   ]);
 }

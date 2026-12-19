@@ -25,7 +25,6 @@ function entry(
     id,
     multimodal: false,
     showReasoning: true,
-    reasoningLevels: [],
     ...extra,
   };
 }
@@ -336,14 +335,17 @@ describe("S2-7.2 徽标与悬停说明", () => {
         contextWindow: 128000,
         multimodal: true,
         showReasoning: true,
-        reasoningLevels: ["low", "medium", "high"],
+        effort: {
+          levels: ["low", "medium", "high"],
+          defaultLevel: "medium",
+        },
       }),
     );
     expect(hint).toContain("接口模型名 deepseek-v4-pro");
     expect(hint).toContain("上下文窗口 128000 tokens");
     expect(hint).toContain("支持图片输入");
     expect(hint).toContain("已声明思考能力");
-    expect(hint).toContain("可用思考档位 low / medium / high");
+    expect(hint).toContain("可用思考强度 low / medium / high，接口默认 medium");
     expect(hint).not.toContain("（不自动填写）");
 
     const bareHint = listEntryHint(entry("bare"));

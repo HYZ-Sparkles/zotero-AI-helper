@@ -50,26 +50,43 @@ describe("S1-1 通用提问的请求装配", () => {
     expect(answer.content).toBe("注意力机制是一种加权求和方法。");
   });
 
-  it("参数按 公共 JSON → 模型生成参数 → 思考参数 → 核心字段 浅合并", async () => {
+  it("参数按 公共 JSON → 模型生成参数 → 思考强度 → 核心字段 浅合并", async () => {
     const profile = {
       ...defaultProfile,
-      extraParams: { temperature: 0.7, extra_flag: true },
+      extraParams: {
+        temperature: 0.7,
+        extra_flag: true,
+        reasoning_effort: "low",
+      },
     };
     const model = {
       ...defaultModel,
       generationParams: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
-      reasoningParams: { temperature: 0.2, reasoning_effort: "medium" },
+      reasoningEffort: "medium",
     };
 
     const recorded = recordTransport(answered("好的。"));
     await runAsk({ transport: recorded.transport, profile, model });
 
     const body = recorded.requests[0].body;
-    expect(body.temperature).toBe(0.2);
+    expect(body.temperature).toBe(0.1);
     expect(body.reasoning_effort).toBe("medium");
     expect(body.extra_flag).toBe(true);
     expect(body.max_tokens).toBe(512);
     expect(body.top_p).toBe(0.5);
+  });
+
+  it("未设置思考强度时不发送 reasoning_effort，选中档位原样发送", async () => {
+    const unset = recordTransport(answered("好的。"));
+    await runAsk({ transport: unset.transport });
+    expect("reasoning_effort" in unset.requests[0].body).toBe(false);
+
+    const selected = recordTransport(answered("好的。"));
+    await runAsk({
+      transport: selected.transport,
+      model: { ...defaultModel, reasoningEffort: "high" },
+    });
+    expect(selected.requests[0].body.reasoning_effort).toBe("high");
   });
 
   it("核心字段最后写入且不可被配置覆盖", async () => {
@@ -84,7 +101,7 @@ describe("S1-1 通用提问的请求装配", () => {
     };
     const model = {
       ...defaultModel,
-      reasoningParams: { model: "also-hacked" },
+      reasoningEffort: "medium",
     };
 
     const recorded = recordTransport(answered("好的。"));
@@ -98,7 +115,7 @@ describe("S1-1 通用提问的请求装配", () => {
     expect(body.messages).toHaveLength(2);
   });
 
-  it("空的额外参数与空的思考参数完全不发送", async () => {
+  it("空的额外参数与未设置的思考强度完全不发送", async () => {
     const recorded = recordTransport(answered("好的。"));
     await runAsk({ transport: recorded.transport });
 

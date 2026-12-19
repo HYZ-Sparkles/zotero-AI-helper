@@ -16,6 +16,7 @@ import {
 } from "../../src/modules/profiles/schema";
 import {
   profilesPath,
+  readProfiles,
   readProfilesRevision,
   writeProfiles,
 } from "../../src/modules/profiles/store";
@@ -82,6 +83,41 @@ describe("HostStorage 的 prefs", () => {
     expect(readProfilesRevision()).toBe(1);
     expect(await readJSONFile(profilesPath())).toMatchObject({
       schemaVersion: PROFILES_SCHEMA_VERSION,
+    });
+  });
+});
+
+describe("HostStorage 上的配置文档版本", () => {
+  it("旧 schema 版本直接丢弃，不迁移也不回写", async () => {
+    await writeJSONFileAtomic(profilesPath(), {
+      schemaVersion: PROFILES_SCHEMA_VERSION - 1,
+      profiles: [
+        {
+          id: "profile-old",
+          name: "旧配置",
+          baseURL: "https://api.deepseek.com/v1",
+          keyCipher: "",
+          extraParams: {},
+        },
+      ],
+      models: {
+        "profile-old": [
+          {
+            id: "model-old",
+            modelName: "deepseek-flash",
+            multimodal: false,
+            showReasoning: true,
+            reasoningParams: { reasoning_effort: "high" },
+            isDefault: true,
+          },
+        ],
+      },
+    });
+
+    const loaded = await readProfiles();
+    expect(loaded).toEqual(emptyProfilesDocument());
+    expect(await readJSONFile(profilesPath())).toMatchObject({
+      schemaVersion: PROFILES_SCHEMA_VERSION - 1,
     });
   });
 });

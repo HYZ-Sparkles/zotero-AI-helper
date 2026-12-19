@@ -9,10 +9,10 @@ import type { Transport } from "../pipeline/transport";
 import { resolveModel } from "../profiles/resolve";
 import type { Model, ProfilesDocument } from "../profiles/schema";
 import {
+  findProfile,
   GENERATION_PARAM_KEYS,
   insertModelAt,
   modelsOf,
-  parseJSONObjectField,
   removeModel,
   setDefaultModel,
   upsertModel,
@@ -56,9 +56,7 @@ import {
   field,
   fieldError,
   htmlElement,
-  jsonString,
   showError,
-  textArea,
   textInput,
 } from "./form";
 import { savedConfigFingerprint } from "./savedConfig";
@@ -131,7 +129,7 @@ interface UnsavedModelEdit {
   contextWindow: string;
   multimodal: boolean;
   showReasoning: boolean;
-  reasoningParamsText: string;
+  reasoningEffort: string;
   generation: UnsavedGenerationParamsEdit;
 }
 
@@ -316,13 +314,11 @@ export function mountModelWorkspace(
   const detailShowReasoning = checkbox(doc, "显示思考过程");
   const detailToggleRow = htmlElement(doc, "div", "zah-pref-actions");
   detailToggleRow.append(detailMultimodal.wrapper, detailShowReasoning.wrapper);
-  const detailReasoningInput = textArea(
-    doc,
-    '思考参数 JSON 对象，例如 {"reasoning_effort":"medium"}；留空不发送',
-  );
-  const detailReasoningError = fieldError(doc);
-  const detailReasoningField = field(doc, "思考参数", detailReasoningInput);
-  detailReasoningField.append(detailReasoningError);
+  const detailReasoningSelect = htmlElement(doc, "select", "zah-pref-select");
+  const detailReasoningHint = htmlElement(doc, "div", "zah-pref-hint");
+  detailReasoningHint.textContent = "未选择思考强度，按接口默认";
+  const detailReasoningField = field(doc, "思考强度", detailReasoningSelect);
+  detailReasoningField.append(detailReasoningHint);
   const detailGenField = htmlElement(
     doc,
     "div",
@@ -604,6 +600,7 @@ export function mountModelWorkspace(
     const state = viewOf(profileId);
     return buildModelPage({
       models: state.list,
+      baseURL: findProfile(host.document(), profileId)?.baseURL ?? "",
       known: new Set(addedModels().map((model) => model.modelName)),
       selected: state.selected,
       query,
@@ -1034,16 +1031,14 @@ export function mountModelWorkspace(
       detail.contextWindow.trim() !== savedContext ||
       detail.multimodal !== model.multimodal ||
       detail.showReasoning !== model.showReasoning ||
-      detail.reasoningParamsText !== jsonString(model.reasoningParams) ||
+      detail.reasoningEffort !== (model.reasoningEffort ?? "") ||
       generationEditIsDirty(detail.generation, model.generationParams)
     );
   };
 
   const clearDetailErrors = () => {
     showError(detailContextError, undefined);
-    showError(detailReasoningError, undefined);
     delete detailContextInput.dataset.invalid;
-    delete detailReasoningInput.dataset.invalid;
     for (const control of generationControls) {
       showError(control.error, undefined);
       delete control.input.dataset.invalid;
@@ -1056,6 +1051,28 @@ export function mountModelWorkspace(
       : "";
   };
 
+  const fillReasoningSelect = (levels: string[], selected: string) => {
+    const unset = htmlElement(doc, "option");
+    unset.value = "";
+    unset.textContent = "未设置";
+    detailReasoningSelect.replaceChildren(
+      unset,
+      ...levels.map((level) => {
+        const option = htmlElement(doc, "option");
+        option.value = level;
+        option.textContent = level;
+        return option;
+      }),
+    );
+    if (levels.length === 0) {
+      detailReasoningField.remove();
+      return;
+    }
+    detailGenField.before(detailReasoningField);
+    detailReasoningSelect.value = selected;
+    detailReasoningHint.hidden = selected !== "";
+  };
+
   const fillDetailForm = () => {
     const model = detailModel();
     if (!detail || !model) {
@@ -1066,7 +1083,7 @@ export function mountModelWorkspace(
     detailContextInput.value = detail.contextWindow;
     detailMultimodal.input.checked = detail.multimodal;
     detailShowReasoning.input.checked = detail.showReasoning;
-    detailReasoningInput.value = detail.reasoningParamsText;
+    fillReasoningSelect(model.reasoningLevels, detail.reasoningEffort);
     for (const control of generationControls) {
       const item = detail.generation[control.key];
       control.input.value = item.value;
@@ -1123,7 +1140,7 @@ export function mountModelWorkspace(
           : "",
       multimodal: model.multimodal,
       showReasoning: model.showReasoning,
-      reasoningParamsText: jsonString(model.reasoningParams),
+      reasoningEffort: model.reasoningEffort ?? "",
       generation: generationEditFromParams(model.generationParams),
     };
     view = "added";
@@ -1138,7 +1155,7 @@ export function mountModelWorkspace(
     render();
   };
 
-  /** 保存模型：提交范围只有显示名、上下文窗口、能力、思考参数与生成参数。 */
+  /** 保存模型：提交范围只有显示名、上下文窗口、能力、思考强度与生成参数。 */
   const runSaveDetail = async (): Promise<boolean> => {
     const profile = activeProfile();
     const model = detailModel();
@@ -1151,13 +1168,6 @@ export function mountModelWorkspace(
     if (contextWindow !== undefined && !Number.isFinite(contextWindow)) {
       detailContextInput.dataset.invalid = "true";
       showError(detailContextError, "上下文窗口必须是数字");
-      report("请先修正标出的字段", "danger");
-      return false;
-    }
-    const reasoning = parseJSONObjectField(detail.reasoningParamsText);
-    if (!reasoning.ok) {
-      detailReasoningInput.dataset.invalid = "true";
-      showError(detailReasoningError, reasoning.message);
       report("请先修正标出的字段", "danger");
       return false;
     }
@@ -1177,8 +1187,12 @@ export function mountModelWorkspace(
       ...model,
       multimodal: detail.multimodal,
       showReasoning: detail.showReasoning,
-      reasoningParams: reasoning.value,
     };
+    if (detail.reasoningEffort) {
+      nextModel.reasoningEffort = detail.reasoningEffort;
+    } else {
+      delete nextModel.reasoningEffort;
+    }
     if (Object.keys(generation.params).length) {
       nextModel.generationParams = generation.params;
     } else {
@@ -1250,11 +1264,12 @@ export function mountModelWorkspace(
     detail = { ...detail, contextWindow: detailContextInput.value };
     refreshDetailBar();
   });
-  detailReasoningInput.addEventListener("input", () => {
+  detailReasoningSelect.addEventListener("change", () => {
     if (!detail) {
       return;
     }
-    detail = { ...detail, reasoningParamsText: detailReasoningInput.value };
+    detail = { ...detail, reasoningEffort: detailReasoningSelect.value };
+    detailReasoningHint.hidden = detail.reasoningEffort !== "";
     refreshDetailBar();
   });
   detailMultimodal.input.addEventListener("change", () => {
