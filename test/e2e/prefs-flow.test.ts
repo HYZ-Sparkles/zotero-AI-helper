@@ -21,11 +21,16 @@ import {
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import { encryptKey } from "../../src/modules/profiles/secrets";
 import {
+  profilesPath,
   readLastProfileId,
   readProfiles,
   writeLastProfileId,
   writeProfiles,
 } from "../../src/modules/profiles/store";
+import {
+  readJSONFile,
+  writeJSONFileAtomic,
+} from "../../src/modules/storage/file";
 import type { Transport } from "../../src/modules/pipeline/transport";
 import { until } from "./harness";
 
@@ -733,15 +738,14 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     ).to.equal("保存并继续的配置名");
   });
 
-  it("接口公共参数不再有编辑入口，保存时原样保留历史值", async function () {
+  it("接口公共参数已删除，没有编辑入口，保存后历史值不再落盘", async function () {
     expect(
       controls<HTMLTextAreaElement>(probe!.profileSlot, "textarea"),
       "供应商配置区仍有接口公共参数输入框",
     ).to.have.lengthOf(0);
 
-    // 历史文档里的公共参数不在界面上暴露，但保存配置不得把它们静默抹掉。
     const before = await readProfiles();
-    await writeProfiles({
+    await writeJSONFileAtomic(profilesPath(), {
       ...before,
       profiles: before.profiles.map((profile) => ({
         ...profile,
@@ -757,17 +761,18 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     await until(() => nameInput().value !== "", "配置表单异步填充");
     const originalName = nameInput().value;
 
-    setValue(nameInput(), "改名不动公共参数");
+    setValue(nameInput(), "改名丢弃历史公共参数");
     exactButton(probe!.host, "保存").click();
     await until(
       async () =>
-        (await readProfiles()).profiles[0].name === "改名不动公共参数",
+        (await readProfiles()).profiles[0].name === "改名丢弃历史公共参数",
       "改名落盘",
     );
+    const saved = await readJSONFile<Record<string, any>>(profilesPath());
     expect(
-      (await readProfiles()).profiles[0].extraParams,
-      "保存配置抹掉了历史公共参数",
-    ).to.deep.equal({ top_k: 5 });
+      saved?.profiles?.[0],
+      "保存配置仍把历史公共参数写回磁盘",
+    ).not.to.have.property("extraParams");
 
     // 还原现场：后续用例按原名称断言。
     setValue(nameInput(), originalName);

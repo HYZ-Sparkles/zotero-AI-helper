@@ -10,7 +10,6 @@ import {
   usageOnlyChunk,
   DONE,
   defaultModel,
-  defaultProfile,
   recordTransport,
   runAsk,
   scriptedSSE,
@@ -50,15 +49,7 @@ describe("S1-1 通用提问的请求装配", () => {
     expect(answer.content).toBe("注意力机制是一种加权求和方法。");
   });
 
-  it("参数按 公共 JSON → 模型生成参数 → 思考强度 → 核心字段 浅合并", async () => {
-    const profile = {
-      ...defaultProfile,
-      extraParams: {
-        temperature: 0.7,
-        extra_flag: true,
-        reasoning_effort: "low",
-      },
-    };
+  it("参数按 模型生成参数 → 思考强度 → 核心字段 浅合并", async () => {
     const model = {
       ...defaultModel,
       generationParams: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
@@ -66,14 +57,21 @@ describe("S1-1 通用提问的请求装配", () => {
     };
 
     const recorded = recordTransport(answered("好的。"));
-    await runAsk({ transport: recorded.transport, profile, model });
+    await runAsk({ transport: recorded.transport, model });
 
-    const body = recorded.requests[0].body;
-    expect(body.temperature).toBe(0.1);
-    expect(body.reasoning_effort).toBe("medium");
-    expect(body.extra_flag).toBe(true);
-    expect(body.max_tokens).toBe(512);
-    expect(body.top_p).toBe(0.5);
+    expect(recorded.requests[0].body).toEqual({
+      temperature: 0.1,
+      max_tokens: 512,
+      top_p: 0.5,
+      reasoning_effort: "medium",
+      model: "test-model",
+      messages: [
+        { role: "system", content: expect.any(String) },
+        { role: "user", content: "什么是注意力机制？" },
+      ],
+      stream: true,
+      stream_options: { include_usage: true },
+    });
   });
 
   it("未设置思考强度时不发送 reasoning_effort，选中档位原样发送", async () => {
@@ -89,33 +87,7 @@ describe("S1-1 通用提问的请求装配", () => {
     expect(selected.requests[0].body.reasoning_effort).toBe("high");
   });
 
-  it("核心字段最后写入且不可被配置覆盖", async () => {
-    const profile = {
-      ...defaultProfile,
-      extraParams: {
-        model: "hacked-model",
-        stream: false,
-        stream_options: { include_usage: false },
-        messages: [],
-      },
-    };
-    const model = {
-      ...defaultModel,
-      reasoningEffort: "medium",
-    };
-
-    const recorded = recordTransport(answered("好的。"));
-    await runAsk({ transport: recorded.transport, profile, model });
-
-    const body = recorded.requests[0].body;
-    expect(body.model).toBe("test-model");
-    expect(body.stream).toBe(true);
-    expect(body.stream_options).toEqual({ include_usage: true });
-    expect(body.messages[0].role).toBe("system");
-    expect(body.messages).toHaveLength(2);
-  });
-
-  it("空的额外参数与未设置的思考强度完全不发送", async () => {
+  it("未设置思考强度时完全不发送", async () => {
     const recorded = recordTransport(answered("好的。"));
     await runAsk({ transport: recorded.transport });
 

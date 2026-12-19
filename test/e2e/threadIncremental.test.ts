@@ -58,7 +58,6 @@ const profile: Profile = {
   name: "本地假服务",
   baseURL: ANSWER_BASE_URL,
   keyCipher: "oskv1:placeholder",
-  extraParams: {},
 };
 
 const model: Model = {

@@ -10,7 +10,6 @@ import {
   answerChunk,
   DONE,
   defaultModel,
-  defaultProfile,
   recordTransport,
   runAsk,
   scriptedSSE,
@@ -33,23 +32,6 @@ describe("S1-1 模型级生成参数进入请求体", () => {
     expect(body.temperature).toBe(0.2);
     expect("max_tokens" in body).toBe(false);
     expect("top_p" in body).toBe(false);
-  });
-
-  it("公共参数里的同名键不会盖住模型自己的值，也不单独进入请求体", async () => {
-    const recorded = answered();
-    await runAsk({
-      transport: recorded.transport,
-      profile: {
-        ...defaultProfile,
-        extraParams: { temperature: 0.7, top_p: 0.9, top_k: 5 },
-      },
-      model: { ...defaultModel, generationParams: { temperature: 0.2 } },
-    });
-
-    const body = recorded.requests[0].body;
-    expect(body.temperature).toBe(0.2);
-    expect("top_p" in body).toBe(false);
-    expect(body.top_k).toBe(5);
   });
 
   it("模型思考强度排在生成参数之后，只写 reasoning_effort", async () => {

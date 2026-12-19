@@ -48,20 +48,6 @@ function definedGenerationParams(
   return defined;
 }
 
-/** 三个生成参数只由模型决定，公共参数里的同名键在装配层被忽略。 */
-function commonParams(params: unknown): Record<string, unknown> {
-  if (!params || typeof params !== "object" || Array.isArray(params)) {
-    return {};
-  }
-  const copy: Record<string, unknown> = {
-    ...(params as Record<string, unknown>),
-  };
-  for (const key of GENERATION_PARAM_KEYS) {
-    delete copy[key];
-  }
-  return copy;
-}
-
 /** 模型选中的思考强度；未设置时为空。请求体与本轮记录共用这一次解析。 */
 export function reasoningEffortOf(model: Model): string | undefined {
   return typeof model.reasoningEffort === "string" && model.reasoningEffort
@@ -70,18 +56,15 @@ export function reasoningEffortOf(model: Model): string | undefined {
 }
 
 /**
- * 浅合并顺序固定：接口公共参数 → 模型生成参数 → 模型思考强度 → 核心字段。
- * 生成参数只归属当前模型，因此排在公共参数之后；核心字段最后写入，
+ * 浅合并顺序固定：模型生成参数 → 模型思考强度 → 核心字段。核心字段最后写入，
  * 先出现的同名键被覆盖；空参数对象等价于不发送。
  */
 export function mergeParams(
-  profile: Profile,
   model: Model,
   core: ChatCoreParams,
 ): Record<string, unknown> {
   const reasoningEffort = reasoningEffortOf(model);
   return {
-    ...commonParams(profile.extraParams),
     ...definedGenerationParams(model.generationParams),
     ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
     ...core,
@@ -191,7 +174,6 @@ function turnMessage(
 }
 
 export interface RequestBodyInput {
-  profile: Profile;
   model: Model;
   system: string;
   priorTurns: Turn[];
@@ -204,7 +186,7 @@ export function buildRequestBody(
   input: RequestBodyInput,
 ): Record<string, unknown> {
   const model = input.model;
-  return mergeParams(input.profile, model, {
+  return mergeParams(model, {
     model: model.modelName,
     messages: buildMessages({
       system: input.system,

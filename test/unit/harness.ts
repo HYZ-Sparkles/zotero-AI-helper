@@ -140,7 +140,6 @@ export const defaultProfile: Profile = {
   name: "本地测试配置",
   baseURL: "https://example.test/v1",
   keyCipher: "oskv1:placeholder",
-  extraParams: {},
 };
 
 export const defaultModel: Model = {

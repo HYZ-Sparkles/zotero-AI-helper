@@ -491,14 +491,12 @@ describe("S2-6 对话列表、新建对话与模型记忆", function () {
               name: "配置一",
               baseURL: "http://127.0.0.1:8787/v1",
               keyCipher: "",
-              extraParams: {},
             },
             {
               id: "profile-2",
               name: "配置二",
               baseURL: "http://127.0.0.1:8787/v1",
               keyCipher: "",
-              extraParams: {},
             },
           ],
           models: {
