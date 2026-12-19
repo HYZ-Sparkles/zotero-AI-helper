@@ -6,7 +6,7 @@
 | ---- | ----------------------------- | -------------------------------------------------------- |
 | 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                       |
 | 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段     |
-| 规模 | 401 用例，实测 1.6 秒         | 262 + 5 用例，实测 119 秒（阶段 A 109 秒 / 阶段 B 9 秒） |
+| 规模 | 405 用例，实测 1.6 秒         | 262 + 5 用例，实测 119 秒（阶段 A 109 秒 / 阶段 B 9 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
@@ -65,7 +65,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `profilesEditor.test.ts`        | 偏好面板编辑器：名称、未保存修改、服务商联动、自动拉取                                                 |
 | `readerSection.test.ts`         | 阅读器条目面板传父条目时启用 section、按 PDF 附件 key 存对话                                           |
 | `reasoning.test.ts`             | 两类 reasoning 字段归一化、思考过程不混入正文、不回放                                                  |
-| `reasoningEffortLevels.test.ts` | 思考强度档位来源：接口元数据优先且原样采用，回落内置表，匹配不上为空，接口默认档位只进清单提示         |
+| `reasoningEffortLevels.test.ts` | 思考强度档位来源：接口元数据优先，内置表含关时补关，回落内置表，匹配不上为空，接口默认档位只进清单提示 |
 | `reasoningLevels.test.ts`       | 思考强度内置档位表：DeepSeek 两个模型、地址归一化、匹配不上为空与添加时落盘                            |
 | `renderKey.test.ts`             | 侧边栏渲染键：无关配置写盘不变、当前配置变了必变、全文正文不进键而指纹进键                             |
 | `request.test.ts`               | 请求装配与参数浅合并、流式回答的分块与思考过程与 usage、停止与 HTTP 错误、携带全文的 system            |

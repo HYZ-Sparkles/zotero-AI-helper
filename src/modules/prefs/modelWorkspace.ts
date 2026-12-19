@@ -9,6 +9,7 @@ import type { Transport } from "../pipeline/transport";
 import { resolveModel } from "../profiles/resolve";
 import type { Model, ProfilesDocument } from "../profiles/schema";
 import {
+  findProfile,
   GENERATION_PARAM_KEYS,
   insertModelAt,
   modelsOf,
@@ -599,6 +600,7 @@ export function mountModelWorkspace(
     const state = viewOf(profileId);
     return buildModelPage({
       models: state.list,
+      baseURL: findProfile(host.document(), profileId)?.baseURL ?? "",
       known: new Set(addedModels().map((model) => model.modelName)),
       selected: state.selected,
       query,
