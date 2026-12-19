@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { listEntryHint } from "../../src/modules/prefs/modelList";
+import {
+  buildModelPage,
+  listEntryHint,
+} from "../../src/modules/prefs/modelList";
 import {
   addFromModelList,
   parseModelList,
@@ -176,5 +179,87 @@ describe("思考强度：模型清单提示文案", () => {
     expect(withLevelsHint).not.toContain("接口默认");
 
     expect(listEntryHint(bare)).not.toContain("思考强度");
+  });
+
+  it("提示与添加后的档位一致：内置表含 none 时补 none", () => {
+    const [entry] = parseModelList(
+      listOf([
+        {
+          id: "deepseek-flash",
+          effort: {
+            supported_levels: ["low", "medium", "high"],
+            default_level: "medium",
+          },
+        },
+      ]),
+    );
+
+    const hint = listEntryHint(entry, DEEPSEEK_URL);
+
+    expect(hint).toContain(
+      "可用思考强度 none / low / medium / high，接口默认 medium",
+    );
+  });
+
+  it("没有服务商地址时提示保持原始元数据", () => {
+    const [entry] = parseModelList(
+      listOf([
+        {
+          id: "deepseek-flash",
+          effort: {
+            supported_levels: ["low", "medium", "high"],
+            default_level: "medium",
+          },
+        },
+      ]),
+    );
+
+    const hint = listEntryHint(entry);
+
+    expect(hint).toContain("可用思考强度 low / medium / high，接口默认 medium");
+  });
+
+  it("内置表不含 none 的模型提示里不补 none", () => {
+    const [entry] = parseModelList(
+      listOf([
+        {
+          id: "glm-5.4",
+          effort: { supported_levels: ["low", "high"] },
+        },
+      ]),
+    );
+
+    const hint = listEntryHint(entry, GLM_URL);
+
+    expect(hint).toContain("可用思考强度 low / high");
+    expect(hint).not.toContain("none");
+  });
+
+  it("清单页用服务商地址生成每行的悬停提示", () => {
+    const models = parseModelList(
+      listOf([
+        {
+          id: "deepseek-flash",
+          effort: {
+            supported_levels: ["low", "medium", "high"],
+            default_level: "medium",
+          },
+        },
+      ]),
+    );
+
+    const page = buildModelPage({
+      models,
+      baseURL: DEEPSEEK_URL,
+      known: new Set<string>(),
+      selected: new Set<string>(),
+      query: "",
+      page: 0,
+      showAdded: false,
+    });
+
+    expect(page.rows[0].hover).toContain(
+      "可用思考强度 none / low / medium / high，接口默认 medium",
+    );
   });
 });
