@@ -18,10 +18,10 @@ import {
   upsertProfile,
 } from "../../src/modules/profiles/schema";
 import type {
+  GenerationParams,
   Model,
   ProfilesDocument,
 } from "../../src/modules/profiles/schema";
-import type { GenerationParams } from "../../src/modules/profiles/schema";
 import type { QuestionTurn } from "../../src/modules/conversation/schema";
 import {
   fallbackProfileId,
@@ -110,7 +110,7 @@ afterEach(() => {
 });
 
 describe("S1-1 参数合并顺序", () => {
-  it("模型生成参数 → 思考强度 → 核心字段，后者浅覆盖前者", () => {
+  it("请求体由模型生成参数、思考强度与核心字段组成", () => {
     const body = buildRequestBody({
       model: {
         ...defaultModel,
@@ -189,23 +189,17 @@ describe("S1-1 参数合并顺序", () => {
     expect(profile, "旧版本文档被丢弃").toBeDefined();
     expect(profile).not.toHaveProperty("extraParams");
 
-    const body = buildRequestBody({
-      model: defaultModel,
-      system: "固定指令",
-      priorTurns: [],
-      question: questionTurn("问题"),
-    });
+    const recorded = okTransport();
+    await runAsk({ profile, transport: recorded.transport });
 
-    expect(body).toEqual({
-      model: "test-model",
-      messages: [
-        { role: "system", content: "固定指令" },
-        { role: "user", content: "问题" },
-      ],
-      stream: true,
-      stream_options: { include_usage: true },
-    });
+    const body = recorded.requests[0].body;
     expect(body).not.toHaveProperty("top_k");
+    expect(Object.keys(body).sort()).toEqual([
+      "messages",
+      "model",
+      "stream",
+      "stream_options",
+    ]);
   });
 });
 

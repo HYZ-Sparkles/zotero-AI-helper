@@ -67,7 +67,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
-  it("核心字段最后写入，沿用模型生成参数与思考强度且不额外设置 max_tokens", async () => {
+  it("沿用模型生成参数与思考强度，且不额外设置 max_tokens", async () => {
     const model: Model = {
       ...defaultModel,
       generationParams: { temperature: 0.3 },

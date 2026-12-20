@@ -5,7 +5,7 @@ export interface GenerationParams {
   top_p?: number;
 }
 
-/** 模型级生成参数的固定键，也是提示文案里的固定顺序。 */
+/** 模型级生成参数的固定键。 */
 export const GENERATION_PARAM_KEYS = [
   "temperature",
   "top_p",

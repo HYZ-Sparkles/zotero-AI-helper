@@ -55,10 +55,7 @@ export function reasoningEffortOf(model: Model): string | undefined {
     : undefined;
 }
 
-/**
- * 浅合并顺序固定：模型生成参数 → 模型思考强度 → 核心字段。核心字段最后写入，
- * 先出现的同名键被覆盖；空参数对象等价于不发送。
- */
+/** 浅合并顺序固定：模型生成参数 → 模型思考强度 → 核心字段。 */
 export function mergeParams(
   model: Model,
   core: ChatCoreParams,

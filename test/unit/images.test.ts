@@ -361,7 +361,7 @@ describe("S1-4 多模态请求", () => {
     });
   });
 
-  it("带图片的请求仍遵守参数合并顺序，核心字段不被覆盖", async () => {
+  it("带图片的请求仍带启用的生成参数与流式核心字段", async () => {
     const { transport, requests } = recordTransport(() =>
       scriptedSSE([sseData(answerChunk("收到")), DONE]),
     );
