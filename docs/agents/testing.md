@@ -217,6 +217,13 @@ node 侧假 OpenAI 兼容服务由 `scripts/e2e.mjs` 的 `startAnswerServer` 起
 - 只跑一个阶段：`ZAH_E2E_PHASE=a npm run test:e2e`；`ZAH_E2E_PHASE=b` 需要上一次两阶段留下的快照与阶段文件。全量跑完后直接单跑阶段 B 也行。
 - `npm run test:e2e` 一条前台阻塞命令，bash `timeout` 给 1500 秒；脚本自带 `ZAH_E2E_TIMEOUT_MS`，**每个阶段各自**默认 10 分钟。不要 `nohup … &` 加 `sleep` 轮询。
 
+## CI
+
+- `e2e` job 跑在 `pull_request`、push 到 `master` 与手动 `workflow_dispatch` 上，同一提交只跑一次。
+- Zotero 取最新 release，不钉补丁版本；安装后只断言主版本为 `10`（`.github/workflows/ci.yml`）。
+- 本次实际版本看 job summary 与 e2e 日志首行 `e2e: Zotero 版本 <版本>（<zotero.exe 路径>）`；本地 `npm run test:e2e` 打同一行，版本读自本机 `application.ini`。
+- 本地版本落后于 CI 时，先升级本地 Zotero 再比对。
+
 ## 看结果
 
 先读 `.e2e/last-run.json`（gitignored，每次跑完重写）：
