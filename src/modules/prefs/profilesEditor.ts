@@ -192,7 +192,7 @@ export function addressEdited(
   };
 }
 
-/** 只有地址或密钥变化才自动拉取模型；名称与接口公共参数保存不触发。 */
+/** 只有地址或密钥变化才自动拉取模型；名称保存不触发。 */
 export function editProfileChanged(
   edit: UnsavedProfileEdit,
   saved: Profile | undefined,
@@ -645,7 +645,6 @@ export function mountProfilesEditor(
 
     const name = profileNameOrDefault(edit.name);
     const baseURL = edit.baseURL.trim();
-    // 接口公共参数已无编辑入口：保存时原样保留历史文档里的值，不静默丢弃。
     const nextProfile: Profile = saved
       ? { ...saved, name, baseURL, keyCipher }
       : createProfile({ name, baseURL, keyCipher });

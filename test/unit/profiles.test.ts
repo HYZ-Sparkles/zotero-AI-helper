@@ -21,6 +21,8 @@ import type {
   Model,
   ProfilesDocument,
 } from "../../src/modules/profiles/schema";
+import type { GenerationParams } from "../../src/modules/profiles/schema";
+import type { QuestionTurn } from "../../src/modules/conversation/schema";
 import {
   fallbackProfileId,
   resolveModel,
@@ -36,6 +38,11 @@ import {
   logKeyDecryptFailure,
   redact,
 } from "../../src/modules/pipeline/errors";
+import { buildRequestBody } from "../../src/modules/pipeline/requestBuilder";
+import { installHostStorage } from "../../src/modules/storage/hostStorage";
+import { writeJSONFileAtomic } from "../../src/modules/storage/file";
+import { profilesPath, readProfiles } from "../../src/modules/profiles/store";
+import { createMemoryHostStorage } from "./hostStorage";
 import {
   answerChunk,
   DONE,
@@ -48,6 +55,18 @@ import {
 } from "./harness";
 
 const TEST_KEY = "sk-live-{{SECRET_e74f21c9}}";
+
+function questionTurn(text: string): QuestionTurn {
+  return {
+    kind: "question",
+    id: "question-1",
+    text,
+    createdAt: 1,
+    material: { imageHashes: [], carryFullText: false },
+    profileId: defaultProfile.id,
+    modelId: defaultModel.id,
+  };
+}
 
 function okTransport() {
   return recordTransport(() => scriptedSSE([sseData(answerChunk("好")), DONE]));
@@ -86,61 +105,39 @@ function twoProfiles(): {
 }
 
 afterEach(() => {
+  installHostStorage(null);
   vi.unstubAllGlobals();
 });
 
 describe("S1-1 参数合并顺序", () => {
-  it("公共 JSON → 模型生成参数 → 思考强度 → 核心字段，后者浅覆盖前者", async () => {
-    const recorded = okTransport();
-    await runAsk({
-      transport: recorded.transport,
-      profile: {
-        ...defaultProfile,
-        extraParams: {
-          temperature: 0.7,
-          extra_flag: true,
-          reasoning_effort: "low",
-        },
-      },
+  it("模型生成参数 → 思考强度 → 核心字段，后者浅覆盖前者", () => {
+    const body = buildRequestBody({
       model: {
         ...defaultModel,
         generationParams: { temperature: 0.1, max_tokens: 512, top_p: 0.5 },
         reasoningEffort: "medium",
       },
+      system: "固定指令",
+      priorTurns: [],
+      question: questionTurn("问题"),
     });
 
-    const body = recorded.requests[0].body;
-    expect(body.temperature).toBe(0.1);
-    expect(body.reasoning_effort).toBe("medium");
-    expect(body.extra_flag).toBe(true);
-    expect(body.max_tokens).toBe(512);
-    expect(body.top_p).toBe(0.5);
-  });
-
-  it("核心字段最后写入，恶意额外参数无法覆盖", async () => {
-    const recorded = okTransport();
-    await runAsk({
-      transport: recorded.transport,
-      profile: {
-        ...defaultProfile,
-        extraParams: {
-          model: "hacked",
-          stream: false,
-          stream_options: { include_usage: false },
-          messages: [],
-        },
-      },
-      model: { ...defaultModel, reasoningEffort: "medium" },
+    expect(body).toEqual({
+      temperature: 0.1,
+      max_tokens: 512,
+      top_p: 0.5,
+      reasoning_effort: "medium",
+      model: "test-model",
+      messages: [
+        { role: "system", content: "固定指令" },
+        { role: "user", content: "问题" },
+      ],
+      stream: true,
+      stream_options: { include_usage: true },
     });
-
-    const body = recorded.requests[0].body;
-    expect(body.model).toBe("test-model");
-    expect(body.stream).toBe(true);
-    expect(body.stream_options).toEqual({ include_usage: true });
-    expect(body.messages).toHaveLength(2);
   });
 
-  it("生成参数留空、额外与思考强度为空时完全不发送", async () => {
+  it("生成参数与思考强度为空时完全不发送", async () => {
     const recorded = okTransport();
     await runAsk({ transport: recorded.transport });
 
@@ -156,12 +153,9 @@ describe("S1-1 参数合并顺序", () => {
     const recorded = okTransport();
     await runAsk({
       transport: recorded.transport,
-      profile: {
-        ...defaultProfile,
-        extraParams: "oops" as unknown as Record<string, unknown>,
-      },
       model: {
         ...defaultModel,
+        generationParams: "oops" as unknown as GenerationParams,
         reasoningEffort: ["oops"] as unknown as string,
       },
     });
@@ -172,6 +166,46 @@ describe("S1-1 参数合并顺序", () => {
       "stream",
       "stream_options",
     ]);
+  });
+
+  it("旧配置文档残留的 extraParams 读盘被忽略，不进入请求体", async () => {
+    installHostStorage(createMemoryHostStorage());
+    await writeJSONFileAtomic(profilesPath(), {
+      schemaVersion: PROFILES_SCHEMA_VERSION,
+      profiles: [
+        {
+          id: "profile-legacy",
+          name: "旧配置",
+          baseURL: "https://example.test/v1",
+          keyCipher: "oskv1:placeholder",
+          extraParams: { top_k: 5 },
+        },
+      ],
+      models: {},
+    });
+
+    const document = await readProfiles();
+    const profile = document.profiles[0];
+    expect(profile, "旧版本文档被丢弃").toBeDefined();
+    expect(profile).not.toHaveProperty("extraParams");
+
+    const body = buildRequestBody({
+      model: defaultModel,
+      system: "固定指令",
+      priorTurns: [],
+      question: questionTurn("问题"),
+    });
+
+    expect(body).toEqual({
+      model: "test-model",
+      messages: [
+        { role: "system", content: "固定指令" },
+        { role: "user", content: "问题" },
+      ],
+      stream: true,
+      stream_options: { include_usage: true },
+    });
+    expect(body).not.toHaveProperty("top_k");
   });
 });
 
@@ -291,7 +325,7 @@ describe("S2-7.1 模型字段与配置版本", () => {
     expect(model).not.toHaveProperty("reasoningEffort");
     expect(model).not.toHaveProperty("reasoningParams");
     expect(model.showReasoning).toBe(true);
-    expect(createProfile({ name: "任意" }).extraParams).toEqual({});
+    expect(createProfile({ name: "任意" })).not.toHaveProperty("extraParams");
   });
 
   it("新建配置与新建模型都不预填生成参数：默认三项都不发送", () => {

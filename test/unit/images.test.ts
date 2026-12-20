@@ -361,16 +361,12 @@ describe("S1-4 多模态请求", () => {
     });
   });
 
-  it("带图片的请求仍遵守参数合并顺序，核心字段不可覆盖", async () => {
+  it("带图片的请求仍遵守参数合并顺序，核心字段不被覆盖", async () => {
     const { transport, requests } = recordTransport(() =>
       scriptedSSE([sseData(answerChunk("收到")), DONE]),
     );
     await runAsk({
       model: { ...multimodalModel, generationParams: { temperature: 0.2 } },
-      profile: {
-        ...defaultProfile,
-        extraParams: { stream: false, top_k: 5 },
-      },
       images: imageRefs("hash-a"),
       material: { imageHashes: ["hash-a"], carryFullText: false },
       transport,
@@ -379,7 +375,6 @@ describe("S1-4 多模态请求", () => {
     expect(requests[0].body).toMatchObject({
       model: "test-model",
       temperature: 0.2,
-      top_k: 5,
       stream: true,
       stream_options: { include_usage: true },
     });
@@ -406,7 +401,6 @@ function profilesWith(): ProfilesDocument {
         name: defaultProfile.name,
         baseURL: defaultProfile.baseURL,
         keyCipher: defaultProfile.keyCipher,
-        extraParams: {},
       },
     ],
     models: {

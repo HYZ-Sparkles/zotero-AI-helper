@@ -326,7 +326,7 @@ export async function modelTest(
   const outcome = await completeOnce({
     url: chatCompletionsURL(target.profile),
     apiKey: input.apiKey,
-    body: modelTestBody(target.profile, target.model),
+    body: modelTestBody(target.model),
     transport: input.transport,
     signal: input.signal,
   });

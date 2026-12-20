@@ -6,7 +6,7 @@ import {
   modelTestBody,
 } from "../../src/modules/pipeline/nonStreaming";
 import { titleRequestBody } from "../../src/modules/pipeline/title";
-import type { Model, Profile } from "../../src/modules/profiles/schema";
+import type { Model } from "../../src/modules/profiles/schema";
 import {
   createModel,
   createProfile,
@@ -68,10 +68,6 @@ function deepFreeze<T>(value: T): T {
 
 describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
   it("核心字段最后写入，沿用模型生成参数与思考强度且不额外设置 max_tokens", async () => {
-    const profile: Profile = {
-      ...defaultProfile,
-      extraParams: { top_k: 5, stream: true, model: "被覆盖的模型" },
-    };
     const model: Model = {
       ...defaultModel,
       generationParams: { temperature: 0.3 },
@@ -84,7 +80,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
     const outcome = await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: modelTestBody(profile, model),
+      body: modelTestBody(model),
       transport: recorded.transport,
     });
 
@@ -98,7 +94,6 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
 
     expect(request.body).toEqual({
       temperature: 0.3,
-      top_k: 5,
       reasoning_effort: "medium",
       model: "test-model",
       messages: [{ role: "user", content: MODEL_TEST_PROMPT }],
@@ -121,7 +116,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
     await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: buildNonStreamingBody(defaultProfile, model, [
+      body: buildNonStreamingBody(model, [
         { role: "user", content: MODEL_TEST_PROMPT },
       ]),
       transport: recorded.transport,
@@ -143,7 +138,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
     const outcome = await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: modelTestBody(defaultProfile, defaultModel),
+      body: modelTestBody(defaultModel),
       transport: recorded.transport,
     });
 
@@ -161,7 +156,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
     const outcome = await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: buildNonStreamingBody(defaultProfile, defaultModel, [
+      body: buildNonStreamingBody(defaultModel, [
         {
           role: "user",
           content:
@@ -184,7 +179,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
     const unauthorized = await completeOnce({
       url: "https://example.test/v1/chat/completions",
       apiKey: TEST_KEY,
-      body: modelTestBody(defaultProfile, defaultModel),
+      body: modelTestBody(defaultModel),
       transport: forbidden.transport,
     });
     expect(unauthorized).toEqual({
@@ -201,7 +196,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
       await completeOnce({
         url: "https://example.test/v1/chat/completions",
         apiKey: TEST_KEY,
-        body: modelTestBody(defaultProfile, defaultModel),
+        body: modelTestBody(defaultModel),
         transport: badRequest.transport,
       }),
     ).toEqual({
@@ -219,7 +214,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
       await completeOnce({
         url: "https://example.test/v1/chat/completions",
         apiKey: TEST_KEY,
-        body: modelTestBody(defaultProfile, defaultModel),
+        body: modelTestBody(defaultModel),
         transport: network.transport,
       }),
     ).toEqual({ status: "error", errorText: "网络请求失败" });
@@ -232,7 +227,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
         await completeOnce({
           url: "https://example.test/v1/chat/completions",
           apiKey: TEST_KEY,
-          body: modelTestBody(defaultProfile, defaultModel),
+          body: modelTestBody(defaultModel),
           transport: notJSON.transport,
         })
       ).status,
@@ -243,7 +238,7 @@ describe("S1-10 非流式请求（标题生成与模型测试共用）", () => {
       await completeOnce({
         url: "https://example.test/v1/chat/completions",
         apiKey: TEST_KEY,
-        body: modelTestBody(defaultProfile, defaultModel),
+        body: modelTestBody(defaultModel),
         transport: empty.transport,
       }),
     ).toEqual({ status: "error", errorText: "响应为空" });
@@ -257,7 +252,7 @@ describe("S1-10 探针请求不发送 max_tokens", () => {
   };
 
   it("模型启用了 max_tokens 时模型测试仍不发送，并保留其它生成参数", () => {
-    const body = modelTestBody(defaultProfile, modelWithMaxTokens);
+    const body = modelTestBody(modelWithMaxTokens);
 
     expect(body.max_tokens).toBeUndefined();
     expect(body.top_p).toBe(0.9);
@@ -265,12 +260,7 @@ describe("S1-10 探针请求不发送 max_tokens", () => {
   });
 
   it("模型启用了 max_tokens 时标题生成仍不发送，并保留其它生成参数", () => {
-    const body = titleRequestBody(
-      defaultProfile,
-      modelWithMaxTokens,
-      "问题",
-      "回答",
-    );
+    const body = titleRequestBody(modelWithMaxTokens, "问题", "回答");
 
     expect(body.max_tokens).toBeUndefined();
     expect(body.top_p).toBe(0.9);

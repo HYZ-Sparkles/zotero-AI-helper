@@ -1,4 +1,4 @@
-import type { Model, Profile } from "../profiles/schema";
+import type { Model } from "../profiles/schema";
 import {
   describeError,
   describeHttpStatus,
@@ -37,34 +37,27 @@ export const MODEL_TEST_PROMPT = "请只输出 OK，不要添加其他内容。"
  * 没有 stream_options；其余参数由 mergeParams 按同一顺序合并。
  */
 export function buildNonStreamingBody(
-  profile: Profile,
   model: Model,
   messages: ChatMessage[],
 ): Record<string, unknown> {
   const core = { model: model.modelName, messages, stream: false };
-  return mergeParams(profile, model, core as unknown as ChatCoreParams);
+  return mergeParams(model, core as unknown as ChatCoreParams);
 }
 
 /**
- * 标题生成与模型测试按 spec §4 不发送 max_tokens，其余生成参数与额外 JSON 沿用。
+ * 标题生成与模型测试按 spec §4 不发送 max_tokens，其余生成参数与思考强度沿用。
  */
 export function buildProbeBody(
-  profile: Profile,
   model: Model,
   messages: ChatMessage[],
 ): Record<string, unknown> {
-  const body = buildNonStreamingBody(profile, model, messages);
+  const body = buildNonStreamingBody(model, messages);
   delete body.max_tokens;
   return body;
 }
 
-export function modelTestBody(
-  profile: Profile,
-  model: Model,
-): Record<string, unknown> {
-  return buildProbeBody(profile, model, [
-    { role: "user", content: MODEL_TEST_PROMPT },
-  ]);
+export function modelTestBody(model: Model): Record<string, unknown> {
+  return buildProbeBody(model, [{ role: "user", content: MODEL_TEST_PROMPT }]);
 }
 
 async function readProviderMessage(response: Response): Promise<string> {
