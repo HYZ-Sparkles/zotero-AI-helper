@@ -50,6 +50,10 @@ Multi-context repo（根目录存在 `GLOSSARY-MAP.md`）：
 
 > _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
 
+## 已落地的 ADR 只覆盖，不改正文
+
+已经合入 `master` 的 ADR，正文保持采纳时的写法。决定变了就新写一份 ADR（连续编号），在它的状态栏写明取代了哪一份的哪几条；旧 ADR 只在状态栏加一句指向新 ADR，正文不动。这样「当时为什么这么定」和「后来为什么改」都读得到。
+
 ## 本地化：中文术语格式
 
 本 repo 的 `GLOSSARY.md` 使用**中文术语为主、英文为代码标识符**的格式。这是对 `domain-modeling` skill 自带 `GLOSSARY-FORMAT.md` 中英文样式的本地覆盖。

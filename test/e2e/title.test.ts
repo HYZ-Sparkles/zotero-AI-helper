@@ -37,7 +37,6 @@ const profile: Profile = {
   name: "本地假服务",
   baseURL: "http://127.0.0.1:8787/v1",
   keyCipher: "oskv1:placeholder",
-  extraParams: {},
 };
 
 const model: Model = {

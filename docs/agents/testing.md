@@ -6,11 +6,11 @@
 | ---- | ----------------------------- | -------------------------------------------------------- |
 | 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                       |
 | 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段     |
-| 规模 | 405 用例，实测 1.6 秒         | 262 + 5 用例，实测 119 秒（阶段 A 109 秒 / 阶段 B 9 秒） |
+| 规模 | 403 用例，实测 1.9 秒         | 262 + 5 用例，实测 133 秒（阶段 A 124 秒 / 阶段 B 8 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
-判断规则：一条断言要真 Zotero 才成立才进 e2e，否则进 unit——unit 跑一次 1.6 秒，e2e 跑一次 119 秒。
+判断规则：一条断言要真 Zotero 才成立才进 e2e，否则进 unit——unit 跑一次 1.9 秒，e2e 跑一次 133 秒。
 
 `npm start` 是开发工具（起一个带界面的 Zotero 看效果、试手感），**不是验收手段**：验收只认 `npm run test:all` 与 CI 的 `e2e` job。
 
@@ -51,7 +51,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `conversations.test.ts`         | 新建对话、手动重命名、切换与模型记忆、移入回收站                                                       |
 | `draft.test.ts`                 | 输入草稿的值转移：文本、选中文字、图片各自独立                                                         |
 | `fulltext.test.ts`              | 携带全文进前部 system、不重复页文本、空提取不发送、对话级开关、按页提取与缓存引用                      |
-| `generationParams.test.ts`      | 模型级生成参数只发启用的项，公共参数同名键不覆盖                                                       |
+| `generationParams.test.ts`      | 模型级生成参数只发启用的项，思考强度排在生成参数之后                                                   |
 | `hostStorage.test.ts`           | 原子写、移动、删除、prefs 往返，以及注入失败时的行为                                                   |
 | `images.test.ts`                | 按文件头识别格式、拒绝格式的可读提示                                                                   |
 | `locale.test.ts`                | 两种语言的 `.ftl` 文件名与消息 id 集合一致                                                             |
@@ -216,6 +216,13 @@ node 侧假 OpenAI 兼容服务由 `scripts/e2e.mjs` 的 `startAnswerServer` 起
 - 只跑一条：在目标用例上加临时 `.only`（mocha 的 `.only` 全局生效，整轮只跑它，约 20–30 秒）。提交前必须删掉，pre-commit 会拦。
 - 只跑一个阶段：`ZAH_E2E_PHASE=a npm run test:e2e`；`ZAH_E2E_PHASE=b` 需要上一次两阶段留下的快照与阶段文件。全量跑完后直接单跑阶段 B 也行。
 - `npm run test:e2e` 一条前台阻塞命令，bash `timeout` 给 1500 秒；脚本自带 `ZAH_E2E_TIMEOUT_MS`，**每个阶段各自**默认 10 分钟。不要 `nohup … &` 加 `sleep` 轮询。
+
+## CI
+
+- `e2e` job 跑在 `pull_request`、push 到 `master` 与手动 `workflow_dispatch` 上，同一提交只跑一次。
+- Zotero 取最新 release，不钉补丁版本；安装后只断言主版本为 `10`（`.github/workflows/ci.yml`）。
+- 本次实际版本看 job summary 与 e2e 日志首行 `e2e: Zotero 版本 <版本>（<zotero.exe 路径>）`；本地 `npm run test:e2e` 打同一行，版本读自本机 `application.ini`。
+- 本地版本落后于 CI 时，先升级本地 Zotero 再比对。
 
 ## 看结果
 

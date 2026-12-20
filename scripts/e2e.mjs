@@ -104,6 +104,26 @@ function zoteroBinPath() {
   return undefined;
 }
 
+function zoteroVersionBanner(binPath) {
+  if (!binPath) {
+    return "e2e: Zotero 版本 未知（未找到 ZOTERO_PLUGIN_ZOTERO_BIN_PATH）";
+  }
+  const ini = join(dirname(binPath), "app", "application.ini");
+  if (!existsSync(ini)) {
+    return `e2e: Zotero 版本 未知（未找到 ${ini}）`;
+  }
+  let match;
+  try {
+    match = readFileSync(ini, "utf8").match(/^Version=(.+)$/m);
+  } catch (error) {
+    return `e2e: Zotero 版本 未知（读取 ${ini} 失败：${error.code ?? error.message}）`;
+  }
+  if (!match) {
+    return `e2e: Zotero 版本 未知（${ini} 缺少 Version= 行）`;
+  }
+  return `e2e: Zotero 版本 ${match[1].trim()}（${binPath}）`;
+}
+
 function mtimeOrZero(file) {
   try {
     return statSync(file).mtimeMs;
@@ -815,6 +835,7 @@ function runPhase(state) {
  * 供迭代时省时间——阶段 B 单跑需要上一次两阶段留下的快照。
  */
 async function main() {
+  console.log(zoteroVersionBanner(bin));
   const requested = process.env[RESTART_PHASE_ENV];
   const selected = requested
     ? PHASES.filter((candidate) => candidate.name === requested)

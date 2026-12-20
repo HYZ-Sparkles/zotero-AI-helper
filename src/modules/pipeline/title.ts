@@ -34,12 +34,11 @@ export function titleMessages(question: string, answer: string): ChatMessage[] {
 }
 
 export function titleRequestBody(
-  profile: Profile,
   model: Model,
   question: string,
   answer: string,
 ): Record<string, unknown> {
-  return buildProbeBody(profile, model, titleMessages(question, answer));
+  return buildProbeBody(model, titleMessages(question, answer));
 }
 
 export type TitleOutcome =
@@ -73,12 +72,7 @@ export async function requestTitle(input: TitleRequest): Promise<TitleOutcome> {
     const outcome: NonStreamingOutcome = await completeOnce({
       url: chatCompletionsURL(input.profile),
       apiKey: input.apiKey,
-      body: titleRequestBody(
-        input.profile,
-        input.model,
-        input.question,
-        input.answer,
-      ),
+      body: titleRequestBody(input.model, input.question, input.answer),
       transport: input.transport,
       signal: timeout.signal,
     });

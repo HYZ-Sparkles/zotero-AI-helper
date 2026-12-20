@@ -97,7 +97,6 @@ describe("HostStorage 上的配置文档版本", () => {
           name: "旧配置",
           baseURL: "https://api.deepseek.com/v1",
           keyCipher: "",
-          extraParams: {},
         },
       ],
       models: {

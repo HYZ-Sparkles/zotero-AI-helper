@@ -161,15 +161,6 @@ describe("已保存配置指纹", () => {
       "生成参数回到未启用后验证状态没有失效",
     ).toBe(base);
 
-    const extraChanged = {
-      ...document,
-      profiles: [{ ...document.profiles[0], extraParams: { x: 1 } }],
-    };
-    expect(
-      savedConfigFingerprint(extraChanged, profileId),
-      "改接口公共参数后验证状态没有失效",
-    ).not.toBe(base);
-
     const reasoningChanged = {
       ...document,
       models: {

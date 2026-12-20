@@ -5,7 +5,7 @@ export interface GenerationParams {
   top_p?: number;
 }
 
-/** 公共参数 JSON 的保留键，也是提示文案里的固定顺序。 */
+/** 模型级生成参数的固定键。 */
 export const GENERATION_PARAM_KEYS = [
   "temperature",
   "top_p",
@@ -21,7 +21,6 @@ export interface Profile {
   baseURL: string;
   /** `oskv1:` 前缀为系统密钥库密文，其余按明文降级处理。 */
   keyCipher: string;
-  extraParams: Record<string, unknown>;
 }
 
 export interface Model {
@@ -78,7 +77,6 @@ export function createProfile(input: {
     name: input.name,
     baseURL: input.baseURL ?? "",
     keyCipher: input.keyCipher ?? "",
-    extraParams: {},
   };
 }
 
@@ -315,7 +313,6 @@ function sanitizeProfile(value: Profile): Profile | null {
     name: typeof value.name === "string" ? value.name : "",
     baseURL: typeof value.baseURL === "string" ? value.baseURL : "",
     keyCipher: typeof value.keyCipher === "string" ? value.keyCipher : "",
-    extraParams: isPlainObject(value.extraParams) ? value.extraParams : {},
   };
   return profile;
 }

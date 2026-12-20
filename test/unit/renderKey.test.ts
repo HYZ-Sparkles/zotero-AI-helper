@@ -22,7 +22,6 @@ const otherProfile: Profile = {
   name: "另一个配置",
   baseURL: "https://other.test/v1",
   keyCipher: "oskv1:placeholder",
-  extraParams: {},
 };
 
 const otherModel: Model = {

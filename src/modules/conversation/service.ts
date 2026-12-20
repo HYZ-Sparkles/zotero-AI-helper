@@ -653,7 +653,6 @@ export async function ask(input: AskInput): Promise<AskResult> {
     carryFullText: question.material.carryFullText,
   });
   const body = buildRequestBody({
-    profile: input.profile,
     model: input.model,
     system,
     priorTurns: turns.slice(0, -2),

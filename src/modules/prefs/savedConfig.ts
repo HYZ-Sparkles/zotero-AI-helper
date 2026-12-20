@@ -59,7 +59,6 @@ export function savedConfigFingerprint(
   return JSON.stringify([
     profile.baseURL,
     profile.keyCipher,
-    profile.extraParams,
     model?.id ?? "",
     model?.reasoningEffort ?? "",
     model?.generationParams ?? {},

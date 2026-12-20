@@ -1060,7 +1060,6 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
           name: "老配置",
           baseURL: "http://127.0.0.1:8787/v1",
           keyCipher,
-          extraParams: {},
         },
       ],
       models: {

@@ -3,7 +3,7 @@
 插件代码读不出来、只能靠 Zotero 源码或真机证据说明的事实。它不是决策：每条都是「撞上的墙」加「绕过去的路」。每条固定五项：症状 / 证据 / 规避 / 守卫 / 版本。
 
 - 证据以 `ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 同目录的 `app/omni.ja`（Zotero 自身 JS）为准，取单个文件用 `unzip -o -q <ja> <路径>`，不要整包解压。
-- 本地与 CI 用同一 release 版本（见 `AGENTS.md`「实现导航」）。「版本」只写已经验证的，没验证的就写「未验证」。
+- 本地用最新 10.x，CI 取最新 release 并断言主版本为 10（见 `AGENTS.md`「实现导航」）。「版本」只写已经验证的，没验证的就写「未验证」。
 - 改 `src/modules/lifecycle/readerSection.ts`、`src/modules/ui/sidebar.ts` 或 item pane section 注册前先读本表；新增条目按同一格式追加。
 
 ## Zotero 10 item pane 传父条目
