@@ -112,11 +112,16 @@ function zoteroVersionBanner(binPath) {
   if (!existsSync(ini)) {
     return `e2e: Zotero 版本 未知（未找到 ${ini}）`;
   }
-  const versionLine = readFileSync(ini, "utf8").match(/^Version=(.+)$/m);
-  if (!versionLine) {
+  let match;
+  try {
+    match = readFileSync(ini, "utf8").match(/^Version=(.+)$/m);
+  } catch (error) {
+    return `e2e: Zotero 版本 未知（读取 ${ini} 失败：${error.code ?? error.message}）`;
+  }
+  if (!match) {
     return `e2e: Zotero 版本 未知（${ini} 缺少 Version= 行）`;
   }
-  return `e2e: Zotero 版本 ${versionLine[1].trim()}（${binPath}）`;
+  return `e2e: Zotero 版本 ${match[1].trim()}（${binPath}）`;
 }
 
 function mtimeOrZero(file) {
