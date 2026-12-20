@@ -72,7 +72,7 @@ fresh worktree 缺依赖、而安装依赖违反全局「环境变更边界」�
 
 - 查证 Zotero 行为（item pane、Reader、插件沙箱、Notifier）读 Zotero 源码：`ZOTERO_PLUGIN_ZOTERO_BIN_PATH` 所在目录的 `app/omni.ja`（Zotero 自身 JS，`chrome/content/zotero/**`）与同目录 `omni.ja`（Gecko 与资源）。用 `unzip -o -q <ja> <单个路径>` 取单个文件，不要整包解压。
 - 改 `src/modules/lifecycle/readerSection.ts` 或 item pane section 注册前，先读 `docs/agents/zotero-host-constraints.md` 的「Zotero 10 item pane 传父条目」。
-- **本地 Zotero 与 CI 用同一 release 版本：本地看 `D:/APPS/Zotero/app/application.ini` 的 `Version`，CI 看 `.github/workflows/ci.yml` 的 `ZOTERO_VERSION`，升级时两处同步；本地绿 ≠ CI 绿**。涉及 Web 全局 / Zotero 的 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。本地无法复现的，验证走 push + CI，不在本机改系统环境。
+- **本地 Zotero 跟到最新 10.x：CI 自动取最新 10.x（`.github/workflows/ci.yml` 不钉补丁版本，只断言主版本为 10，实际版本见 job summary 与 e2e 日志首行），本地看 `D:/APPS/Zotero/app/application.ini` 的 `Version`，落后就升级本地 Zotero；本地绿 ≠ CI 绿**。涉及 Web 全局 / Zotero 的 CSS / iframe / 原生弹层的改动，默认要 push 后看 CI e2e。本地无法复现的，验证走 push + CI，不在本机改系统环境。
 - 跑测试与看结果：见 `docs/agents/testing.md`（一条阻塞命令 + `.e2e/last-run.json`）。
 
 ## code-review 约定
