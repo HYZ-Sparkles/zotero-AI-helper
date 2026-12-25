@@ -425,7 +425,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     expect(addressInput()!.disabled).to.equal(false);
     expect(
       providerSelect!.value,
-      "当前地址非内置服务商时应显示自定义",
+      "当前地址非内置供应商时应显示自定义",
     ).to.equal(customOption!.value);
 
     setValue(providerSelect!, urlOptions[0].value);
@@ -457,7 +457,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     );
   });
 
-  it("已手改的名称不被内置服务商覆盖；取消后名称、地址与服务商回到已保存值", function () {
+  it("已手改的名称不被内置供应商覆盖；取消后名称、地址与服务商回到已保存值", function () {
     const nameInput = () =>
       controls<HTMLInputElement>(probe!.profileSlot, "input").find((input) =>
         (input.placeholder ?? "").includes("Magpie"),
@@ -486,7 +486,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
 
     setValue(nameInput()!, "手写的名称");
     setValue(providerSelect, urlOptions[0].value);
-    expect(nameInput()!.value, "已手改的名称被内置服务商覆盖").to.equal(
+    expect(nameInput()!.value, "已手改的名称被内置供应商覆盖").to.equal(
       "手写的名称",
     );
     expect(saveBar!.hidden, "改动后保存栏应出现").to.equal(false);

@@ -1,8 +1,8 @@
-/** OpenAI 兼容接口的内置服务商根地址；自定义地址由偏好面板内联输入。 */
+/** OpenAI 兼容接口的内置供应商根地址；自定义地址由偏好面板内联输入。 */
 export interface BuiltInProvider {
   name: string;
   baseURL: string;
-  /** 同一供应商的其它接口地址：匹配层认，但不进内置服务商下拉。 */
+  /** 同一供应商的其它接口地址：匹配层认，但不进内置供应商下拉。 */
   aliases?: string[];
   suggestedName: string;
 }

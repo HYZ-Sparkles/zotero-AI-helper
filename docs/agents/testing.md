@@ -46,7 +46,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | ------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `abort.test.ts`                 | 插件沙箱没有全局 `AbortController` 时取窗口作用域的那一个                                              |
 | `attachmentConversations`       | 一份 PDF 附件的对话 handle：改名、输入草稿标记、发送即入对话、流式中操作、回收站、零内容失败、引用回落 |
-| `builtInProviders.test.ts`      | 内置服务商只留 DeepSeek、智谱 GLM、GLM Coding Plan 与 MiniMax，按接口地址匹配、别名地址不单列          |
+| `builtInProviders.test.ts`      | 内置供应商只留 DeepSeek、智谱 GLM、GLM Coding Plan 与 MiniMax，按接口地址匹配、别名地址不单列          |
 | `checkTerms.test.ts`            | `GLOSSARY.md` 解析与禁词扫描工具本身                                                                   |
 | `conversations.test.ts`         | 新建对话、手动重命名、切换与模型记忆、移入回收站                                                       |
 | `draft.test.ts`                 | 输入草稿的值转移：文本、选中文字、图片各自独立                                                         |

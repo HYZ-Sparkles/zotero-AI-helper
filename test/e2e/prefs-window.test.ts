@@ -886,7 +886,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     expect(address.hidden, "地址应常驻可见").to.equal(false);
     expect(provider.hidden, "服务商应常驻可见").to.equal(false);
     expect(address.value).to.equal(FAKE_BASE_URL);
-    expect(provider.value, "非内置服务商地址应显示自定义").to.equal(
+    expect(provider.value, "非内置供应商地址应显示自定义").to.equal(
       "__custom__",
     );
 
@@ -897,7 +897,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     )!;
     setValue(provider, preset.value);
     expect(address.value, "选服务商应填入地址").to.equal(preset.value);
-    expect(name.value, "已手改的名称不应被内置服务商覆盖").to.equal("手写名称");
+    expect(name.value, "已手改的名称不应被内置供应商覆盖").to.equal("手写名称");
     expect(provider.value).to.equal(preset.value);
 
     setValue(address, `${preset.value}/proxy`);
