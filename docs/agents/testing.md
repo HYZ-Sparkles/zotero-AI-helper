@@ -62,7 +62,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `persistence.test.ts`           | 发送即入对话、临时标题、终态与流式投影落盘、旧 schema 隔离                                             |
 | `priorTurns.test.ts`            | 先前轮次原样回放、断开的一轮发半截内容、每轮只带自己的材料                                             |
 | `profiles.test.ts`              | 参数合并顺序、配置与模型 CRUD、密钥保护、配置回退                                                      |
-| `profilesEditor.test.ts`        | 偏好面板编辑器：名称、未保存修改、服务商联动、自动拉取                                                 |
+| `profilesEditor.test.ts`        | 偏好面板编辑器：名称、未保存修改、内置供应商联动、自动拉取                                             |
 | `readerSection.test.ts`         | 阅读器条目面板传父条目时启用 section、按 PDF 附件 key 存对话                                           |
 | `reasoning.test.ts`             | 两类 reasoning 字段归一化、思考过程不混入正文、不回放                                                  |
 | `reasoningEffortLevels.test.ts` | 思考强度档位来源：接口元数据优先，内置表含关时补关，回落内置表，匹配不上为空，接口默认档位只进清单提示 |
