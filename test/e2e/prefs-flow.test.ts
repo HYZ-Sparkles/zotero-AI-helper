@@ -1304,7 +1304,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     );
   });
 
-  it("模型没有档位时详情不出现思考强度控件", async function () {
+  it("模型没有档位时详情只给未勾选的手动启用开关，没有档位下拉", async function () {
     probe!.showAddedView();
     const row = controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
     exactButton(row, "编辑").click();
@@ -1315,9 +1315,15 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       detail!.querySelectorAll("select"),
       "没有档位仍出现选择器",
     ).to.have.lengthOf(0);
-    expect(detail!.textContent, "没有档位仍出现思考强度提示").not.to.contain(
-      "思考强度",
-    );
+    const manualLabel = Array.from<HTMLElement>(
+      detail!.querySelectorAll(".zah-pref-checkbox"),
+    ).find((label) => (label.textContent ?? "").trim() === "手动启用思考强度");
+    expect(manualLabel, "没有档位时没有出现手动启用思考强度开关").to.exist;
+    expect(
+      manualLabel!.querySelector<HTMLInputElement>("input[type=checkbox]")!
+        .checked,
+      "手动启用思考强度开关默认不是关闭的",
+    ).to.equal(false);
   });
 
   it("模型详情选思考强度：选项与提示、未保存修改、改后测试标回未验证", async function () {
