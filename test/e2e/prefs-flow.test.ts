@@ -1448,4 +1448,57 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       "选回未设置后落盘删掉字段",
     );
   });
+
+  it("改供应商配置的接口地址保存后，该配置下全部模型的测试结果一并作废", async function () {
+    const base = await readProfiles();
+    const second = createModel({
+      modelName: "flow-extra",
+      displayName: "Flow Extra",
+    });
+    await writeProfiles(upsertModel(base, fixtureProfileId, second));
+    probe!.remove();
+    probe = mountProbe();
+    await until(
+      () =>
+        controls<HTMLElement>(probe!.models, ".zah-model-added-row").length ===
+        2,
+      "两个已添加模型",
+    );
+
+    const rowOf = (name: string) =>
+      controls<HTMLElement>(probe!.models, ".zah-model-added-row").find((row) =>
+        (row.textContent ?? "").includes(name),
+      )!;
+    for (const name of ["Flow Seed", "Flow Extra"]) {
+      exactButton(rowOf(name), "测试").click();
+      await until(
+        () => (rowOf(name).textContent ?? "").includes("测试通过"),
+        `${name} 测试通过`,
+      );
+    }
+
+    const address = controls<HTMLInputElement>(
+      probe!.profileSlot,
+      "input",
+    ).find((input) => /^https?:\/\//.test(input.value))!;
+    setValue(address, "http://127.0.0.1:8790/v1");
+    exactButton(probe!.host, "保存").click();
+    await until(
+      async () =>
+        (await readProfiles()).profiles[0]?.baseURL ===
+        "http://127.0.0.1:8790/v1",
+      "改地址保存落盘",
+    );
+    await until(
+      () =>
+        ["Flow Seed", "Flow Extra"].every(
+          (name) => !(rowOf(name).textContent ?? "").includes("测试通过"),
+        ),
+      "改地址后两行的测试结果都清空",
+    );
+    expect(
+      rowOf("Flow Seed").textContent,
+      "改地址后默认模型没有标回未验证",
+    ).to.contain("未验证");
+  });
 });
