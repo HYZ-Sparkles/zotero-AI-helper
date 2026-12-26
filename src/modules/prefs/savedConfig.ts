@@ -1,5 +1,6 @@
 import type { ProfilesDocument } from "../profiles/schema";
-import { defaultModelOf, findProfile, modelsOf } from "../profiles/schema";
+import { findModel, findProfile, modelsOf } from "../profiles/schema";
+import { normalizeBaseURL } from "./builtInProviders";
 
 /** 请求绑定「供应商配置身份 + 保存修订号」：只有同身份同保存修订号的响应才能更新视图。 */
 export interface SavedRevision {
@@ -43,24 +44,51 @@ export class SavedRevisions {
 }
 
 /**
- * 拉取与测试实际读取的已保存值：变了就把默认模型标回「未验证」。
- * 名称与显示名不参与请求，改它们不改变验证状态。
+ * 拉取与测试实际读取的已保存值：变了就把该模型标回「未验证」。
+ * 覆盖归一化接口地址、密钥密文、接口模型名、思考强度与生成参数；
+ * 配置名、显示名、模型 id、上下文窗口与模型能力不参与请求，改它们不改变验证状态。
  */
 export function savedConfigFingerprint(
   document: ProfilesDocument,
   profileId: string,
+  modelId: string,
 ): string {
   const profile = findProfile(document, profileId);
-  if (!profile) {
+  const model = profile ? findModel(document, profileId, modelId) : undefined;
+  if (!profile || !model) {
     return "";
   }
-  const model =
-    defaultModelOf(document, profileId) ?? modelsOf(document, profileId)[0];
   return JSON.stringify([
-    profile.baseURL,
+    normalizeBaseURL(profile.baseURL),
     profile.keyCipher,
-    model?.id ?? "",
-    model?.reasoningEffort ?? "",
-    model?.generationParams ?? {},
+    model.modelName,
+    model.reasoningEffort ?? "",
+    model.generationParams ?? {},
   ]);
+}
+
+/** 记录的验证指纹：测试当时的已保存配置指纹。 */
+export interface FingerprintRecord {
+  fingerprint: string;
+}
+
+/**
+ * 保存后哪些模型的验证记录已经失效：当前指纹不再等于记录值，
+ * 或模型已不在该配置下。其余模型的状态与结果一律保留。
+ */
+export function staleModelIds(
+  document: ProfilesDocument,
+  profileId: string,
+  recorded: ReadonlyMap<string, FingerprintRecord>,
+): string[] {
+  const stale: string[] = [];
+  for (const [modelId, record] of recorded) {
+    if (
+      savedConfigFingerprint(document, profileId, modelId) !==
+      record.fingerprint
+    ) {
+      stale.push(modelId);
+    }
+  }
+  return stale;
 }

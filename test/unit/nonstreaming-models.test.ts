@@ -541,16 +541,24 @@ describe("S2-7.2 模型拉取与元数据映射", () => {
 });
 
 describe("S2-7.4 模型测试", () => {
-  it("用配置默认模型发非流式的只输出 OK 请求，成功显示模型名与耗时", async () => {
-    const { document, profile, second } = profileWithModels();
+  it("测试指定模型而不是默认模型：发该模型自己的思考强度与生成参数，成功显示模型名与耗时", async () => {
+    const { document, profile, first, second } = profileWithModels();
+    const chosen = {
+      ...first,
+      reasoningLevels: ["low", "high"],
+      reasoningEffort: "low",
+      generationParams: { temperature: 0.3, top_p: 0.9, max_tokens: 64 },
+    };
+    const withParams = upsertModel(document, profile.id, chosen);
     const recorded = recordTransport(() =>
       nonStreamingResponse({ content: "OK" }),
     );
     let clock = 1_000;
 
     const report = await modelTest({
-      document,
+      document: withParams,
       profileId: profile.id,
+      modelId: first.id,
       lastProfileId: "",
       apiKey: TEST_KEY,
       transport: recorded.transport,
@@ -563,23 +571,55 @@ describe("S2-7.4 模型测试", () => {
     expect(recorded.requests[0].url).toBe(
       "https://example.test/v1/chat/completions",
     );
-    expect(recorded.requests[0].body.model).toBe(second.modelName);
+    expect(recorded.requests[0].body.model, "测试没有打到指定的模型").toBe(
+      "glm-4",
+    );
+    expect(recorded.requests[0].body.model).not.toBe(second.modelName);
+    expect(recorded.requests[0].body.reasoning_effort).toBe("low");
+    expect(recorded.requests[0].body.temperature).toBe(0.3);
+    expect(recorded.requests[0].body.top_p).toBe(0.9);
     expect(recorded.requests[0].body.stream).toBe(false);
     expect(recorded.requests[0].body.stream_options).toBeUndefined();
     expect(recorded.requests[0].body.max_tokens).toBeUndefined();
     expect(report).toEqual({
       ok: true,
-      text: formatModelTestSuccess("GLM-5.4", 420),
+      text: formatModelTestSuccess("glm-4", 420),
       parameterIncompatible: false,
     });
-    expect(report.text).toBe("测试通过：GLM-5.4，耗时 420 ms");
+    expect(report.text).toBe("测试通过：glm-4，耗时 420 ms");
   });
 
-  it("失败显示 HTTP 状态与接口错误摘要", async () => {
-    const { document, profile } = profileWithModels();
+  it("默认模型不带思考强度时请求体里没有 reasoning_effort", async () => {
+    const { document, profile, second } = profileWithModels();
+    const recorded = recordTransport(() =>
+      nonStreamingResponse({ content: "OK" }),
+    );
+
     const report = await modelTest({
       document,
       profileId: profile.id,
+      modelId: second.id,
+      lastProfileId: "",
+      apiKey: TEST_KEY,
+      transport: recorded.transport,
+      now: () => 5,
+    });
+
+    expect(recorded.requests[0].body.model).toBe(second.modelName);
+    expect(recorded.requests[0].body.reasoning_effort).toBeUndefined();
+    expect(report).toEqual({
+      ok: true,
+      text: formatModelTestSuccess("GLM-5.4", 0),
+      parameterIncompatible: false,
+    });
+  });
+
+  it("失败显示 HTTP 状态与接口错误摘要", async () => {
+    const { document, profile, second } = profileWithModels();
+    const report = await modelTest({
+      document,
+      profileId: profile.id,
+      modelId: second.id,
       lastProfileId: "",
       apiKey: TEST_KEY,
       transport: recordTransport(() => errorResponse(400, "invalid_request"))
@@ -600,6 +640,7 @@ describe("S2-7.4 模型测试", () => {
     const report = await modelTest({
       document: emptyProfilesDocument(),
       profileId: "",
+      modelId: "",
       lastProfileId: "",
       apiKey: TEST_KEY,
       transport: recorded.transport,
@@ -618,12 +659,9 @@ describe("S2-7.4 模型测试", () => {
       name: "回退配置",
       baseURL: "https://fallback.test/v1",
     });
+    const fallback = createModel({ modelName: "fallback-model" });
     let document = upsertProfile(emptyProfilesDocument(), profile);
-    document = upsertModel(
-      document,
-      profile.id,
-      createModel({ modelName: "fallback-model" }),
-    );
+    document = upsertModel(document, profile.id, fallback);
     const recorded = recordTransport(() =>
       nonStreamingResponse({ content: "OK" }),
     );
@@ -631,6 +669,7 @@ describe("S2-7.4 模型测试", () => {
     const report = await modelTest({
       document,
       profileId: "profile-已删除",
+      modelId: fallback.id,
       lastProfileId: profile.id,
       apiKey: TEST_KEY,
       transport: recorded.transport,
@@ -668,13 +707,21 @@ describe("S2-7.4 参数不兼容的测试反馈", () => {
     "invalid parameter: temperature",
   ];
 
+  const effortMessages = [
+    "unsupported parameter: reasoning_effort",
+    "Invalid reasoning effort: minimal",
+    "invalid value for reasoning.effort",
+    "reasoning-effort is not supported by this model",
+  ];
+
   it("4xx 且错误指向生成参数时标记为参数不兼容，不删参也不重试", async () => {
-    const { document, profile } = profileWithModels();
+    const { document, profile, second } = profileWithModels();
     for (const message of incompatibleMessages) {
       const recorded = recordTransport(() => errorResponse(400, message));
       const report = await modelTest({
         document,
         profileId: profile.id,
+        modelId: second.id,
         lastProfileId: "",
         apiKey: TEST_KEY,
         transport: recorded.transport,
@@ -686,8 +733,29 @@ describe("S2-7.4 参数不兼容的测试反馈", () => {
     }
   });
 
+  it("400 与 422 拒绝思考强度时同样标记为参数不兼容", async () => {
+    const { document, profile, second } = profileWithModels();
+    for (const status of [400, 422]) {
+      for (const message of effortMessages) {
+        const recorded = recordTransport(() => errorResponse(status, message));
+        const report = await modelTest({
+          document,
+          profileId: profile.id,
+          modelId: second.id,
+          lastProfileId: "",
+          apiKey: TEST_KEY,
+          transport: recorded.transport,
+        });
+
+        expect(report.ok, `${status} ${message}`).toBe(false);
+        expect(report.parameterIncompatible, `${status} ${message}`).toBe(true);
+        expect(recorded.requests, `${status} ${message}`).toHaveLength(1);
+      }
+    }
+  });
+
   it("密钥、地址与上下文窗口类 4xx 不算参数不兼容", async () => {
-    const { document, profile } = profileWithModels();
+    const { document, profile, second } = profileWithModels();
     const cases: Array<[number, string]> = [
       [401, "invalid api key"],
       [404, "not found"],
@@ -695,12 +763,16 @@ describe("S2-7.4 参数不兼容的测试反馈", () => {
       [400, "invalid_request"],
       [400, "invalid parameter: messages"],
       [400, "unsupported parameter: tools"],
+      [400, "invalid reasoning_content in message"],
+      [400, "reasoning_content is not allowed in input"],
+      [422, "invalid parameter: messages"],
       [500, "internal error"],
     ];
     for (const [status, message] of cases) {
       const report = await modelTest({
         document,
         profileId: profile.id,
+        modelId: second.id,
         lastProfileId: "",
         apiKey: TEST_KEY,
         transport: recordTransport(() => errorResponse(status, message))

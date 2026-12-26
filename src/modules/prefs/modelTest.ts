@@ -288,6 +288,8 @@ function modelLabel(model: Model): string {
 }
 
 export interface ModelTestRunInput extends ModelTestInput {
+  /** 要测试的模型：显式指定，不回落到默认模型。 */
+  modelId: string;
   now?: () => number;
 }
 
@@ -298,16 +300,16 @@ export interface ModelTestReport {
 }
 
 export const PARAMETER_INCOMPATIBILITY_HINT =
-  "接口拒绝了当前生成参数，请修正后保存再手动重测";
+  "当前思考强度或生成参数不被接口接受，调整保存后可重新测试";
 
-/** 用配置默认模型发一次非流式的「只输出 OK」，成功显示模型名与耗时。 */
+/** 用指定模型发一次非流式的「只输出 OK」，成功显示模型名与耗时。 */
 export async function modelTest(
   input: ModelTestRunInput,
 ): Promise<ModelTestReport> {
   const target = resolveModel(
     input.document,
     input.profileId,
-    undefined,
+    input.modelId,
     input.lastProfileId,
   );
   if (!target) {

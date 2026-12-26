@@ -59,7 +59,7 @@ import {
   showError,
   textInput,
 } from "./form";
-import { savedConfigFingerprint } from "./savedConfig";
+import { savedConfigFingerprint, staleModelIds } from "./savedConfig";
 import type { SavedRevisions } from "./savedConfig";
 
 export const MODEL_WORKSPACE_ID = "zah-model-picker";
@@ -97,10 +97,16 @@ function appendModelSub(doc: Document, host: HTMLElement, sub: string): void {
 type FeedbackKind = "ok" | "warning" | "danger";
 
 interface TestResult {
-  modelId: string;
   kind: "ok" | "danger";
   text: string;
   parameterIncompatible: boolean;
+}
+
+/** 一个模型最近一次测试的记录：指纹是测试当时的已保存配置指纹。 */
+interface ModelTestRecord {
+  fingerprint: string;
+  verified: boolean;
+  result: TestResult;
 }
 
 /** 单个配置的异步结果与就近反馈：切换、新建、取消都不互相污染。 */
@@ -113,9 +119,8 @@ interface ProfileViewState {
   fetching: boolean;
   /** 正在测试的模型：只禁用那一行的测试按钮。 */
   testingModelId: string;
-  testResult: TestResult | null;
-  /** 上次测试成功时的已保存配置指纹；与当前指纹不同就是「未验证」。 */
-  verifiedFingerprint: string;
+  /** 按模型记录的测试结果与验证状态：指纹变了的模型作废，其余保留。 */
+  testRecords: Map<string, ModelTestRecord>;
 }
 
 function modelName(model: Model): string {
@@ -393,8 +398,7 @@ export function mountModelWorkspace(
         fetchError: "",
         fetching: false,
         testingModelId: "",
-        testResult: null,
-        verifiedFingerprint: "",
+        testRecords: new Map<string, ModelTestRecord>(),
       };
       profileViews.set(profileId, state);
     }
@@ -455,10 +459,14 @@ export function mountModelWorkspace(
 
   const renderAddedView = (profileId: string, models: Model[]) => {
     const state = viewOf(profileId);
-    const verified =
-      state.verifiedFingerprint !== "" &&
-      state.verifiedFingerprint ===
-        savedConfigFingerprint(host.document(), profileId);
+    const document = host.document();
+    for (const modelId of staleModelIds(
+      document,
+      profileId,
+      state.testRecords,
+    )) {
+      state.testRecords.delete(modelId);
+    }
     addedRoot.replaceChildren();
     if (!models.length) {
       const hint = htmlElement(doc, "div", "zah-model-empty");
@@ -477,11 +485,9 @@ export function mountModelWorkspace(
       return;
     }
     const list = htmlElement(doc, "div", "zah-model-list");
-    const rows = new Map(
-      addedModelRows(models, verified).map((row) => [row.id, row]),
-    );
     for (const model of models) {
-      const row = rows.get(model.id)!;
+      const record = state.testRecords.get(model.id);
+      const row = addedModelRows([model], record?.verified === true)[0];
       const element = htmlElement(doc, "div", "zah-model-added-row");
       element.dataset.modelId = model.id;
       const main = htmlElement(doc, "div", "zah-model-added-main");
@@ -515,16 +521,7 @@ export function mountModelWorkspace(
         element.append(tag);
       }
       const actions = htmlElement(doc, "div", "zah-model-added-actions");
-      if (row.isDefault) {
-        const testing = state.testingModelId === row.id;
-        const testButton = actionButton(doc, testing ? "正在测试…" : "测试");
-        testButton.disabled = testing;
-        testButton.addEventListener(
-          "click",
-          () => void runTest(profileId, row.id),
-        );
-        actions.append(testButton);
-      } else {
+      if (!row.isDefault) {
         const makeDefault = actionButton(doc, "设为默认");
         makeDefault.title = "只影响新对话；已记住模型的对话继续用它自己的模型";
         makeDefault.disabled = mutating;
@@ -534,6 +531,14 @@ export function mountModelWorkspace(
         );
         actions.append(makeDefault);
       }
+      const testing = state.testingModelId === row.id;
+      const testButton = actionButton(doc, testing ? "正在测试…" : "测试");
+      testButton.disabled = testing;
+      testButton.addEventListener(
+        "click",
+        () => void runTest(profileId, row.id),
+      );
+      actions.append(testButton);
       const edit = actionButton(doc, "编辑");
       edit.disabled = mutating;
       edit.addEventListener("click", () => openDetail(model.id));
@@ -549,17 +554,15 @@ export function mountModelWorkspace(
       );
       actions.append(edit, removeButton);
       element.append(actions);
-      if (state.testResult && state.testResult.modelId === row.id) {
+      if (record) {
         const line = htmlElement(doc, "div", "zah-model-row-status");
         line.setAttribute("role", "status");
-        line.dataset.kind = state.testResult.kind;
-        line.textContent = state.testResult.text;
-        if (state.testResult.parameterIncompatible) {
+        line.dataset.kind = record.result.kind;
+        line.textContent = record.result.text;
+        if (record.result.parameterIncompatible) {
           const hint = htmlElement(doc, "span", "zah-model-row-hint");
           hint.textContent = PARAMETER_INCOMPATIBILITY_HINT;
-          const edit = actionButton(doc, "编辑这个模型", "zah-pref-link");
-          edit.addEventListener("click", () => openDetail(model.id));
-          line.append(" ", hint, " ", edit);
+          line.append(" ", hint);
         }
         element.append(line);
       }
@@ -880,9 +883,12 @@ export function mountModelWorkspace(
       return;
     }
     const ticket = host.revisions.ticket(profileId);
-    const fingerprint = savedConfigFingerprint(host.document(), profileId);
+    const fingerprint = savedConfigFingerprint(
+      host.document(),
+      profileId,
+      modelId,
+    );
     state.testingModelId = modelId;
-    state.testResult = null;
     render();
     try {
       const apiKey = await decryptOf(target.profile.keyCipher);
@@ -892,6 +898,7 @@ export function mountModelWorkspace(
       const result = await modelTest({
         document: host.document(),
         profileId,
+        modelId,
         lastProfileId: readLastProfileId(),
         apiKey,
         transport: host.transport,
@@ -900,26 +907,29 @@ export function mountModelWorkspace(
       if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
       }
-      state.testResult = {
-        modelId,
-        kind: result.ok ? "ok" : "danger",
-        text: result.text,
-        parameterIncompatible: result.parameterIncompatible,
-      };
-      if (result.ok) {
-        state.verifiedFingerprint = fingerprint;
-      }
+      state.testRecords.set(modelId, {
+        fingerprint,
+        verified: result.ok,
+        result: {
+          kind: result.ok ? "ok" : "danger",
+          text: result.text,
+          parameterIncompatible: result.parameterIncompatible,
+        },
+      });
     } catch (error) {
       if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
       }
       logError(error);
-      state.testResult = {
-        modelId,
-        kind: "danger",
-        text: formatFailure("测试失败", describeError(error).summary),
-        parameterIncompatible: false,
-      };
+      state.testRecords.set(modelId, {
+        fingerprint,
+        verified: false,
+        result: {
+          kind: "danger",
+          text: formatFailure("测试失败", describeError(error).summary),
+          parameterIncompatible: false,
+        },
+      });
     } finally {
       if (state.testingModelId === modelId) {
         state.testingModelId = "";
@@ -956,7 +966,6 @@ export function mountModelWorkspace(
       if (!(await persist(next, profileId))) {
         return;
       }
-      viewOf(profileId).testResult = null;
       removal = null;
     } finally {
       mutating = false;
@@ -982,7 +991,6 @@ export function mountModelWorkspace(
         return;
       }
       removal = { profileId, model, index, wasDefault: model.isDefault };
-      viewOf(profileId).testResult = null;
     } finally {
       mutating = false;
       render();
@@ -1215,7 +1223,6 @@ export function mountModelWorkspace(
       if (!(await persist(next, profile.id))) {
         return false;
       }
-      viewOf(profile.id).testResult = null;
       detail = null;
       host.onDetailChanged?.(false);
       return true;
