@@ -29,6 +29,7 @@ import {
   formatFetchReport,
   PARAMETER_INCOMPATIBILITY_HINT,
   profileForModelTest,
+  syncAddedModelReasoning,
   type ModelListEntry,
 } from "./modelTest";
 import {
@@ -315,10 +316,7 @@ export function mountModelWorkspace(
   const detailToggleRow = htmlElement(doc, "div", "zah-pref-actions");
   detailToggleRow.append(detailMultimodal.wrapper, detailShowReasoning.wrapper);
   const detailReasoningSelect = htmlElement(doc, "select", "zah-pref-select");
-  const detailReasoningHint = htmlElement(doc, "div", "zah-pref-hint");
-  detailReasoningHint.textContent = "未选择思考强度，按接口默认";
   const detailReasoningField = field(doc, "思考强度", detailReasoningSelect);
-  detailReasoningField.append(detailReasoningHint);
   const detailGenField = htmlElement(
     doc,
     "div",
@@ -789,6 +787,24 @@ export function mountModelWorkspace(
           state.selected.delete(id);
         }
       }
+      const sync = syncAddedModelReasoning(
+        host.document(),
+        profile.id,
+        state.list,
+      );
+      let saved = true;
+      if (sync.changed) {
+        saved = await persist(sync.document, profile.id);
+      }
+      if (saved && sync.clearedEffort.length) {
+        if (
+          state.testResult &&
+          sync.clearedEffort.includes(state.testResult.modelId)
+        ) {
+          state.testResult = null;
+        }
+        state.verifiedFingerprint = "";
+      }
       // 视图、分页与搜索是当前配置共享的：响应回来时已切到别的配置就不动它们。
       if (activeId() !== profile.id) {
         return;
@@ -798,10 +814,12 @@ export function mountModelWorkspace(
       if (!known.size) {
         view = "add";
       }
-      report(
-        formatFetchReport(result.models.length, result.existing.length),
-        "ok",
-      );
+      if (saved) {
+        report(
+          formatFetchReport(result.models.length, result.existing.length),
+          "ok",
+        );
+      }
     } catch (error) {
       if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
@@ -1054,7 +1072,7 @@ export function mountModelWorkspace(
   const fillReasoningSelect = (levels: string[], selected: string) => {
     const unset = htmlElement(doc, "option");
     unset.value = "";
-    unset.textContent = "未设置";
+    unset.textContent = "未设置（按接口默认）";
     detailReasoningSelect.replaceChildren(
       unset,
       ...levels.map((level) => {
@@ -1070,7 +1088,6 @@ export function mountModelWorkspace(
     }
     detailGenField.before(detailReasoningField);
     detailReasoningSelect.value = selected;
-    detailReasoningHint.hidden = selected !== "";
   };
 
   const fillDetailForm = () => {
@@ -1269,7 +1286,6 @@ export function mountModelWorkspace(
       return;
     }
     detail = { ...detail, reasoningEffort: detailReasoningSelect.value };
-    detailReasoningHint.hidden = detail.reasoningEffort !== "";
     refreshDetailBar();
   });
   detailMultimodal.input.addEventListener("change", () => {

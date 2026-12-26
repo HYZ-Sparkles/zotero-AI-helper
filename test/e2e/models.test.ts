@@ -1288,7 +1288,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     );
   });
 
-  it("拉取只更新模型清单：显示名、能力、思考强度与生成参数都不被覆盖，消失的模型仍可测试", async function () {
+  it("拉取不覆盖已添加的模型：无元数据条目不覆盖，消失的模型仍可测试", async function () {
     const before = modelsOf(await readProfiles(), profileId)[0];
     payload = OVERWRITE_PAYLOAD;
     probe = mountProbe(responder);
@@ -1724,5 +1724,34 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       exactButton(probe.addedRows()[0], "测试").disabled,
       "标未验证后测试按钮被禁用",
     ).to.equal(false);
+  });
+
+  it("拉取返回推理元数据时同步刷新已添加的模型档位，失效选值回退未设置", async function () {
+    payload = {
+      object: "list",
+      data: [
+        {
+          id: "seam2-seed",
+          display_name: "被接口改过的名字",
+          supported_parameters: ["reasoning"],
+          reasoning: {
+            mandatory: false,
+            supported_efforts: ["low", "medium"],
+          },
+        },
+      ],
+    };
+    probe = mountProbe(responder);
+    probe.showView("add");
+    await fetchOnce();
+
+    const [after] = modelsOf(await readProfiles(), profileId);
+    expect(after.reasoningLevels, "重新拉取没有刷新档位").to.deep.equal([
+      "low",
+      "medium",
+    ]);
+    expect(after.reasoningEffort, "失效选值没有回退未设置").to.equal(undefined);
+    expect(after.displayName, "同步档位时覆盖了显示名").to.equal("Seeded");
+    expect(after.multimodal, "同步档位时覆盖了图片能力").to.equal(true);
   });
 });

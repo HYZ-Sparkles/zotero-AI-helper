@@ -1316,7 +1316,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       "没有档位仍出现选择器",
     ).to.have.lengthOf(0);
     expect(detail!.textContent, "没有档位仍出现思考强度提示").not.to.contain(
-      "未选择思考强度",
+      "思考强度",
     );
   });
 
@@ -1351,7 +1351,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     const reasoningHint = () =>
       reasoningSelect()
         .closest(".zah-pref-field")!
-        .querySelector<HTMLElement>(".zah-pref-hint")!;
+        .querySelector<HTMLElement>(".zah-pref-hint");
 
     // 未设置时测试成功：请求不带 reasoning_effort，默认模型已验证。
     requests = [];
@@ -1374,19 +1374,17 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       selectOptions(reasoningSelect()).map((option) => option.value),
       "思考强度选择器选项不是未设置加四档",
     ).to.deep.equal(["", "none", "low", "high", "max"]);
-    expect(selectOptions(reasoningSelect())[0].textContent).to.equal("未设置");
-    expect(reasoningSelect().value).to.equal("");
-    expect(reasoningHint().hidden, "未设置时缺少按接口默认提示").to.equal(
-      false,
+    expect(selectOptions(reasoningSelect())[0].textContent).to.equal(
+      "未设置（按接口默认）",
     );
-    expect(reasoningHint().textContent).to.equal("未选择思考强度，按接口默认");
+    expect(reasoningSelect().value).to.equal("");
+    expect(reasoningHint(), "思考强度下拉框下方仍有冗余提示行").to.not.exist;
     expect(
       exactButton(detail()!, "保存模型").disabled,
       "未改动时保存模型仍可用",
     ).to.equal(true);
 
     setValue(reasoningSelect(), "high");
-    expect(reasoningHint().hidden, "选中档位后仍显示未设置提示").to.equal(true);
     expect(
       exactButton(detail()!, "保存模型").disabled,
       "改思考强度后保存模型仍不可用",
@@ -1434,14 +1432,12 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       "测试通过",
     );
 
-    // 重新打开回填已保存档位并隐藏未设置提示；选回未设置保存会删掉字段。
+    // 重新打开回填已保存档位；选回未设置保存会删掉字段。
     exactButton(row(), "编辑").click();
     expect(reasoningSelect().value, "重新打开没有回填已保存档位").to.equal(
       "high",
     );
-    expect(reasoningHint().hidden, "已保存档位仍显示未设置提示").to.equal(true);
     setValue(reasoningSelect(), "");
-    expect(reasoningHint().hidden, "选回未设置后没有显示提示").to.equal(false);
     exactButton(detail()!, "保存模型").click();
     await until(
       async () =>
