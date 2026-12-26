@@ -48,7 +48,6 @@ export interface ModelPage {
 
 export type ModelVerifyState = "unverified" | "testing" | "verified" | "failed";
 
-/** 单行的验证状态：耗时只给已验证、失败文案只给最近一次失败。 */
 export interface ModelVerifyInfo {
   state: ModelVerifyState;
   elapsedMs?: number;
@@ -281,7 +280,7 @@ function verifyHintOf(info: ModelVerifyInfo): string {
   }
 }
 
-/** 徽标来自落盘字段：显示思考过程的能力与已选强度合为一枚，绝不出现否定徽标。 */
+/** 徽标只标「有」的能力，不出现否定徽标：显示思考过程与已选强度合为一枚。 */
 function storedCapabilityBadges(model: Model): ModelBadge[] {
   const badges: ModelBadge[] = [];
   if (model.multimodal) {

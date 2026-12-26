@@ -100,7 +100,6 @@ function appendModelSub(doc: Document, host: HTMLElement, sub: string): void {
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
-/** 徽标按语义取样式：列表行只用有 / 无修饰，已添加行再加能力与强度两种色调。 */
 function badgeClass(badge: ModelBadge): string {
   if (badge.muted) {
     return "zah-badge zah-badge--muted";
@@ -140,7 +139,6 @@ function modelName(model: Model): string {
   return model.displayName || model.modelName || UNNAMED_MODEL;
 }
 
-/** 行首状态圆点只认三件事：正在测、测过且通过、测过但失败。 */
 function verifyInfoOf(state: ProfileViewState, model: Model): ModelVerifyInfo {
   if (state.testingModelId === model.id) {
     return { state: "testing" };
