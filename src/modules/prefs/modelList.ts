@@ -8,7 +8,10 @@ export const MODEL_PAGE_SIZE = 20;
 export interface ModelBadge {
   text: string;
   muted: boolean;
+  tone?: ModelBadgeTone;
 }
+
+export type ModelBadgeTone = "capability" | "effort" | "effort-muted";
 
 export interface ModelRow {
   id: string;
@@ -43,12 +46,24 @@ export interface ModelPage {
   emptyText: string;
 }
 
+export type ModelVerifyState = "unverified" | "testing" | "verified" | "failed";
+
+/** 单行的验证状态：耗时只给已验证、失败文案只给最近一次失败。 */
+export interface ModelVerifyInfo {
+  state: ModelVerifyState;
+  elapsedMs?: number;
+  failureText?: string;
+}
+
 export interface AddedModelRow {
   id: string;
   name: string;
   sub: string;
   badges: ModelBadge[];
   isDefault: boolean;
+  hasSecondLine: boolean;
+  verifyState: ModelVerifyState;
+  verifyHint: string;
 }
 
 /** 接口只返回 id 时没有任何能力元数据，按插件默认值处理。 */
@@ -221,38 +236,68 @@ export function splitModelSub(sub: string): { head: string; tail: string } {
 /** 模型只按落盘顺序列出，不引入任何推荐排序。 */
 export function addedModelRows(
   models: Model[],
-  verified = true,
+  verifyOf: (model: Model) => ModelVerifyInfo = () => ({ state: "unverified" }),
 ): AddedModelRow[] {
   return models.map((model) => {
-    const badges: ModelBadge[] = model.isDefault
-      ? [{ text: "默认", muted: false }]
-      : [];
-    if (model.isDefault && !verified) {
-      badges.push({ text: "未验证", muted: true });
-    }
-    badges.push(...storedCapabilityBadges(model));
+    const displayName = (model.displayName ?? "").trim();
+    const hasAlias = Boolean(displayName && displayName !== model.modelName);
     const window = model.contextWindow;
+    const windowText =
+      typeof window === "number" && window > 0
+        ? `${Math.round(window / 1000)}K`
+        : "";
+    const sub = hasAlias
+      ? windowText
+        ? `${model.modelName} · ${windowText}`
+        : model.modelName
+      : windowText;
+    const badges = storedCapabilityBadges(model);
+    const verify = verifyOf(model);
     return {
       id: model.id,
-      name: model.displayName || model.modelName,
-      sub:
-        typeof window === "number" && window > 0
-          ? `${model.modelName} · ${Math.round(window / 1000)}K`
-          : model.modelName,
+      name: displayName || model.modelName,
+      sub,
       badges,
       isDefault: model.isDefault,
+      hasSecondLine: Boolean(sub || badges.length),
+      verifyState: verify.state,
+      verifyHint: verifyHintOf(verify),
     };
   });
 }
 
-/** 能力徽标来自落盘的模型字段：拉取不会改动它们，能力信息因此不依赖悬停。 */
+function verifyHintOf(info: ModelVerifyInfo): string {
+  switch (info.state) {
+    case "testing":
+      return "正在测试：正在使用已保存配置向接口发送验证请求…";
+    case "verified":
+      return `已验证：当前已保存配置测试通过${
+        info.elapsedMs === undefined ? "" : `（耗时 ${info.elapsedMs} ms）`
+      }`;
+    case "failed":
+      return `测试失败：${(info.failureText ?? "").replace(/^测试失败：/, "")}`;
+    default:
+      return "未验证：新添加，或修改了模型参数 / 供应商地址或密钥后尚未测试";
+  }
+}
+
+/** 徽标来自落盘字段：显示思考过程的能力与已选强度合为一枚，绝不出现否定徽标。 */
 function storedCapabilityBadges(model: Model): ModelBadge[] {
   const badges: ModelBadge[] = [];
   if (model.multimodal) {
-    badges.push({ text: "图片", muted: false });
+    badges.push({ text: "图片", muted: false, tone: "capability" });
   }
-  if (model.showReasoning) {
-    badges.push({ text: "思考", muted: false });
+  const effort = model.reasoningEffort;
+  if (model.showReasoning && effort) {
+    badges.push({ text: `思考 · ${effort}`, muted: false, tone: "effort" });
+  } else if (model.showReasoning) {
+    badges.push({ text: "思考", muted: false, tone: "capability" });
+  } else if (effort) {
+    badges.push({
+      text: `强度 · ${effort}`,
+      muted: false,
+      tone: "effort-muted",
+    });
   }
-  return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
+  return badges;
 }

@@ -424,6 +424,8 @@ export interface ModelTestReport {
   ok: boolean;
   text: string;
   parameterIncompatible: boolean;
+  /** 仅成功的测试带耗时：行首状态圆点的悬停提示要用它。 */
+  elapsedMs?: number;
 }
 
 export const PARAMETER_INCOMPATIBILITY_HINT =
@@ -472,5 +474,6 @@ export async function modelTest(
     ok: true,
     text: formatModelTestSuccess(modelLabel(target.model), elapsedMs),
     parameterIncompatible: false,
+    elapsedMs,
   };
 }
