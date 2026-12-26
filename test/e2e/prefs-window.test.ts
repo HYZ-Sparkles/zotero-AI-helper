@@ -16,6 +16,7 @@ import {
 import type { SidebarHandle } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
 import { until } from "./harness";
+import { rowAction, rowActions } from "./modelWorkspaceProbe";
 import { createSidebarHost } from "./sidebarHost";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
@@ -185,21 +186,6 @@ function button(root: ParentNode, text: string): HTMLButtonElement {
   const found = buttons(root, text)[0];
   expect(found, `缺少「${text}」按钮`).to.exist;
   return found;
-}
-
-/** 已添加行的操作只按 data-action 找：图标按钮没有文案。 */
-function rowAction(row: ParentNode, action: string): HTMLButtonElement {
-  const found = row.querySelector<HTMLButtonElement>(
-    `[data-action="${action}"]`,
-  );
-  expect(found, `缺少 data-action="${action}" 按钮`).to.exist;
-  return found!;
-}
-
-function rowActions(row: ParentNode): string[] {
-  return Array.from<HTMLButtonElement>(
-    row.querySelectorAll(".zah-model-added-actions button"),
-  ).map((candidate) => candidate.dataset.action ?? "");
 }
 
 function selectors(root: ParentNode): HTMLSelectElement[] {

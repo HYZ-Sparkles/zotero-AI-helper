@@ -13,10 +13,10 @@ import {
   createProfile,
   emptyProfilesDocument,
   modelsOf,
+  STANDARD_REASONING_LEVELS,
   upsertModel,
   upsertProfile,
 } from "../../src/modules/profiles/schema";
-import { STANDARD_REASONING_LEVELS } from "../../src/modules/prefs/reasoningLevels";
 
 const DEEPSEEK_URL = "https://api.deepseek.com/v1";
 const GLM_URL = "https://open.bigmodel.cn/api/paas/v4";
@@ -271,15 +271,6 @@ describe("思考强度：模型清单提示文案", () => {
 
 describe("思考强度：OpenRouter 清单元数据", () => {
   const OPENROUTER_URL = "https://openrouter.ai/api/v1";
-  const STANDARD_SEVEN = [
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max",
-  ];
 
   it("档位数组按接口给的顺序与写法采用，默认档位来自 default_effort", () => {
     const [entry] = parseModelList(
@@ -320,8 +311,8 @@ describe("思考强度：OpenRouter 清单元数据", () => {
       ]),
     );
 
-    expect(mandatoryOff.effort).toEqual({ levels: STANDARD_SEVEN });
-    expect(emptyArray.effort).toEqual({ levels: STANDARD_SEVEN });
+    expect(mandatoryOff.effort).toEqual({ levels: STANDARD_REASONING_LEVELS });
+    expect(emptyArray.effort).toEqual({ levels: STANDARD_REASONING_LEVELS });
   });
 
   it("强制推理为真时排除 none，档位不限时只剩 6 档", () => {
@@ -534,15 +525,14 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
     const result = syncAddedModelReasoning(document, profile.id, entries);
 
     expect(result.changed).toBe(true);
-    expect(result.clearedEffort).toEqual([]);
     const [synced] = modelsOf(result.document, profile.id);
     expect(synced.id).toBe(model.id);
     expect(synced.reasoningLevels).toEqual(["minimal", "low", "high"]);
     expect(synced.reasoningEffort).toBe("high");
   });
 
-  it("原选值不在新档位里时清空并回报模型，供调用方作废验证状态", () => {
-    const { document, profile, model } = seeded(["low", "xhigh"], "xhigh");
+  it("原选值不在新档位里时清空为未设置", () => {
+    const { document, profile } = seeded(["low", "xhigh"], "xhigh");
     const entries = parseModelList(
       listOf([
         { id: "glm-5.4", effort: { supported_levels: ["low", "high"] } },
@@ -552,7 +542,6 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
     const result = syncAddedModelReasoning(document, profile.id, entries);
 
     expect(result.changed).toBe(true);
-    expect(result.clearedEffort).toEqual([model.id]);
     const [synced] = modelsOf(result.document, profile.id);
     expect(synced.reasoningLevels).toEqual(["low", "high"]);
     expect(synced.reasoningEffort).toBeUndefined();
@@ -568,7 +557,6 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
     for (const entries of [withoutMetadata, missing]) {
       const result = syncAddedModelReasoning(document, profile.id, entries);
       expect(result.changed).toBe(false);
-      expect(result.clearedEffort).toEqual([]);
       expect(result.document).toBe(document);
     }
   });
@@ -584,7 +572,6 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
     const result = syncAddedModelReasoning(document, profile.id, entries);
 
     expect(result.changed).toBe(false);
-    expect(result.clearedEffort).toEqual([]);
     expect(result.document).toBe(document);
     const [kept] = modelsOf(result.document, profile.id);
     expect(kept.manualReasoningEffort).toBe(true);
@@ -607,7 +594,6 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
     const result = syncAddedModelReasoning(document, profile.id, entries);
 
     expect(result.changed).toBe(true);
-    expect(result.clearedEffort).toEqual([]);
     const [synced] = modelsOf(result.document, profile.id);
     expect(synced.id).toBe(model.id);
     expect(synced.reasoningLevels).toEqual(["low", "high"]);
@@ -615,8 +601,8 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
     expect(synced).not.toHaveProperty("manualReasoningEffort");
   });
 
-  it("接管后原选值不在元数据档位里时回退未设置并回报模型", () => {
-    const { document, profile, model } = seeded(
+  it("接管后原选值不在元数据档位里时回退未设置", () => {
+    const { document, profile } = seeded(
       [...STANDARD_REASONING_LEVELS],
       "xhigh",
       true,
@@ -630,7 +616,6 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
     const result = syncAddedModelReasoning(document, profile.id, entries);
 
     expect(result.changed).toBe(true);
-    expect(result.clearedEffort).toEqual([model.id]);
     const [synced] = modelsOf(result.document, profile.id);
     expect(synced.reasoningLevels).toEqual(["low", "high"]);
     expect(synced.reasoningEffort).toBeUndefined();

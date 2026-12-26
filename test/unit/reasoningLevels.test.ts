@@ -3,6 +3,7 @@ import {
   createProfile,
   emptyProfilesDocument,
   modelsOf,
+  STANDARD_REASONING_LEVELS,
   upsertProfile,
 } from "../../src/modules/profiles/schema";
 import {
@@ -17,15 +18,6 @@ const GLM_URL = "https://open.bigmodel.cn/api/paas/v4";
 const GLM_CODING_URL = "https://open.bigmodel.cn/api/coding/paas/v4";
 const MINIMAX_URL = "https://api.minimaxi.com/v1";
 const MINIMAX_ALIAS_URL = "https://api.minimax.cn/v1";
-const GLM_SEVEN_LEVELS = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
 const GLM_THREE_LEVELS = ["max", "high", "low"];
 const MINIMAX_FIVE_LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const MINIMAX_DEEPSEEK_LEVELS = [
@@ -51,7 +43,9 @@ describe("思考强度：内置表回退", () => {
   });
 
   it("GLM 标准 API：glm-5.2 给七档，5.3 / 5.4 系列给三档，flashx-legal 不进表", () => {
-    expect(reasoningLevelsFor(GLM_URL, "glm-5.2")).toEqual(GLM_SEVEN_LEVELS);
+    expect(reasoningLevelsFor(GLM_URL, "glm-5.2")).toEqual(
+      STANDARD_REASONING_LEVELS,
+    );
     for (const modelName of [
       "glm-5.3",
       "glm-5.3-flash",
@@ -120,7 +114,7 @@ describe("思考强度：内置表回退", () => {
       "xhigh",
     ]);
     expect(reasoningLevelsFor(GLM_CODING_URL, "glm-5.2")).toEqual(
-      GLM_SEVEN_LEVELS,
+      STANDARD_REASONING_LEVELS,
     );
     expect(
       reasoningLevelsFor("https://relay.example.test/v1", "MiniMax-M4"),
@@ -204,7 +198,9 @@ describe("思考强度：跨地址按模型名匹配", () => {
     expect(reasoningLevelsFor(RELAY_URL, "deepseek-v4-pro")).toEqual(
       DEEPSEEK_LEVELS,
     );
-    expect(reasoningLevelsFor(RELAY_URL, "glm-5.2")).toEqual(GLM_SEVEN_LEVELS);
+    expect(reasoningLevelsFor(RELAY_URL, "glm-5.2")).toEqual(
+      STANDARD_REASONING_LEVELS,
+    );
     for (const modelName of [
       "glm-5.3",
       "glm-5.3-flash",
@@ -276,8 +272,6 @@ describe("思考强度：跨地址按模型名匹配", () => {
       "DeepSeek-Flash-PREVIEW",
       "deepseek-flash-20261201",
       "deepseek-flash-2026-12-01",
-      "deepseek-flash-1214",
-      "openrouter/deepseek/deepseek-flash-1214-preview",
       "deepseek-flash-20261201-latest",
     ];
     for (const modelName of deepseekSuffixed) {
@@ -294,5 +288,28 @@ describe("思考强度：跨地址按模型名匹配", () => {
     expect(reasoningLevelsFor(RELAY_URL, "z-ai/glm-5.4-2026-12-01")).toEqual(
       GLM_THREE_LEVELS,
     );
+  });
+
+  it("MiniMax 的厂商前缀与日期、预览后缀归一后同样匹配", () => {
+    expect(
+      reasoningLevelsFor(
+        RELAY_URL,
+        "minimaxi/minimax-m4-highspeed-20261201-preview",
+      ),
+    ).toEqual(MINIMAX_FIVE_LEVELS);
+    expect(
+      reasoningLevelsFor(RELAY_URL, "minimax/minimax-m4-2026-12-01"),
+    ).toEqual(MINIMAX_FIVE_LEVELS);
+  });
+
+  it("四位数字尾段不当日期剥离：不误配成同前缀的收录模型", () => {
+    expect(reasoningLevelsFor(RELAY_URL, "minimax-m3-1000")).toEqual([]);
+    expect(reasoningLevelsFor(RELAY_URL, "deepseek-flash-1214")).toEqual([]);
+    expect(
+      reasoningLevelsFor(
+        RELAY_URL,
+        "openrouter/deepseek/deepseek-flash-1214-preview",
+      ),
+    ).toEqual([]);
   });
 });

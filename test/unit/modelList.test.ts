@@ -338,11 +338,15 @@ describe("S2-7.2 模型行", () => {
 
     expect(rows[0].badges.map((badge) => badge.text)).toEqual(["思考 · high"]);
     expect(rows[0].badges[0].tone).toBe("effort");
+    expect(rows[0].badges[0].title).toBe("已选思考强度 high");
     expect(rows[1].badges.map((badge) => badge.text)).toEqual(["强度 · low"]);
     expect(rows[1].badges[0].tone).toBe("effort-muted");
+    expect(rows[1].badges[0].title).toBe("已关闭思考过程，已选思考强度 low");
     expect(rows[2].badges.map((badge) => badge.text)).toEqual(["思考"]);
     expect(rows[2].badges[0].tone).toBe("capability");
+    expect(rows[2].badges[0].title).toBe("显示思考过程");
     expect(rows[3].badges.map((badge) => badge.text)).toEqual(["图片"]);
+    expect(rows[3].badges[0].title).toBe("支持图片输入");
 
     const all = rows
       .flatMap((row) => row.badges.map((badge) => badge.text))
@@ -391,9 +395,13 @@ describe("S2-7.2 徽标与悬停说明", () => {
     });
     const badges = listEntryBadges(full);
     expect(badges.map((badge) => badge.text)).toEqual(["128K", "图片", "思考"]);
-    expect(badges.every((badge) => !badge.muted)).toBe(true);
+    expect(badges.every((badge) => badge.tone !== "muted")).toBe(true);
     expect(listEntryBadges(entry("bare"))).toEqual([
-      { text: "仅 ID · 能力未知", muted: true },
+      {
+        text: "仅 ID · 能力未知",
+        tone: "muted",
+        title: "接口只返回 ID，未提供上下文窗口或能力元数据",
+      },
     ]);
 
     for (const model of [

@@ -26,6 +26,7 @@ import {
 } from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
 import { until } from "./harness";
+import { rowAction } from "./modelWorkspaceProbe";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -295,13 +296,123 @@ describe("偏好面板布局", function () {
     expect(rows()[0]?.clientWidth, "模型行不可见").to.be.above(0);
   });
 
+  it("圆点颜色随验证状态变化：未验证、测试中、通过、失败四态各不相同", async function () {
+    const doc: Document = win.document;
+    expect(
+      doc.compatMode,
+      `探针文档不是标准模式：compatMode=${doc.compatMode}`,
+    ).to.equal("CSS1Compat");
+    expect(
+      win
+        .getComputedStyle(doc.documentElement!)
+        .getPropertyValue("--zah-dot-unverified")
+        .trim(),
+      "产品样式表的圆点变量未在主窗口生效",
+    ).to.not.equal("");
+
+    const pending: Array<() => void> = [];
+    const transport: Transport = async (url, init) => {
+      const headers = { "content-type": "application/json" };
+      if (url.endsWith("/models")) {
+        return new Response(JSON.stringify({ object: "list", data: [] }), {
+          status: 200,
+          headers,
+        });
+      }
+      const body = JSON.parse(init.body as string);
+      if (body.model === "probe-beta") {
+        await new Promise<void>((resolve) => pending.push(resolve));
+        return new Response(
+          JSON.stringify({ error: { message: "invalid_request_error" } }),
+          { status: 400, headers },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-dot-probe",
+          object: "chat.completion",
+          model: body.model,
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "OK" },
+              finish_reason: "stop",
+            },
+          ],
+        }),
+        { status: 200, headers },
+      );
+    };
+
+    const root = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    root.id = "zah-prefs-dot-probe";
+    root.style.cssText =
+      "position:fixed;top:0;left:-2000px;width:620px;height:600px;";
+    host = root;
+    const models = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    models.id = "zah-models-slot";
+    const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
+    status.id = MODEL_TEST_STATUS_ID;
+    status.className = "zah-pref-status";
+    root.append(models, status);
+    doc.documentElement!.append(root);
+
+    const workspace = mountModelWorkspace(win as Window, {
+      profileId: () => profileId,
+      creating: () => false,
+      document: () => document,
+      dirty: () => false,
+      revisions: new SavedRevisions(),
+      transport,
+    });
+
+    const rowOf = (name: string) =>
+      Array.from<HTMLElement>(
+        models.querySelectorAll(".zah-model-added-row"),
+      ).find((row) => (row.textContent ?? "").includes(name))!;
+    const verifyState = (name: string) => rowOf(name).dataset.verifyState;
+    /** 期望值是 preferences.css 里 --zah-dot-* 的字面量。 */
+    const expectDotColor = async (name: string, expected: string) => {
+      await until(
+        () =>
+          parseColor(
+            styleOf(rowOf(name).querySelector<HTMLElement>(".zah-dot")!)
+              .backgroundColor,
+          )
+            .slice(0, 3)
+            .join(",") === expected,
+        `${name} 的圆点颜色变为 rgb(${expected})`,
+      );
+    };
+
+    const seed = "DeepSeek V4.1 Flash";
+    await expectDotColor(seed, "184,180,177");
+    await expectDotColor("布局探针 Beta", "184,180,177");
+
+    rowAction(rowOf("布局探针 Beta"), "test").click();
+    await until(
+      () => verifyState("布局探针 Beta") === "testing",
+      "圆点转测试中",
+    );
+    await expectDotColor("布局探针 Beta", "47,94,196");
+    await until(() => pending.length === 1, "测试请求已发出");
+    pending.shift()!();
+    await until(() => verifyState("布局探针 Beta") === "failed", "圆点转失败");
+    await expectDotColor("布局探针 Beta", "179,55,43");
+
+    rowAction(rowOf(seed), "test").click();
+    await until(() => verifyState(seed) === "verified", "圆点转已验证");
+    await expectDotColor(seed, "43,122,75");
+    workspace.dispose();
+  });
+
   /** 视觉方向 A 的标签列宽：控件从 96px + 8px 间隙处起排。 */
   const LABEL_COL = 96;
   const LABEL_GAP = 8;
   const CONTROL_H = 26;
   const CONTROL_H_SM = 24;
-  // 两行模型行：20px 第一行 + 3px 间隙 + 18px 第二行 + 上下各 7px 内边距。
   const MODEL_ROW_H = 55;
+  const MODEL_ROW_SINGLE_LINE_H = 48;
   // 图标按钮宽 26px、四列 + 3 个 4px 间隙 = 116px。
   const ICON_BTN = 26;
   const ICON_COLUMNS = ["default", "test", "edit", "remove"];
@@ -909,6 +1020,77 @@ describe("偏好面板布局", function () {
           ).to.be.at.most(rectOf(rows[i]).top + 1);
         }
       }
+    });
+
+    it("纯 ID 行不渲染第二行且行高为单行；同名带窗口行的第二行只有窗口", async function () {
+      const profile = createProfile({
+        name: "双行去重探针",
+        baseURL: "http://127.0.0.1:8787/v1",
+        keyCipher: (await encryptKey("seam2-layout-key")).keyCipher,
+      });
+      let custom = upsertProfile(emptyProfilesDocument(), profile);
+      const bare = createModel({ modelName: "probe-bare" });
+      bare.showReasoning = false;
+      custom = upsertModel(custom, profile.id, bare);
+      custom = upsertModel(
+        custom,
+        profile.id,
+        createModel({
+          modelName: "probe-same-name",
+          displayName: "probe-same-name",
+          contextWindow: 256000,
+        }),
+      );
+      await writeProfiles(custom);
+      writeLastProfileId(profile.id);
+
+      const pane = await openMounted(760);
+      expect(
+        pane.doc.compatMode,
+        `探针文档不是标准模式：compatMode=${pane.doc.compatMode}`,
+      ).to.equal("CSS1Compat");
+      expect(
+        pane.doc.querySelector('link[data-zah-prefs-layout="1"]'),
+        "产品样式表未载入探针文档",
+      ).to.not.equal(null);
+      const rows = Array.from<HTMLElement>(
+        pane.models.querySelectorAll(".zah-model-added-row"),
+      );
+      expect(rows, "模型行未渲染").to.have.lengthOf(2);
+
+      const rowHeight = (row: HTMLElement) =>
+        Math.round(
+          rectOf(row).height - parseFloat(styleOf(row).borderBottomWidth),
+        );
+      const bareRow = rows[0];
+      expect(
+        bareRow.querySelector(".zah-model-line2"),
+        "纯 ID 行仍渲染了第二行",
+      ).to.equal(null);
+      expect(
+        bareRow.querySelector(".zah-model-badges"),
+        "纯 ID 行仍渲染了徽标",
+      ).to.equal(null);
+      expect(
+        rowHeight(bareRow),
+        `纯 ID 行高不是单行的 ${MODEL_ROW_SINGLE_LINE_H}px`,
+      ).to.equal(MODEL_ROW_SINGLE_LINE_H);
+
+      const sameRow = rows[1];
+      const line2 = sameRow.querySelector<HTMLElement>(".zah-model-line2");
+      expect(line2, "同名带窗口行没有第二行").to.not.equal(null);
+      expect(
+        (line2!.querySelector(".zah-model-sub-text")?.textContent ?? "").trim(),
+        "同名行的第二行没有只留窗口",
+      ).to.equal("256K");
+      expect(
+        line2!.textContent,
+        "同名行的第二行重复了接口模型名",
+      ).to.not.contain("probe-same-name");
+      expect(
+        rowHeight(sameRow),
+        `同名带窗口行高不是两行的 ${MODEL_ROW_H}px`,
+      ).to.equal(MODEL_ROW_H);
     });
 
     it("480 档：模型行操作不换行且模型清单不溢出", async function () {

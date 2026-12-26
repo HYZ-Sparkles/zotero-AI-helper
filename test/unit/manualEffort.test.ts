@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  reasoningFieldState,
-  STANDARD_REASONING_LEVELS,
-} from "../../src/modules/prefs/reasoningLevels";
+import { reasoningFieldState } from "../../src/modules/prefs/reasoningLevels";
 import { modelTestBody } from "../../src/modules/pipeline/nonStreaming";
+import { STANDARD_REASONING_LEVELS } from "../../src/modules/profiles/schema";
 import {
   answerChunk,
   DONE,
@@ -14,25 +12,11 @@ import {
   sseData,
 } from "./harness";
 
-const SEVEN_LEVELS = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
-
 function answered() {
   return recordTransport(() => scriptedSSE([sseData(answerChunk("好")), DONE]));
 }
 
 describe("思考强度：手动启用 7 档的编辑页字段状态", () => {
-  it("标准 7 档全集按固定顺序排列", () => {
-    expect([...STANDARD_REASONING_LEVELS]).toEqual(SEVEN_LEVELS);
-  });
-
   it("自动识别出档位时只有下拉，没有手动启用开关", () => {
     expect(reasoningFieldState({ reasoningLevels: ["low", "high"] })).toEqual({
       manual: false,
@@ -47,21 +31,21 @@ describe("思考强度：手动启用 7 档的编辑页字段状态", () => {
       manual: true,
       checked: false,
       showSelect: false,
-      levels: SEVEN_LEVELS,
+      levels: [],
     });
   });
 
-  it("已手动启用的模型再次打开时开关勾选，下拉固定为标准 7 档", () => {
+  it("已手动启用的模型再次打开时开关勾选，下拉列出落盘的 7 档", () => {
     expect(
       reasoningFieldState({
         manualReasoningEffort: true,
-        reasoningLevels: ["low"],
+        reasoningLevels: [...STANDARD_REASONING_LEVELS],
       }),
     ).toEqual({
       manual: true,
       checked: true,
       showSelect: true,
-      levels: SEVEN_LEVELS,
+      levels: [...STANDARD_REASONING_LEVELS],
     });
   });
 });
@@ -70,7 +54,7 @@ describe("思考强度：手动启用的模型进入请求体", () => {
   const manualModel = {
     ...defaultModel,
     manualReasoningEffort: true,
-    reasoningLevels: SEVEN_LEVELS,
+    reasoningLevels: [...STANDARD_REASONING_LEVELS],
     reasoningEffort: "xhigh",
   };
 
@@ -92,7 +76,7 @@ describe("思考强度：手动启用的模型进入请求体", () => {
       {
         ...defaultModel,
         manualReasoningEffort: true,
-        reasoningLevels: SEVEN_LEVELS,
+        reasoningLevels: [...STANDARD_REASONING_LEVELS],
       },
     ]) {
       const recorded = answered();

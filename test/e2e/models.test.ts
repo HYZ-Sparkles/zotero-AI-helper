@@ -4,16 +4,8 @@
 // 「S2-5.3 密钥落盘原文与密钥库不可用（US 25–26）」覆盖。
 import {
   ADD_MODELS_ID,
-  MODEL_TEST_STATUS_ID,
   FETCH_MODELS_BUTTON_ID,
-  MODEL_VIEW_ADDED_ID,
-  MODEL_VIEW_LIST_ID,
   SHOW_ADDED_ID,
-  mountModelWorkspace,
-} from "../../src/modules/prefs/modelWorkspace";
-import type {
-  ModelWorkspaceHandle,
-  ModelWorkspaceHost,
 } from "../../src/modules/prefs/modelWorkspace";
 import {
   createModel,
@@ -39,10 +31,29 @@ import {
   writeJSONFileAtomic,
 } from "../../src/modules/storage/file";
 import type { Transport } from "../../src/modules/pipeline/transport";
+import { describeHttpStatus } from "../../src/modules/pipeline/errors";
+import {
+  formatFailure,
+  formatModelTestSuccess,
+  PARAMETER_INCOMPATIBILITY_HINT,
+} from "../../src/modules/prefs/modelTest";
 import { until } from "./harness";
+import {
+  exactButton,
+  fetchOnce,
+  jsonResponse,
+  mountModelWorkspaceProbe,
+  rowAction,
+  rowActions,
+  workspaceTransport,
+} from "./modelWorkspaceProbe";
+import type {
+  ModelWorkspaceProbe,
+  ModelWorkspaceProbeOptions,
+  RecordedRequest,
+} from "./modelWorkspaceProbe";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
-const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
 const MODELS_PAYLOAD = {
   object: "list",
@@ -88,13 +99,6 @@ function modelsPayload(count: number) {
   };
 }
 
-function jsonResponse(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 function chatResponse(content: string): Response {
   return jsonResponse({
     id: "chatcmpl-seam2",
@@ -115,45 +119,6 @@ function chatResponse(content: string): Response {
   });
 }
 
-interface Probe {
-  host: HTMLElement;
-  slot: HTMLElement;
-  status: HTMLElement;
-  workspace: ModelWorkspaceHandle;
-  rows(): HTMLElement[];
-  addedRows(): HTMLElement[];
-  checkboxes(): HTMLInputElement[];
-  count(): string;
-  fetchStatus(): HTMLElement | null;
-  fetchButton(): HTMLButtonElement | null;
-  click(id: string): void;
-  showView(view: "added" | "add"): void;
-  remove(): void;
-}
-
-function exactButton(root: ParentNode, text: string): HTMLButtonElement {
-  const found = Array.from<HTMLButtonElement>(
-    root.querySelectorAll("button"),
-  ).find((button) => (button.textContent ?? "").trim() === text);
-  expect(found, `缺少「${text}」按钮`).to.exist;
-  return found!;
-}
-
-/** 已添加行的操作只按 data-action 找：图标按钮没有文案。 */
-function rowAction(row: ParentNode, action: string): HTMLButtonElement {
-  const found = row.querySelector<HTMLButtonElement>(
-    `[data-action="${action}"]`,
-  );
-  expect(found, `缺少 data-action="${action}" 按钮`).to.exist;
-  return found!;
-}
-
-function rowActions(row: ParentNode): string[] {
-  return Array.from<HTMLButtonElement>(
-    row.querySelectorAll(".zah-model-added-actions button"),
-  ).map((button) => button.dataset.action ?? "");
-}
-
 describe("S2-7 模型拉取与添加模型工作区", function () {
   this.timeout(30000);
 
@@ -163,127 +128,29 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
   let originalLastProfileId: string;
   let document: ProfilesDocument;
   let baseline: ProfilesDocument;
-  let probe: Probe | null = null;
-  let requests: Array<{ url: string; body: any }> = [];
+  let probe: ModelWorkspaceProbe | null = null;
+  let requests: RecordedRequest[] = [];
   let payload: unknown = MODELS_PAYLOAD;
   let revisions = new SavedRevisions();
 
-  const responder: Transport = async (url, init) => {
-    requests.push({
-      url,
-      body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
-    });
-    if (url.endsWith("/models")) {
-      return jsonResponse(payload);
-    }
-    if (url.endsWith("/chat/completions")) {
-      const body = requests[requests.length - 1].body;
-      if (body?.model === "seam2-fail") {
-        return jsonResponse(
-          { error: { message: "invalid_request_error" } },
-          400,
-        );
-      }
-      if (body?.model === "seam2-params-rejected") {
-        return jsonResponse(
-          { error: { message: "unsupported parameter: temperature" } },
-          400,
-        );
-      }
-      if (body?.model === "seam2-effort-rejected") {
-        return jsonResponse(
-          { error: { message: "unsupported parameter: reasoning_effort" } },
-          400,
-        );
-      }
-      return chatResponse("OK");
-    }
-    return new Response("not found", { status: 404 });
-  };
+  let responder: Transport;
 
   const mountProbe = (
     transport: Transport,
-    options: {
-      now?: () => number;
-      profileId?: () => string;
-      creating?: () => boolean;
-      profileEditDirty?: () => boolean;
-      resolveProfileEdit?: () => Promise<boolean>;
-      detailLog?: boolean[];
-      dirty?: () => boolean;
-      revisions?: SavedRevisions;
-    } = {},
-  ): Probe => {
-    const doc: Document = win.document;
-    const host = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    host.id = "zah-model-workspace-probe";
-    const slot = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    slot.id = "zah-models-slot";
-    const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    status.id = MODEL_TEST_STATUS_ID;
-    status.className = "zah-pref-status";
-    status.setAttribute("role", "status");
-    host.append(slot, status);
-    doc.documentElement!.append(host);
-
-    const workspaceHost: ModelWorkspaceHost = {
+    options: Partial<ModelWorkspaceProbeOptions> = {},
+  ): ModelWorkspaceProbe =>
+    mountModelWorkspaceProbe(win, {
+      ...options,
+      hostId: "zah-model-workspace-probe",
+      transport,
       profileId: options.profileId ?? (() => profileId),
-      creating: options.creating ?? (() => false),
       document: () => document,
-      profileEditDirty: options.profileEditDirty,
-      resolveProfileEdit: options.resolveProfileEdit,
-      dirty: options.dirty ?? (() => false),
       revisions: options.revisions ?? revisions,
       onDocumentChanged: (next, changedProfileId) => {
         document = next;
         revisions.bump(changedProfileId);
       },
-      onDetailChanged: (open) => options.detailLog?.push(open),
-      transport,
-      now: options.now,
-    };
-    const workspace = mountModelWorkspace(win as Window, workspaceHost);
-
-    const viewButton = (id: string) =>
-      doc.getElementById(id) as HTMLButtonElement | null;
-
-    return {
-      host,
-      slot,
-      status,
-      workspace,
-      rows: () =>
-        Array.from(slot.querySelectorAll<HTMLElement>(".zah-model-row")),
-      addedRows: () =>
-        Array.from(slot.querySelectorAll<HTMLElement>(".zah-model-added-row")),
-      checkboxes: () =>
-        Array.from(
-          slot.querySelectorAll<HTMLInputElement>(
-            "#zah-model-items input[type=checkbox]",
-          ),
-        ),
-      count: () =>
-        slot.querySelector(".zah-model-count")?.textContent?.trim() ?? "",
-      fetchStatus: () =>
-        slot.querySelector<HTMLElement>(".zah-model-fetch-status"),
-      fetchButton: () =>
-        slot.querySelector<HTMLButtonElement>(`#${FETCH_MODELS_BUTTON_ID}`),
-      click: (id: string) => {
-        const button = doc.getElementById(id) as HTMLButtonElement | null;
-        expect(button, `缺少按钮 ${id}`).to.exist;
-        button!.click();
-      },
-      showView: (view: "added" | "add") => {
-        const id = view === "added" ? MODEL_VIEW_ADDED_ID : MODEL_VIEW_LIST_ID;
-        expect(viewButton(id), `缺少视图切换按钮 ${id}`).to.exist;
-        viewButton(id)!.click();
-      },
-      remove: () => {
-        workspace.dispose();
-        host.remove();
-      },
-    };
-  };
+    });
 
   before(async function () {
     win = Zotero.getMainWindow();
@@ -312,6 +179,31 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     baseline = next;
     document = next;
     profileId = profile.id;
+    responder = workspaceTransport({
+      requests: () => requests,
+      payload: () => payload,
+      chat: (body) => {
+        if (body?.model === "seam2-fail") {
+          return jsonResponse(
+            { error: { message: "invalid_request_error" } },
+            400,
+          );
+        }
+        if (body?.model === "seam2-params-rejected") {
+          return jsonResponse(
+            { error: { message: "unsupported parameter: temperature" } },
+            400,
+          );
+        }
+        if (body?.model === "seam2-effort-rejected") {
+          return jsonResponse(
+            { error: { message: "unsupported parameter: reasoning_effort" } },
+            400,
+          );
+        }
+        return chatResponse("OK");
+      },
+    });
   });
 
   after(async function () {
@@ -339,16 +231,6 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       probe = null;
     }
   });
-
-  /** 拉取按钮从「正在拉取…」回到常态即一次拉取结束，成功与失败都等到这一刻。 */
-  const fetchOnce = async (message = "拉取反馈") => {
-    probe!.status.textContent = "";
-    probe!.click(FETCH_MODELS_BUTTON_ID);
-    await until(
-      () => probe!.fetchButton()?.textContent?.trim() !== "正在拉取…",
-      message,
-    );
-  };
 
   it("待保存的新建配置只在标题同行说明保存后自动拉取，不渲染任何模型控件", function () {
     probe = mountProbe(responder, { creating: () => true });
@@ -451,7 +333,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
   it("按元数据拉取模型并提示显示名、窗口、多模态与思考强度", async function () {
     probe = mountProbe(responder);
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
 
     expect(requests[0].url).to.equal("http://127.0.0.1:8787/v1/models");
     expect(probe.fetchStatus()?.hidden, "成功时仍显示拉取错误").to.equal(true);
@@ -500,7 +382,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
   it("勾选添加后填入元数据、首个模型成为默认、切回已添加视图且不重复创建", async function () {
     probe = mountProbe(responder);
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
 
     for (const box of probe.checkboxes()) {
       box.checked = true;
@@ -550,7 +432,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
 
     // 拉取：已添加的 3 个默认从添加视图隐藏，打开「显示已添加」后只读置灰。
     probe.showView("add");
-    await fetchOnce("第二次拉取反馈");
+    await fetchOnce(probe!, "第二次拉取反馈");
     expect(probe.status.textContent).to.equal(
       "拉取到 3 个模型，其中 3 个已添加",
     );
@@ -592,7 +474,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     writeLastProfileId(fresh.id);
     probe = mountProbe(responder, { profileId: () => fresh.id });
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
 
     // 反序勾选：默认接棒按接口清单顺序，不按勾选先后。
     for (const id of ["seam2-text-only", "seam2-echo"]) {
@@ -632,7 +514,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     payload = modelsPayload(45);
     probe = mountProbe(responder);
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
     expect(probe.rows(), "首屏行数不等于分页大小").to.have.lengthOf(20);
 
     const selectAll =
@@ -1088,9 +970,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     const row = rejectedRow();
     const status = row.querySelector<HTMLElement>(".zah-model-row-status")!;
     expect(status.textContent).to.contain("服务端返回 400");
-    expect(status.textContent).to.contain(
-      "当前思考强度或生成参数不被接口接受，调整保存后可重新测试",
-    );
+    expect(status.textContent).to.contain(PARAMETER_INCOMPATIBILITY_HINT);
     expect(
       Array.from<HTMLButtonElement>(status.querySelectorAll("button")),
       "参数不兼容时仍渲染了行内编辑链接",
@@ -1358,9 +1238,9 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
   it("拉取不覆盖已添加的模型：无元数据条目不覆盖，消失的模型仍可测试", async function () {
     const before = modelsOf(await readProfiles(), profileId)[0];
     payload = OVERWRITE_PAYLOAD;
-    probe = mountProbe(responder);
+    probe = mountProbe(responder, { now: () => 1_000 });
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
 
     const after = modelsOf(await readProfiles(), profileId)[0];
     expect(after.displayName, "拉取覆盖了显示名").to.equal(before.displayName);
@@ -1389,7 +1269,9 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       () => (probe!.addedRows()[0]?.textContent ?? "").includes("测试通过"),
       "消失的模型仍可测试",
     );
-    expect(probe.addedRows()[0].textContent).to.contain("测试通过：Seeded");
+    expect(probe.addedRows()[0].textContent).to.contain(
+      formatModelTestSuccess("Seeded", 0),
+    );
 
     // 接口清单里已经没有的模型仍能打开详情编辑（历史数据不删除）。
     rowAction(probe.addedRows()[0], "edit").click();
@@ -1417,7 +1299,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     };
     probe = mountProbe(notFound);
     probe.showView("add");
-    await fetchOnce("拉取失败反馈");
+    await fetchOnce(probe!, "拉取失败反馈");
 
     // 失败只出现在拉取按钮旁一处，不串到页面状态槽。
     const error = probe.fetchStatus();
@@ -1461,7 +1343,9 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       .addedRows()[0]
       .querySelector<HTMLElement>(".zah-model-row-status");
     expect(rowStatus, "测试结果不在模型行里").to.exist;
-    expect(rowStatus!.textContent).to.equal("测试通过：Seeded，耗时 0 ms");
+    expect(rowStatus!.textContent).to.equal(
+      formatModelTestSuccess("Seeded", 0),
+    );
     expect(rowStatus!.dataset.kind).to.equal("ok");
     expect(probe.status.textContent, "测试结果串到了页面状态槽").to.equal("");
     const [request] = requests;
@@ -1505,7 +1389,9 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       const rowStatus = probe
         .addedRows()[0]
         .querySelector<HTMLElement>(".zah-model-row-status")!;
-      expect(rowStatus.textContent).to.equal("测试失败：服务端返回 400");
+      expect(rowStatus.textContent).to.equal(
+        formatFailure("测试失败", describeHttpStatus(400).summary, 400),
+      );
       expect(rowStatus.dataset.kind).to.equal("danger");
       expect(rowStatus.textContent).not.to.contain(TEST_KEY);
       expect(JSON.stringify(rowStatus.textContent)).not.to.contain("oskv1:");
@@ -1588,7 +1474,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(probe.status.textContent, "旧响应给出了成功提示").to.equal("");
 
     // 新的保存修订号的请求正常落地。
-    await fetchOnce("重新拉取");
+    await fetchOnce(probe!, "重新拉取");
     expect(probe.rows()).to.have.lengthOf(3);
   });
 
@@ -1716,7 +1602,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     };
     probe = mountProbe(held);
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
     const box = probe.checkboxes()[0];
     box.checked = true;
     box.dispatchEvent(new win.Event("change", { bubbles: true }));
@@ -1761,10 +1647,6 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(verifyState(), "从未测试过的默认模型不是未验证").to.equal(
       "unverified",
     );
-    expect(
-      dot().querySelector(".zah-dot")?.className,
-      "未验证圆点带了状态修饰类",
-    ).to.equal("zah-dot");
     expect(dot().title, "未验证圆点缺少悬停提示").to.contain("未验证：");
 
     rowAction(probe.addedRows()[0], "test").click();
@@ -1773,10 +1655,6 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       "测试成功",
     );
     expect(verifyState(), "测试成功后圆点没有转绿").to.equal("verified");
-    expect(
-      dot().querySelector(".zah-dot")?.className,
-      "已验证圆点没有绿色修饰类",
-    ).to.equal("zah-dot zah-dot--verified");
     expect(dot().title, "已验证悬停提示没有带耗时").to.equal(
       "已验证：当前已保存配置测试通过（耗时 0 ms）",
     );
@@ -1827,7 +1705,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     };
     probe = mountProbe(responder);
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
 
     const [after] = modelsOf(await readProfiles(), profileId);
     expect(after.reasoningLevels, "重新拉取没有刷新档位").to.deep.equal([
@@ -1876,7 +1754,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       ".zah-model-row-status",
     );
     expect(status?.textContent, "结果没有出现在该行下方").to.equal(
-      "测试通过：Extra，耗时 0 ms",
+      formatModelTestSuccess("Extra", 0),
     );
     expect(status!.dataset.kind).to.equal("ok");
     expect(
@@ -1933,11 +1811,8 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       "failed",
     );
     const dot = rowOf().querySelector<HTMLElement>(".zah-status-dot-wrap")!;
-    expect(dot.querySelector(".zah-dot")?.className).to.equal(
-      "zah-dot zah-dot--failed",
-    );
     expect(dot.title, "失败悬停提示没有给出失败原因").to.equal(
-      "测试失败：服务端返回 400",
+      formatFailure("测试失败", describeHttpStatus(400).summary, 400),
     );
   });
 
@@ -1966,9 +1841,6 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
       "testing",
     );
     const dot = row().querySelector<HTMLElement>(".zah-status-dot-wrap")!;
-    expect(dot.querySelector(".zah-dot")?.className).to.equal(
-      "zah-dot zah-dot--testing",
-    );
     expect(dot.title, "测试中悬停提示不对").to.contain("正在测试");
     expect(dot.getAttribute("aria-label"), "测试中缺少无障碍标签").to.equal(
       dot.title,
@@ -2042,12 +1914,12 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     await saveDetail("改显示名后回到列表");
     expect(rowOf("Seeded 改名").textContent).to.contain("Seeded 改名");
     expect(resultOf("Seeded 改名")?.textContent, "改显示名清掉了结果").to.equal(
-      "测试通过：Seeded，耗时 0 ms",
+      formatModelTestSuccess("Seeded", 0),
     );
     expect(
       resultOf("Extra")?.textContent,
       "改显示名清掉了别的模型的结果",
-    ).to.equal("测试通过：Extra，耗时 0 ms");
+    ).to.equal(formatModelTestSuccess("Extra", 0));
 
     // 切换默认模型：不作废任何模型。
     rowAction(rowOf("Extra"), "default").click();
@@ -2061,9 +1933,9 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(
       resultOf("Seeded 改名")?.textContent,
       "切默认模型清掉了结果",
-    ).to.equal("测试通过：Seeded，耗时 0 ms");
+    ).to.equal(formatModelTestSuccess("Seeded", 0));
     expect(resultOf("Extra")?.textContent, "切默认模型清掉了结果").to.equal(
-      "测试通过：Extra，耗时 0 ms",
+      formatModelTestSuccess("Extra", 0),
     );
     expect(rowOf("Extra").dataset.verifyState, "新默认行被标回未验证").to.equal(
       "verified",
@@ -2079,7 +1951,7 @@ describe("S2-7 模型拉取与添加模型工作区", function () {
     expect(
       resultOf("Extra")?.textContent,
       "同配置其它已验证模型的结果被清掉",
-    ).to.equal("测试通过：Extra，耗时 0 ms");
+    ).to.equal(formatModelTestSuccess("Extra", 0));
     expect(rowOf("Extra").dataset.verifyState, "其它模型被标回未验证").to.equal(
       "verified",
     );

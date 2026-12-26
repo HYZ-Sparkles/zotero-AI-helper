@@ -1,25 +1,8 @@
 // e2e S2-7.2：思考强度清单元数据与重新拉取同步 —— OpenRouter 形状清单的档位进清单提示与编辑页下拉、
 // 仅 ID 清单按归一化模型名跨地址匹配、重新拉取刷新模型档位并在选值失效时回退未设置。
-import {
-  ADD_MODELS_ID,
-  FETCH_MODELS_BUTTON_ID,
-  MODEL_TEST_STATUS_ID,
-  MODEL_VIEW_ADDED_ID,
-  MODEL_VIEW_LIST_ID,
-  mountModelWorkspace,
-} from "../../src/modules/prefs/modelWorkspace";
-import type { ModelWorkspaceHost } from "../../src/modules/prefs/modelWorkspace";
-import {
-  createModel,
-  createProfile,
-  emptyProfilesDocument,
-  modelsOf,
-  setDefaultModel,
-  upsertModel,
-  upsertProfile,
-} from "../../src/modules/profiles/schema";
+import { ADD_MODELS_ID } from "../../src/modules/prefs/modelWorkspace";
+import { modelsOf } from "../../src/modules/profiles/schema";
 import type { ProfilesDocument } from "../../src/modules/profiles/schema";
-import { encryptKey } from "../../src/modules/profiles/secrets";
 import { SavedRevisions } from "../../src/modules/prefs/savedConfig";
 import {
   readLastProfileId,
@@ -29,9 +12,20 @@ import {
 } from "../../src/modules/profiles/store";
 import type { Transport } from "../../src/modules/pipeline/transport";
 import { until } from "./harness";
-
-const TEST_KEY = "sk-seam2-seam2-test-key";
-const XHTML_NS = "http://www.w3.org/1999/xhtml";
+import {
+  fetchOnce,
+  mountModelWorkspaceProbe,
+  optionValues,
+  reasoningField,
+  rowAction,
+  seedWorkspaceProfile,
+  workspaceTransport,
+} from "./modelWorkspaceProbe";
+import type {
+  ModelWorkspaceProbe,
+  RecordedRequest,
+  SeedModel,
+} from "./modelWorkspaceProbe";
 
 /** 2026-12-26 的 OpenRouter 真实响应形状：强制推理、档位数组与默认档位。 */
 const OPENROUTER_PAYLOAD = {
@@ -46,6 +40,20 @@ const OPENROUTER_PAYLOAD = {
         persistent: true,
         supported_efforts: ["max", "xhigh", "high", "medium", "low"],
         default_effort: "medium",
+      },
+    },
+  ],
+};
+
+/** LiteLLM 形状：档位在 `model_info` 子对象里，`/v1/models` 是否带出这两个字段不保证。 */
+const LITELLM_PAYLOAD = {
+  object: "list",
+  data: [
+    {
+      id: "litellm-relay-model",
+      model_info: {
+        supported_reasoning_levels: ["max", "high", "low"],
+        default_reasoning_level: "high",
       },
     },
   ],
@@ -73,50 +81,6 @@ const NARROWED_PAYLOAD = {
   ],
 };
 
-function jsonResponse(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-function chatResponse(): Response {
-  return jsonResponse({
-    id: "chatcmpl-sync",
-    object: "chat.completion",
-    model: "openai/gpt-6.3-astra-20261211",
-    choices: [
-      {
-        index: 0,
-        message: { role: "assistant", content: "OK" },
-        finish_reason: "stop",
-      },
-    ],
-    usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
-  });
-}
-
-/** 已添加行的操作只按 data-action 找：图标按钮没有文案。 */
-function rowAction(row: ParentNode, action: string): HTMLButtonElement {
-  const found = row.querySelector<HTMLButtonElement>(
-    `[data-action="${action}"]`,
-  );
-  expect(found, `缺少 data-action="${action}" 按钮`).to.exist;
-  return found!;
-}
-
-interface Probe {
-  slot: HTMLElement;
-  status: HTMLElement;
-  rows(): HTMLElement[];
-  addedRows(): HTMLElement[];
-  checkboxes(): HTMLInputElement[];
-  fetchButton(): HTMLButtonElement | null;
-  click(id: string): void;
-  showView(view: "added" | "add"): void;
-  remove(): void;
-}
-
 describe("S2-7.2 思考强度清单同步", function () {
   this.timeout(30000);
 
@@ -125,91 +89,35 @@ describe("S2-7.2 思考强度清单同步", function () {
   let original: ProfilesDocument;
   let originalLastProfileId: string;
   let document: ProfilesDocument;
-  let probe: Probe | null = null;
-  let requests: Array<{ url: string; body: any }> = [];
+  let probe: ModelWorkspaceProbe | null = null;
+  let requests: RecordedRequest[] = [];
   let payload: unknown = OPENROUTER_PAYLOAD;
   let revisions = new SavedRevisions();
 
-  const responder: Transport = async (url, init) => {
-    requests.push({
-      url,
-      body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
-    });
-    if (url.endsWith("/models")) {
-      return jsonResponse(payload);
-    }
-    if (url.endsWith("/chat/completions")) {
-      return chatResponse();
-    }
-    return new Response("not found", { status: 404 });
-  };
+  let responder: Transport;
 
-  const mountProbe = (transport: Transport): Probe => {
-    const doc: Document = win.document;
-    const host = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    host.id = "zah-model-sync-probe";
-    const slot = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    slot.id = "zah-models-slot";
-    const status = doc.createElementNS(XHTML_NS, "div") as HTMLElement;
-    status.id = MODEL_TEST_STATUS_ID;
-    status.className = "zah-pref-status";
-    status.setAttribute("role", "status");
-    host.append(slot, status);
-    doc.documentElement!.append(host);
-
-    const workspaceHost: ModelWorkspaceHost = {
+  const mountProbe = (transport: Transport): ModelWorkspaceProbe =>
+    mountModelWorkspaceProbe(win, {
+      hostId: "zah-model-sync-probe",
+      transport,
       profileId: () => profileId,
-      creating: () => false,
       document: () => document,
-      dirty: () => false,
       revisions,
       onDocumentChanged: (next, changedProfileId) => {
         document = next;
         revisions.bump(changedProfileId);
       },
-      transport,
-    };
-    const workspace = mountModelWorkspace(win as Window, workspaceHost);
-    const viewButton = (id: string) =>
-      doc.getElementById(id) as HTMLButtonElement | null;
-
-    return {
-      slot,
-      status,
-      rows: () =>
-        Array.from(slot.querySelectorAll<HTMLElement>(".zah-model-row")),
-      addedRows: () =>
-        Array.from(slot.querySelectorAll<HTMLElement>(".zah-model-added-row")),
-      checkboxes: () =>
-        Array.from(
-          slot.querySelectorAll<HTMLInputElement>(
-            "#zah-model-items input[type=checkbox]",
-          ),
-        ),
-      fetchButton: () =>
-        slot.querySelector<HTMLButtonElement>(`#${FETCH_MODELS_BUTTON_ID}`),
-      click: (id: string) => {
-        const button = doc.getElementById(id) as HTMLButtonElement | null;
-        expect(button, `缺少按钮 ${id}`).to.exist;
-        button!.click();
-      },
-      showView: (view: "added" | "add") => {
-        const id = view === "added" ? MODEL_VIEW_ADDED_ID : MODEL_VIEW_LIST_ID;
-        expect(viewButton(id), `缺少视图切换按钮 ${id}`).to.exist;
-        viewButton(id)!.click();
-      },
-      remove: () => {
-        workspace.dispose();
-        host.remove();
-      },
-    };
-  };
+    });
 
   before(async function () {
     win = Zotero.getMainWindow();
     expect(win, "未取到主窗口").to.exist;
     original = await readProfiles();
     originalLastProfileId = readLastProfileId();
+    responder = workspaceTransport({
+      requests: () => requests,
+      payload: () => payload,
+    });
   });
 
   after(async function () {
@@ -237,69 +145,21 @@ describe("S2-7.2 思考强度清单同步", function () {
   });
 
   /** 空配置起步：清单里还没有已添加的模型，第一次拉取后直接进添加视图。 */
-  const seedProfile = async (
-    models: Array<{ modelName: string; levels: string[]; effort?: string }>,
-  ) => {
-    const profile = createProfile({
-      name: "e2e 清单元数据",
-      baseURL: "http://127.0.0.1:8787/v1",
-      keyCipher: (await encryptKey(TEST_KEY)).keyCipher,
-    });
-    let next = upsertProfile(emptyProfilesDocument(), profile);
-    for (const item of models) {
-      const model = createModel({
-        modelName: item.modelName,
-        multimodal: false,
-      });
-      model.reasoningLevels = item.levels;
-      if (item.effort) {
-        model.reasoningEffort = item.effort;
-      }
-      next = upsertModel(next, profile.id, model);
-      next = setDefaultModel(next, profile.id, model.id);
-    }
-    await writeProfiles(next);
-    writeLastProfileId(profile.id);
-    document = next;
-    profileId = profile.id;
+  const seedProfile = async (models: SeedModel[]) => {
+    const seeded = await seedWorkspaceProfile("e2e 清单元数据", models);
+    document = seeded.document;
+    profileId = seeded.profileId;
     revisions = new SavedRevisions();
-  };
-
-  const fetchOnce = async (message = "拉取反馈") => {
-    probe!.status.textContent = "";
-    probe!.click(FETCH_MODELS_BUTTON_ID);
-    await until(
-      () => probe!.fetchButton()?.textContent?.trim() !== "正在拉取…",
-      message,
-    );
   };
 
   const detailSelect = () =>
     probe!.slot.querySelector<HTMLSelectElement>(".zah-model-detail select")!;
 
-  const optionsOf = (select: HTMLSelectElement) =>
-    (Array.from(select.options) as HTMLOptionElement[]).map(
-      (option) => option.value,
-    );
-
-  const reasoningField = () => {
-    const fields = Array.from<HTMLElement>(
-      probe!.slot.querySelectorAll(".zah-model-detail .zah-pref-field"),
-    );
-    const found = fields.find(
-      (item) =>
-        item.querySelector(".zah-pref-label > span")?.textContent ===
-        "思考强度",
-    );
-    expect(found, "编辑页没有思考强度字段").to.exist;
-    return found!;
-  };
-
   it("拉取 OpenRouter 形状清单：清单提示带档位，添加后下拉是接口声明的档位与首项文案", async function () {
     await seedProfile([]);
     probe = mountProbe(responder);
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
 
     const rows = probe.rows();
     expect(rows, "清单没有渲染 OpenRouter 模型").to.have.lengthOf(1);
@@ -322,7 +182,7 @@ describe("S2-7.2 思考强度清单同步", function () {
       "点编辑没有进入模型详情",
     ).to.exist;
     const select = detailSelect();
-    expect(optionsOf(select), "下拉选项不是接口声明的档位").to.deep.equal([
+    expect(optionValues(select), "下拉选项不是接口声明的档位").to.deep.equal([
       "",
       "max",
       "xhigh",
@@ -333,7 +193,7 @@ describe("S2-7.2 思考强度清单同步", function () {
     expect(select.options[0].textContent, "首项不是按接口默认文案").to.equal(
       "未设置（按接口默认）",
     );
-    const field = reasoningField();
+    const field = reasoningField(probe!);
     expect(
       field.querySelector(".zah-pref-hint"),
       "思考强度下拉框下方仍有冗余提示行",
@@ -344,12 +204,18 @@ describe("S2-7.2 思考强度清单同步", function () {
     expect(field.textContent).to.not.contain("按接口默认的");
   });
 
-  it("仅 ID 清单在自定义地址下按归一化模型名匹配 GPT-6 档位", async function () {
+  it("拉取 LiteLLM 形状清单：model_info 里的档位进清单提示，添加后下拉是接口声明的档位", async function () {
     await seedProfile([]);
-    payload = ID_ONLY_PAYLOAD;
+    payload = LITELLM_PAYLOAD;
     probe = mountProbe(responder);
     probe.showView("add");
-    await fetchOnce();
+    await fetchOnce(probe!);
+
+    const rows = probe.rows();
+    expect(rows, "清单没有渲染 LiteLLM 模型").to.have.lengthOf(1);
+    expect(rows[0].title, "清单悬停提示没有列出可用思考强度").to.contain(
+      "可用思考强度 max / high / low，接口默认 high",
+    );
 
     const box = probe.checkboxes()[0];
     box.checked = true;
@@ -362,7 +228,34 @@ describe("S2-7.2 思考强度清单同步", function () {
 
     rowAction(probe.addedRows()[0], "edit").click();
     expect(
-      optionsOf(detailSelect()),
+      probe.slot.querySelector(".zah-model-detail"),
+      "点编辑没有进入模型详情",
+    ).to.exist;
+    expect(
+      optionValues(detailSelect()),
+      "下拉选项不是接口声明的档位",
+    ).to.deep.equal(["", "max", "high", "low"]);
+  });
+
+  it("仅 ID 清单在自定义地址下按归一化模型名匹配 GPT-6 档位", async function () {
+    await seedProfile([]);
+    payload = ID_ONLY_PAYLOAD;
+    probe = mountProbe(responder);
+    probe.showView("add");
+    await fetchOnce(probe!);
+
+    const box = probe.checkboxes()[0];
+    box.checked = true;
+    box.dispatchEvent(new win.Event("change", { bubbles: true }));
+    probe.click(ADD_MODELS_ID);
+    await until(
+      () => probe!.addedRows().length === 1,
+      "勾选添加后进入已添加视图",
+    );
+
+    rowAction(probe.addedRows()[0], "edit").click();
+    expect(
+      optionValues(detailSelect()),
       "仅 ID 清单没有匹配到跨地址档位",
     ).to.deep.equal(["", "low", "medium", "high", "xhigh"]);
   });
@@ -387,7 +280,7 @@ describe("S2-7.2 思考强度清单同步", function () {
 
     payload = NARROWED_PAYLOAD;
     probe.showView("add");
-    await fetchOnce("重新拉取反馈");
+    await fetchOnce(probe!, "重新拉取反馈");
     await until(async () => {
       const [model] = modelsOf(await readProfiles(), profileId);
       return model?.reasoningLevels.join(",") === "low,medium";
@@ -410,9 +303,10 @@ describe("S2-7.2 思考强度清单同步", function () {
     ).to.not.contain("测试通过");
 
     rowAction(probe.addedRows()[0], "edit").click();
-    expect(optionsOf(detailSelect()), "详情下拉没有跟着刷新档位").to.deep.equal(
-      ["", "low", "medium"],
-    );
+    expect(
+      optionValues(detailSelect()),
+      "详情下拉没有跟着刷新档位",
+    ).to.deep.equal(["", "low", "medium"]);
     expect(detailSelect().value, "失效选值没有回退为未设置").to.equal("");
   });
 
@@ -427,7 +321,7 @@ describe("S2-7.2 思考强度清单同步", function () {
     probe = mountProbe(responder);
     payload = ID_ONLY_PAYLOAD;
     probe.showView("add");
-    await fetchOnce("无元数据拉取反馈");
+    await fetchOnce(probe!, "无元数据拉取反馈");
     await until(
       () => probe!.fetchButton()?.textContent?.trim() === "重新拉取",
       "无元数据拉取结束",

@@ -33,6 +33,7 @@ import {
 } from "../../src/modules/storage/file";
 import type { Transport } from "../../src/modules/pipeline/transport";
 import { until } from "./harness";
+import { exactButton, rowAction } from "./modelWorkspaceProbe";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
 const BASE_URL = "http://127.0.0.1:8787/v1";
@@ -137,24 +138,6 @@ function withText<T extends HTMLElement>(
       label?.textContent,
     ].some((value) => (value ?? "").includes(text));
   });
-}
-
-/** 「取消」与「取消更换」同页共存，按按钮文案完全相等匹配。 */
-function exactButton(root: ParentNode, text: string): HTMLButtonElement {
-  const found = Array.from<HTMLButtonElement>(
-    root.querySelectorAll("button"),
-  ).find((button) => (button.textContent ?? "").trim() === text);
-  expect(found, `缺少「${text}」按钮`).to.exist;
-  return found!;
-}
-
-/** 已添加行的操作只按 data-action 找：图标按钮没有文案。 */
-function rowAction(row: ParentNode, action: string): HTMLButtonElement {
-  const found = row.querySelector<HTMLButtonElement>(
-    `[data-action="${action}"]`,
-  );
-  expect(found, `缺少 data-action="${action}" 按钮`).to.exist;
-  return found!;
 }
 
 function setValue(
@@ -1512,6 +1495,59 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     expect(
       rowOf("Flow Seed").dataset.verifyState,
       "改地址后默认模型没有标回未验证",
+    ).to.equal("unverified");
+  });
+
+  it("改供应商配置的密钥保存后，该配置下全部模型的测试结果一并作废", async function () {
+    const base = await readProfiles();
+    const second = createModel({
+      modelName: "flow-extra",
+      displayName: "Flow Extra",
+    });
+    await writeProfiles(upsertModel(base, fixtureProfileId, second));
+    probe!.remove();
+    probe = mountProbe();
+    await until(
+      () =>
+        controls<HTMLElement>(probe!.models, ".zah-model-added-row").length ===
+        2,
+      "两个已添加模型",
+    );
+
+    const rowOf = (name: string) =>
+      controls<HTMLElement>(probe!.models, ".zah-model-added-row").find((row) =>
+        (row.textContent ?? "").includes(name),
+      )!;
+    for (const name of ["Flow Seed", "Flow Extra"]) {
+      rowAction(rowOf(name), "test").click();
+      await until(
+        () => (rowOf(name).textContent ?? "").includes("测试通过"),
+        `${name} 测试通过`,
+      );
+    }
+
+    const savedKey = (await readProfiles()).profiles[0]?.keyCipher;
+    exactButton(probe!.profileSlot, "更换密钥").click();
+    const keyInput = controls<HTMLInputElement>(
+      probe!.profileSlot,
+      "input[type=password]",
+    )[0];
+    setValue(keyInput, `${TEST_KEY}-rotated`);
+    exactButton(probe!.host, "保存").click();
+    await until(async () => {
+      const keyCipher = (await readProfiles()).profiles[0]?.keyCipher;
+      return !!keyCipher && keyCipher !== savedKey;
+    }, "改密钥保存落盘");
+    await until(
+      () =>
+        ["Flow Seed", "Flow Extra"].every(
+          (name) => !(rowOf(name).textContent ?? "").includes("测试通过"),
+        ),
+      "改密钥后两行的测试结果都清空",
+    );
+    expect(
+      rowOf("Flow Seed").dataset.verifyState,
+      "改密钥后默认模型没有标回未验证",
     ).to.equal("unverified");
   });
 });

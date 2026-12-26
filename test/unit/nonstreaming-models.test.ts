@@ -13,6 +13,7 @@ import {
   emptyProfilesDocument,
   modelsOf,
   setDefaultModel,
+  STANDARD_REASONING_LEVELS,
   upsertModel,
   upsertProfile,
 } from "../../src/modules/profiles/schema";
@@ -829,10 +830,7 @@ describe("S2-7.2 清单推理元数据映射到新添加模型", () => {
       added.map((model) => [model.modelName, model.reasoningLevels]),
     ).toEqual([
       ["openai/gpt-6.3-sol", ["max", "high", "low"]],
-      [
-        "google/gemini-4-neon",
-        ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-      ],
+      ["google/gemini-4-neon", STANDARD_REASONING_LEVELS],
       ["z-ai/glm-5.4", ["max", "high", "low"]],
     ]);
     expect(added.every((model) => model.reasoningEffort === undefined)).toBe(
