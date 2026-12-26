@@ -16,7 +16,10 @@ import {
   modelsOf,
   upsertModel,
 } from "../profiles/schema";
-import { reasoningLevelsFor } from "./reasoningLevels";
+import {
+  reasoningLevelsFor,
+  STANDARD_REASONING_LEVELS,
+} from "./reasoningLevels";
 
 export const MODEL_TEST_GUIDANCE =
   "尚未配置模型：请先新建供应商配置、填写接口地址与密钥，保存后添加模型";
@@ -43,24 +46,95 @@ export function modelsURL(profile: Profile): string {
 }
 
 function parseEffortMetadata(
-  raw: unknown,
+  raw: Record<string, unknown>,
 ): ReasoningEffortMetadata | undefined {
-  if (!raw || typeof raw !== "object") {
-    return undefined;
-  }
-  const effort = raw as Record<string, unknown>;
-  const levels = Array.isArray(effort.supported_levels)
-    ? effort.supported_levels.filter(
+  return (
+    legacyEffort(raw.effort) ?? openRouterEffort(raw) ?? liteLLMEffort(raw)
+  );
+}
+
+function nonEmptyStrings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter(
         (level: unknown): level is string =>
           typeof level === "string" && level.trim() !== "",
       )
     : [];
+}
+
+function effortMetadata(
+  levels: string[],
+  rawDefault: unknown,
+): ReasoningEffortMetadata | undefined {
   if (!levels.length) {
     return undefined;
   }
-  const defaultLevel =
-    typeof effort.default_level === "string" ? effort.default_level.trim() : "";
-  return defaultLevel ? { levels, defaultLevel } : { levels };
+  const fallback = typeof rawDefault === "string" ? rawDefault.trim() : "";
+  return fallback ? { levels, defaultLevel: fallback } : { levels };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function legacyEffort(raw: unknown): ReasoningEffortMetadata | undefined {
+  const effort = asRecord(raw);
+  return effort
+    ? effortMetadata(
+        nonEmptyStrings(effort.supported_levels),
+        effort.default_level,
+      )
+    : undefined;
+}
+
+/**
+ * OpenRouter：`supported_parameters` 声明推理且带 `reasoning` 对象，缺 `supported_efforts` 即不限档位。
+ * 字段定义见 https://openrouter.ai/docs/api/reference/list-available-models 。
+ */
+function openRouterEffort(
+  raw: Record<string, unknown>,
+): ReasoningEffortMetadata | undefined {
+  const parameters = raw.supported_parameters;
+  if (!Array.isArray(parameters) || !parameters.includes("reasoning")) {
+    return undefined;
+  }
+  const reasoning = asRecord(raw.reasoning);
+  if (!reasoning) {
+    return undefined;
+  }
+  const declared = nonEmptyStrings(reasoning.supported_efforts);
+  const offered = declared.length ? declared : [...STANDARD_REASONING_LEVELS];
+  const levels =
+    reasoning.mandatory === true
+      ? offered.filter((level) => level !== "none")
+      : [...offered];
+  return effortMetadata(levels, reasoning.default_effort);
+}
+
+/**
+ * LiteLLM：`supported_reasoning_levels` 在条目顶层或 `model_info` 里，字段见
+ * https://docs.litellm.ai/docs/proxy/model_management ；`/v1/models` 是否带出这两个字段见
+ * https://github.com/BerriAI/litellm/issues/57933 。
+ */
+function liteLLMEffort(
+  raw: Record<string, unknown>,
+): ReasoningEffortMetadata | undefined {
+  const top = effortMetadata(
+    nonEmptyStrings(raw.supported_reasoning_levels),
+    raw.default_reasoning_level,
+  );
+  if (top) {
+    return top;
+  }
+  const info = asRecord(raw.model_info);
+  return info
+    ? effortMetadata(
+        nonEmptyStrings(info.supported_reasoning_levels),
+        info.default_reasoning_level,
+      )
+    : undefined;
 }
 
 export function parseModelList(payload: unknown): ModelListEntry[] {
@@ -87,7 +161,7 @@ export function parseModelList(payload: unknown): ModelListEntry[] {
         raw.modalities.input.includes("image"),
       showReasoning: raw.reasoning !== false,
     };
-    const effort = parseEffortMetadata(raw.effort);
+    const effort = parseEffortMetadata(raw);
     if (effort) {
       model.effort = effort;
     }
@@ -151,6 +225,61 @@ export function addFromModelList(
     added.push(model);
   }
   return { document: next, added, skipped };
+}
+
+export interface ReasoningSyncOutcome {
+  document: ProfilesDocument;
+  changed: boolean;
+}
+
+/** 重新拉取成功后的同步：只有解析出推理元数据的条目才刷新档位，无元数据一律不动。 */
+export function syncAddedModelReasoning(
+  document: ProfilesDocument,
+  profileId: string,
+  entries: ModelListEntry[],
+): ReasoningSyncOutcome {
+  const profile = findProfile(document, profileId);
+  if (!profile) {
+    return { document, changed: false };
+  }
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  let next = document;
+  for (const model of modelsOf(document, profileId)) {
+    const entry = byId.get(model.modelName);
+    const metadataLevels = entry?.effort?.levels;
+    if (!entry || !metadataLevels?.length) {
+      continue;
+    }
+    const levels = reasoningLevelsFor(
+      profile.baseURL,
+      entry.id,
+      metadataLevels,
+    );
+    const effortInvalid =
+      !!model.reasoningEffort && !levels.includes(model.reasoningEffort);
+    const manualCleared = model.manualReasoningEffort === true;
+    if (
+      sameLevels(model.reasoningLevels, levels) &&
+      !effortInvalid &&
+      !manualCleared
+    ) {
+      continue;
+    }
+    const updated: Model = { ...model, reasoningLevels: levels };
+    delete updated.manualReasoningEffort;
+    if (effortInvalid) {
+      delete updated.reasoningEffort;
+    }
+    next = upsertModel(next, profileId, updated);
+  }
+  return { document: next, changed: next !== document };
+}
+
+function sameLevels(left: string[], right: string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((level, index) => level === right[index])
+  );
 }
 
 /** 所选配置被删除时按「上次使用 → 第一个有效配置」回退。 */
@@ -288,6 +417,8 @@ function modelLabel(model: Model): string {
 }
 
 export interface ModelTestRunInput extends ModelTestInput {
+  /** 要测试的模型：显式指定，不回落到默认模型。 */
+  modelId: string;
   now?: () => number;
 }
 
@@ -295,19 +426,21 @@ export interface ModelTestReport {
   ok: boolean;
   text: string;
   parameterIncompatible: boolean;
+  /** 仅成功的测试带耗时：行首状态圆点的悬停提示要用它。 */
+  elapsedMs?: number;
 }
 
 export const PARAMETER_INCOMPATIBILITY_HINT =
-  "接口拒绝了当前生成参数，请修正后保存再手动重测";
+  "当前思考强度或生成参数不被接口接受，调整保存后可重新测试";
 
-/** 用配置默认模型发一次非流式的「只输出 OK」，成功显示模型名与耗时。 */
+/** 用指定模型发一次非流式的「只输出 OK」，成功显示模型名与耗时。 */
 export async function modelTest(
   input: ModelTestRunInput,
 ): Promise<ModelTestReport> {
   const target = resolveModel(
     input.document,
     input.profileId,
-    undefined,
+    input.modelId,
     input.lastProfileId,
   );
   if (!target) {
@@ -343,5 +476,6 @@ export async function modelTest(
     ok: true,
     text: formatModelTestSuccess(modelLabel(target.model), elapsedMs),
     parameterIncompatible: false,
+    elapsedMs,
   };
 }

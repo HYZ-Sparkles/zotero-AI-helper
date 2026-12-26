@@ -29,6 +29,7 @@ import {
   formatFetchReport,
   PARAMETER_INCOMPATIBILITY_HINT,
   profileForModelTest,
+  syncAddedModelReasoning,
   type ModelListEntry,
 } from "./modelTest";
 import {
@@ -47,19 +48,26 @@ import {
   selectAllUnadded,
   selectedModels,
   splitModelSub,
+  type ModelBadge,
   type ModelPage,
+  type ModelVerifyInfo,
 } from "./modelList";
 import { openPrefsDialog } from "./dialog";
+import {
+  reasoningFieldState,
+  STANDARD_REASONING_LEVELS,
+} from "./reasoningLevels";
 import {
   actionButton,
   checkbox,
   field,
   fieldError,
   htmlElement,
+  iconButton,
   showError,
   textInput,
 } from "./form";
-import { savedConfigFingerprint } from "./savedConfig";
+import { savedConfigFingerprint, staleModelIds } from "./savedConfig";
 import type { SavedRevisions } from "./savedConfig";
 
 export const MODEL_WORKSPACE_ID = "zah-model-picker";
@@ -96,11 +104,22 @@ function appendModelSub(doc: Document, host: HTMLElement, sub: string): void {
 
 type FeedbackKind = "ok" | "warning" | "danger";
 
+function badgeClass(badge: ModelBadge): string {
+  return badge.tone ? `zah-badge zah-badge--${badge.tone}` : "zah-badge";
+}
+
 interface TestResult {
-  modelId: string;
   kind: "ok" | "danger";
   text: string;
   parameterIncompatible: boolean;
+  elapsedMs?: number;
+}
+
+/** 一个模型最近一次测试的记录：指纹是测试当时的已保存配置指纹。 */
+interface ModelTestRecord {
+  fingerprint: string;
+  verified: boolean;
+  result: TestResult;
 }
 
 /** 单个配置的异步结果与就近反馈：切换、新建、取消都不互相污染。 */
@@ -113,13 +132,25 @@ interface ProfileViewState {
   fetching: boolean;
   /** 正在测试的模型：只禁用那一行的测试按钮。 */
   testingModelId: string;
-  testResult: TestResult | null;
-  /** 上次测试成功时的已保存配置指纹；与当前指纹不同就是「未验证」。 */
-  verifiedFingerprint: string;
+  /** 按模型记录的测试结果与验证状态：指纹变了的模型作废，其余保留。 */
+  testRecords: Map<string, ModelTestRecord>;
 }
 
 function modelName(model: Model): string {
   return model.displayName || model.modelName || UNNAMED_MODEL;
+}
+
+function verifyInfoOf(state: ProfileViewState, model: Model): ModelVerifyInfo {
+  if (state.testingModelId === model.id) {
+    return { state: "testing" };
+  }
+  const record = state.testRecords.get(model.id);
+  if (!record) {
+    return { state: "unverified" };
+  }
+  return record.verified
+    ? { state: "verified", elapsedMs: record.result.elapsedMs }
+    : { state: "failed", failureText: record.result.text };
 }
 
 /** 模型详情的唯一未保存修改：与供应商配置编辑器互斥，同一时刻只有一份未保存内容。 */
@@ -130,6 +161,7 @@ interface UnsavedModelEdit {
   multimodal: boolean;
   showReasoning: boolean;
   reasoningEffort: string;
+  manualReasoningEffort: boolean;
   generation: UnsavedGenerationParamsEdit;
 }
 
@@ -315,10 +347,14 @@ export function mountModelWorkspace(
   const detailToggleRow = htmlElement(doc, "div", "zah-pref-actions");
   detailToggleRow.append(detailMultimodal.wrapper, detailShowReasoning.wrapper);
   const detailReasoningSelect = htmlElement(doc, "select", "zah-pref-select");
-  const detailReasoningHint = htmlElement(doc, "div", "zah-pref-hint");
-  detailReasoningHint.textContent = "未选择思考强度，按接口默认";
-  const detailReasoningField = field(doc, "思考强度", detailReasoningSelect);
-  detailReasoningField.append(detailReasoningHint);
+  const detailReasoningLabel = htmlElement(doc, "div", "zah-pref-label");
+  const detailReasoningLabelText = htmlElement(doc, "span");
+  detailReasoningLabelText.textContent = "思考强度";
+  const detailReasoningBox = htmlElement(doc, "div", "zah-manual-effort-box");
+  const detailManualEffort = checkbox(doc, "手动启用思考强度");
+  detailReasoningLabel.append(detailReasoningLabelText, detailReasoningBox);
+  const detailReasoningField = htmlElement(doc, "div", "zah-pref-field");
+  detailReasoningField.append(detailReasoningLabel);
   const detailGenField = htmlElement(
     doc,
     "div",
@@ -393,8 +429,7 @@ export function mountModelWorkspace(
         fetchError: "",
         fetching: false,
         testingModelId: "",
-        testResult: null,
-        verifiedFingerprint: "",
+        testRecords: new Map<string, ModelTestRecord>(),
       };
       profileViews.set(profileId, state);
     }
@@ -455,10 +490,14 @@ export function mountModelWorkspace(
 
   const renderAddedView = (profileId: string, models: Model[]) => {
     const state = viewOf(profileId);
-    const verified =
-      state.verifiedFingerprint !== "" &&
-      state.verifiedFingerprint ===
-        savedConfigFingerprint(host.document(), profileId);
+    const document = host.document();
+    for (const modelId of staleModelIds(
+      document,
+      profileId,
+      state.testRecords,
+    )) {
+      state.testRecords.delete(modelId);
+    }
     addedRoot.replaceChildren();
     if (!models.length) {
       const hint = htmlElement(doc, "div", "zah-model-empty");
@@ -477,94 +516,133 @@ export function mountModelWorkspace(
       return;
     }
     const list = htmlElement(doc, "div", "zah-model-list");
-    const rows = new Map(
-      addedModelRows(models, verified).map((row) => [row.id, row]),
-    );
-    for (const model of models) {
-      const row = rows.get(model.id)!;
+    const rows = addedModelRows(models, (model) => verifyInfoOf(state, model));
+    models.forEach((model, index) => {
+      const row = rows[index];
+      const record = state.testRecords.get(model.id);
       const element = htmlElement(doc, "div", "zah-model-added-row");
       element.dataset.modelId = model.id;
-      const main = htmlElement(doc, "div", "zah-model-added-main");
-      // Gecko 的 button 把内容包在匿名盒里，标准模式下不随折行撑高，副行会压到下一行。
-      const open = htmlElement(doc, "div", "zah-model-row-main");
-      open.setAttribute("role", "button");
-      open.tabIndex = 0;
-      open.setAttribute("aria-label", `编辑模型 ${row.name}`);
-      const name = htmlElement(doc, "div", "zah-model-name");
-      name.textContent = row.name;
-      const sub = htmlElement(doc, "div", "zah-model-sub");
-      appendModelSub(doc, sub, row.sub);
-      open.append(name, sub);
-      open.addEventListener("click", () => openDetail(model.id));
-      open.addEventListener("keydown", (event: KeyboardEvent) => {
-        if (event.key !== "Enter" && event.key !== " ") {
-          return;
-        }
-        event.preventDefault();
-        openDetail(model.id);
-      });
-      main.append(open);
-      element.append(main);
-      for (const badge of row.badges) {
-        const tag = htmlElement(
+      element.dataset.verifyState = row.verifyState;
+      const top = htmlElement(
+        doc,
+        "div",
+        row.hasSecondLine
+          ? "zah-model-added-top zah-model-added-top--twoline"
+          : "zah-model-added-top",
+      );
+      const dotWrap = htmlElement(doc, "span", "zah-status-dot-wrap");
+      dotWrap.title = row.verifyHint;
+      dotWrap.setAttribute("aria-label", row.verifyHint);
+      dotWrap.append(
+        htmlElement(
           doc,
           "span",
-          badge.muted ? "zah-badge zah-badge--muted" : "zah-badge",
-        );
-        tag.textContent = badge.text;
-        element.append(tag);
+          row.verifyState === "unverified"
+            ? "zah-dot"
+            : `zah-dot zah-dot--${row.verifyState}`,
+        ),
+      );
+      const main = htmlElement(doc, "div", "zah-model-row-main");
+      const line1 = htmlElement(doc, "div", "zah-model-line1");
+      const name = htmlElement(doc, "span", "zah-model-name-text");
+      name.textContent = row.name;
+      name.title = row.name;
+      line1.append(name);
+      if (row.isDefault) {
+        const badge = htmlElement(doc, "span", "zah-badge zah-badge--default");
+        badge.textContent = "默认";
+        badge.title = "当前默认模型";
+        line1.append(badge);
+      }
+      main.append(line1);
+      if (row.hasSecondLine) {
+        const line2 = htmlElement(doc, "div", "zah-model-line2");
+        if (row.sub) {
+          const sub = htmlElement(doc, "span", "zah-model-sub-text");
+          appendModelSub(doc, sub, row.sub);
+          line2.append(sub);
+        }
+        if (row.badges.length) {
+          const badges = htmlElement(doc, "span", "zah-model-badges");
+          for (const badge of row.badges) {
+            const tag = htmlElement(doc, "span", badgeClass(badge));
+            tag.textContent = badge.text;
+            tag.title = badge.title;
+            badges.append(tag);
+          }
+          line2.append(badges);
+        }
+        main.append(line2);
       }
       const actions = htmlElement(doc, "div", "zah-model-added-actions");
-      if (row.isDefault) {
-        const testing = state.testingModelId === row.id;
-        const testButton = actionButton(doc, testing ? "正在测试…" : "测试");
-        testButton.disabled = testing;
-        testButton.addEventListener(
-          "click",
-          () => void runTest(profileId, row.id),
-        );
-        actions.append(testButton);
-      } else {
-        const makeDefault = actionButton(doc, "设为默认");
-        makeDefault.title = "只影响新对话；已记住模型的对话继续用它自己的模型";
-        makeDefault.disabled = mutating;
-        makeDefault.addEventListener(
-          "click",
-          () => void runSetDefault(profileId, model.id),
-        );
-        actions.append(makeDefault);
+      const star = iconButton(doc, {
+        icon: "star",
+        title: row.isDefault ? "当前默认模型" : "设为默认",
+        label: row.isDefault ? "当前默认模型" : `将 ${row.name} 设为默认`,
+        className: row.isDefault
+          ? "zah-icon-btn--star-active"
+          : "zah-icon-btn--star",
+        filled: row.isDefault,
+      });
+      star.dataset.action = "default";
+      star.disabled = row.isDefault || mutating;
+      star.addEventListener(
+        "click",
+        () => void runSetDefault(profileId, model.id),
+      );
+      const testing = row.verifyState === "testing";
+      const testButton = iconButton(doc, {
+        icon: testing ? "loader" : "play",
+        title: testing ? "正在测试此模型…" : "测试此模型（使用已保存配置）",
+        label: `测试模型 ${row.name}`,
+        className: testing ? "zah-icon-btn--testing" : "zah-icon-btn--test",
+      });
+      testButton.dataset.action = "test";
+      testButton.disabled = testing;
+      if (testing) {
+        testButton.firstElementChild?.classList.add("zah-spin");
       }
-      const edit = actionButton(doc, "编辑");
+      testButton.addEventListener(
+        "click",
+        () => void runTest(profileId, row.id),
+      );
+      const edit = iconButton(doc, {
+        icon: "pencil",
+        title: "编辑模型",
+        label: `编辑模型 ${row.name}`,
+      });
+      edit.dataset.action = "edit";
       edit.disabled = mutating;
       edit.addEventListener("click", () => openDetail(model.id));
-      const removeButton = actionButton(
-        doc,
-        "移除",
-        "zah-pref-button zah-pref-danger",
-      );
+      const removeButton = iconButton(doc, {
+        icon: "trash-2",
+        title: "移除模型",
+        label: `移除模型 ${row.name}`,
+        className: "zah-icon-btn--danger",
+      });
+      removeButton.dataset.action = "remove";
       removeButton.disabled = mutating;
       removeButton.addEventListener(
         "click",
         () => void runRemove(profileId, model.id),
       );
-      actions.append(edit, removeButton);
-      element.append(actions);
-      if (state.testResult && state.testResult.modelId === row.id) {
+      actions.append(star, testButton, edit, removeButton);
+      top.append(dotWrap, main, actions);
+      element.append(top);
+      if (record) {
         const line = htmlElement(doc, "div", "zah-model-row-status");
         line.setAttribute("role", "status");
-        line.dataset.kind = state.testResult.kind;
-        line.textContent = state.testResult.text;
-        if (state.testResult.parameterIncompatible) {
+        line.dataset.kind = record.result.kind;
+        line.textContent = record.result.text;
+        if (record.result.parameterIncompatible) {
           const hint = htmlElement(doc, "span", "zah-model-row-hint");
           hint.textContent = PARAMETER_INCOMPATIBILITY_HINT;
-          const edit = actionButton(doc, "编辑这个模型", "zah-pref-link");
-          edit.addEventListener("click", () => openDetail(model.id));
-          line.append(" ", hint, " ", edit);
+          line.append(" ", hint);
         }
         element.append(line);
       }
       list.append(element);
-    }
+    });
     addedRoot.append(list);
     if (removal) {
       addedRoot.append(renderUndoBar());
@@ -667,12 +745,9 @@ export function mountModelWorkspace(
       name.append(sub);
       label.append(box, name);
       for (const badge of row.badges) {
-        const tag = htmlElement(
-          doc,
-          "span",
-          badge.muted ? "zah-badge zah-badge--muted" : "zah-badge",
-        );
+        const tag = htmlElement(doc, "span", badgeClass(badge));
         tag.textContent = badge.text;
+        tag.title = badge.title;
         label.append(tag);
       }
       list.append(label);
@@ -789,6 +864,15 @@ export function mountModelWorkspace(
           state.selected.delete(id);
         }
       }
+      const sync = syncAddedModelReasoning(
+        host.document(),
+        profile.id,
+        state.list,
+      );
+      let saved = true;
+      if (sync.changed) {
+        saved = await persist(sync.document, profile.id);
+      }
       // 视图、分页与搜索是当前配置共享的：响应回来时已切到别的配置就不动它们。
       if (activeId() !== profile.id) {
         return;
@@ -798,10 +882,12 @@ export function mountModelWorkspace(
       if (!known.size) {
         view = "add";
       }
-      report(
-        formatFetchReport(result.models.length, result.existing.length),
-        "ok",
-      );
+      if (saved) {
+        report(
+          formatFetchReport(result.models.length, result.existing.length),
+          "ok",
+        );
+      }
     } catch (error) {
       if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
@@ -880,9 +966,12 @@ export function mountModelWorkspace(
       return;
     }
     const ticket = host.revisions.ticket(profileId);
-    const fingerprint = savedConfigFingerprint(host.document(), profileId);
+    const fingerprint = savedConfigFingerprint(
+      host.document(),
+      profileId,
+      modelId,
+    );
     state.testingModelId = modelId;
-    state.testResult = null;
     render();
     try {
       const apiKey = await decryptOf(target.profile.keyCipher);
@@ -892,6 +981,7 @@ export function mountModelWorkspace(
       const result = await modelTest({
         document: host.document(),
         profileId,
+        modelId,
         lastProfileId: readLastProfileId(),
         apiKey,
         transport: host.transport,
@@ -900,26 +990,30 @@ export function mountModelWorkspace(
       if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
       }
-      state.testResult = {
-        modelId,
-        kind: result.ok ? "ok" : "danger",
-        text: result.text,
-        parameterIncompatible: result.parameterIncompatible,
-      };
-      if (result.ok) {
-        state.verifiedFingerprint = fingerprint;
-      }
+      state.testRecords.set(modelId, {
+        fingerprint,
+        verified: result.ok,
+        result: {
+          kind: result.ok ? "ok" : "danger",
+          text: result.text,
+          parameterIncompatible: result.parameterIncompatible,
+          elapsedMs: result.elapsedMs,
+        },
+      });
     } catch (error) {
       if (!host.revisions.isCurrent(ticket, host.document())) {
         return;
       }
       logError(error);
-      state.testResult = {
-        modelId,
-        kind: "danger",
-        text: formatFailure("测试失败", describeError(error).summary),
-        parameterIncompatible: false,
-      };
+      state.testRecords.set(modelId, {
+        fingerprint,
+        verified: false,
+        result: {
+          kind: "danger",
+          text: formatFailure("测试失败", describeError(error).summary),
+          parameterIncompatible: false,
+        },
+      });
     } finally {
       if (state.testingModelId === modelId) {
         state.testingModelId = "";
@@ -956,7 +1050,6 @@ export function mountModelWorkspace(
       if (!(await persist(next, profileId))) {
         return;
       }
-      viewOf(profileId).testResult = null;
       removal = null;
     } finally {
       mutating = false;
@@ -982,7 +1075,6 @@ export function mountModelWorkspace(
         return;
       }
       removal = { profileId, model, index, wasDefault: model.isDefault };
-      viewOf(profileId).testResult = null;
     } finally {
       mutating = false;
       render();
@@ -1031,6 +1123,7 @@ export function mountModelWorkspace(
       detail.contextWindow.trim() !== savedContext ||
       detail.multimodal !== model.multimodal ||
       detail.showReasoning !== model.showReasoning ||
+      detail.manualReasoningEffort !== (model.manualReasoningEffort === true) ||
       detail.reasoningEffort !== (model.reasoningEffort ?? "") ||
       generationEditIsDirty(detail.generation, model.generationParams)
     );
@@ -1051,10 +1144,13 @@ export function mountModelWorkspace(
       : "";
   };
 
-  const fillReasoningSelect = (levels: string[], selected: string) => {
+  const fillReasoningOptions = (
+    levels: readonly string[],
+    selected: string,
+  ) => {
     const unset = htmlElement(doc, "option");
     unset.value = "";
-    unset.textContent = "未设置";
+    unset.textContent = "未设置（按接口默认）";
     detailReasoningSelect.replaceChildren(
       unset,
       ...levels.map((level) => {
@@ -1064,13 +1160,27 @@ export function mountModelWorkspace(
         return option;
       }),
     );
-    if (levels.length === 0) {
-      detailReasoningField.remove();
-      return;
-    }
-    detailGenField.before(detailReasoningField);
     detailReasoningSelect.value = selected;
-    detailReasoningHint.hidden = selected !== "";
+  };
+
+  const fillReasoningField = (model: Model, selected: string) => {
+    const state = reasoningFieldState(model);
+    if (state.manual) {
+      detailReasoningBox.replaceChildren(
+        detailManualEffort.wrapper,
+        detailReasoningSelect,
+      );
+    } else {
+      detailReasoningBox.replaceChildren(detailReasoningSelect);
+    }
+    detailManualEffort.input.checked = state.checked;
+    fillReasoningOptions(
+      state.checked ? STANDARD_REASONING_LEVELS : state.levels,
+      selected,
+    );
+    if (!state.showSelect) {
+      detailReasoningSelect.remove();
+    }
   };
 
   const fillDetailForm = () => {
@@ -1083,7 +1193,7 @@ export function mountModelWorkspace(
     detailContextInput.value = detail.contextWindow;
     detailMultimodal.input.checked = detail.multimodal;
     detailShowReasoning.input.checked = detail.showReasoning;
-    fillReasoningSelect(model.reasoningLevels, detail.reasoningEffort);
+    fillReasoningField(model, detail.reasoningEffort);
     for (const control of generationControls) {
       const item = detail.generation[control.key];
       control.input.value = item.value;
@@ -1141,6 +1251,7 @@ export function mountModelWorkspace(
       multimodal: model.multimodal,
       showReasoning: model.showReasoning,
       reasoningEffort: model.reasoningEffort ?? "",
+      manualReasoningEffort: model.manualReasoningEffort === true,
       generation: generationEditFromParams(model.generationParams),
     };
     view = "added";
@@ -1188,6 +1299,15 @@ export function mountModelWorkspace(
       multimodal: detail.multimodal,
       showReasoning: detail.showReasoning,
     };
+    if (detail.manualReasoningEffort) {
+      nextModel.manualReasoningEffort = true;
+      nextModel.reasoningLevels = [...STANDARD_REASONING_LEVELS];
+    } else {
+      delete nextModel.manualReasoningEffort;
+      if (reasoningFieldState(model).manual) {
+        nextModel.reasoningLevels = [];
+      }
+    }
     if (detail.reasoningEffort) {
       nextModel.reasoningEffort = detail.reasoningEffort;
     } else {
@@ -1215,7 +1335,6 @@ export function mountModelWorkspace(
       if (!(await persist(next, profile.id))) {
         return false;
       }
-      viewOf(profile.id).testResult = null;
       detail = null;
       host.onDetailChanged?.(false);
       return true;
@@ -1269,7 +1388,6 @@ export function mountModelWorkspace(
       return;
     }
     detail = { ...detail, reasoningEffort: detailReasoningSelect.value };
-    detailReasoningHint.hidden = detail.reasoningEffort !== "";
     refreshDetailBar();
   });
   detailMultimodal.input.addEventListener("change", () => {
@@ -1284,6 +1402,27 @@ export function mountModelWorkspace(
       return;
     }
     detail = { ...detail, showReasoning: detailShowReasoning.input.checked };
+    refreshDetailBar();
+  });
+  detailManualEffort.input.addEventListener("change", () => {
+    if (!detail) {
+      return;
+    }
+    const enabled = detailManualEffort.input.checked;
+    detail = {
+      ...detail,
+      manualReasoningEffort: enabled,
+      reasoningEffort: "",
+    };
+    if (enabled) {
+      detailReasoningBox.replaceChildren(
+        detailManualEffort.wrapper,
+        detailReasoningSelect,
+      );
+      fillReasoningOptions(STANDARD_REASONING_LEVELS, "");
+    } else {
+      detailReasoningSelect.remove();
+    }
     refreshDetailBar();
   });
   for (const control of generationControls) {
