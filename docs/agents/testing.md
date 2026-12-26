@@ -220,9 +220,9 @@ node 侧假 OpenAI 兼容服务由 `scripts/e2e.mjs` 的 `startAnswerServer` 起
 ## CI
 
 - `e2e` job 跑在 `pull_request`、push 到 `master` 与手动 `workflow_dispatch` 上，同一提交只跑一次。
-- Zotero 取最新 release，不钉补丁版本；安装后只断言主版本为 `10`（`.github/workflows/ci.yml`）。
+- Zotero 固定安装 `10.0.11`（与本地一致），不跟随最新 release；安装后断言实际版本等于 `10.0.11`（`.github/workflows/ci.yml`）。
 - 本次实际版本看 job summary 与 e2e 日志首行 `e2e: Zotero 版本 <版本>（<zotero.exe 路径>）`；本地 `npm run test:e2e` 打同一行，版本读自本机 `application.ini`。
-- 本地版本落后于 CI 时，先升级本地 Zotero 再比对。
+- 升级本地 Zotero 时同步改 `.github/workflows/ci.yml` 的 `ZOTERO_VERSION` 与本节版本号，并在 PR 里写明实测结果。
 
 ## 看结果
 
