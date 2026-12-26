@@ -16,6 +16,7 @@ import {
 import type { SidebarHandle } from "../../src/modules/ui/sidebar";
 import { mountSidebar } from "../../src/modules/ui/sidebar";
 import { until } from "./harness";
+import { rowAction, rowActions } from "./modelWorkspaceProbe";
 import { createSidebarHost } from "./sidebarHost";
 
 const TEST_KEY = "sk-seam2-seam2-test-key";
@@ -634,12 +635,12 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     expect(marked!.textContent).to.contain(
       persistedDefault!.displayName ?? persistedDefault!.modelName,
     );
-    expect(
-      Array.from<HTMLButtonElement>(marked!.querySelectorAll("button")).map(
-        (candidate) => (candidate.textContent ?? "").trim(),
-      ),
-      "默认模型行的操作不对",
-    ).to.include("测试");
+    expect(rowActions(marked!), "默认模型行的操作不对").to.deep.equal([
+      "default",
+      "test",
+      "edit",
+      "remove",
+    ]);
   });
 
   it("模型详情只改当前模型：保存后不新增条目、不触发拉取，配置表单同时只读", async function () {
@@ -660,7 +661,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
       ),
     )!;
     expect(row, "已添加视图缺少默认模型行").to.exist;
-    button(row, "编辑").click();
+    rowAction(row, "edit").click();
 
     const detail = modelsSlot().querySelector<HTMLElement>(".zah-model-detail");
     expect(detail, "点编辑没有进入模型详情").to.exist;
@@ -772,7 +773,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     const renamedRow = addedRows().find((candidate) =>
       (candidate.textContent ?? "").includes(renamed),
     )!;
-    button(renamedRow, "编辑").click();
+    rowAction(renamedRow, "edit").click();
     setValue(
       modelsSlot().querySelector<HTMLInputElement>(
         'input[placeholder*="侧边栏显示用"]',
@@ -812,7 +813,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
       (row.textContent ?? "").includes("Beta"),
     )!;
     expect(betaRow, "已添加视图缺少 Beta 行").to.exist;
-    button(betaRow, "设为默认").click();
+    rowAction(betaRow, "default").click();
 
     await until(
       async () =>
@@ -831,12 +832,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     const marked = defaultRow();
     expect(marked, "已添加行没有把新默认标出来").to.exist;
     expect(marked!.textContent, "新默认不是 Beta").to.contain("Beta");
-    expect(
-      Array.from<HTMLButtonElement>(marked!.querySelectorAll("button")).map(
-        (candidate) => (candidate.textContent ?? "").trim(),
-      ),
-      "新默认行没有测试动作",
-    ).to.include("测试");
+    expect(rowActions(marked!), "新默认行没有测试动作").to.include("test");
     // 侧边栏按落盘解析默认模型：没记住模型的对话用新默认。
     expect(
       resolveModel(await readProfiles(), profileId)?.model.modelName,
@@ -886,7 +882,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     expect(address.hidden, "地址应常驻可见").to.equal(false);
     expect(provider.hidden, "服务商应常驻可见").to.equal(false);
     expect(address.value).to.equal(FAKE_BASE_URL);
-    expect(provider.value, "非内置服务商地址应显示自定义").to.equal(
+    expect(provider.value, "非内置供应商地址应显示自定义").to.equal(
       "__custom__",
     );
 
@@ -897,7 +893,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     )!;
     setValue(provider, preset.value);
     expect(address.value, "选服务商应填入地址").to.equal(preset.value);
-    expect(name.value, "已手改的名称不应被内置服务商覆盖").to.equal("手写名称");
+    expect(name.value, "已手改的名称不应被内置供应商覆盖").to.equal("手写名称");
     expect(provider.value).to.equal(preset.value);
 
     setValue(address, `${preset.value}/proxy`);
@@ -1295,7 +1291,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     ).to.contain("Beta");
 
     // 详情是干净的：切配置会收起详情并解锁配置表单。
-    button(addedRows()[0], "编辑").click();
+    rowAction(addedRows()[0], "edit").click();
     expect(
       modelsSlot().querySelector(".zah-model-detail"),
       "点编辑没有进入模型详情",
@@ -1382,7 +1378,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     expect(before.length, "预置模型数量").to.be.greaterThan(0);
     const betaRow = () =>
       addedRows().find((row) => (row.textContent ?? "").includes("Beta"))!;
-    button(betaRow(), "移除").click();
+    rowAction(betaRow(), "remove").click();
     await until(
       async () => modelsOf(await readProfiles(), profileId).length === 1,
       "预置移除落盘",
@@ -1541,7 +1537,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     // 3. 设默认：唯一入口在已添加行，立即生效并写盘。
     const betaRow = () =>
       addedRows().find((row) => (row.textContent ?? "").includes("Beta"))!;
-    button(betaRow(), "设为默认").click();
+    rowAction(betaRow(), "default").click();
     await until(
       async () =>
         modelsOf(await readProfiles(), profileId).some(
@@ -1557,7 +1553,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     ).to.equal("fake-beta");
 
     // 4. 编辑模型详情：配置只读摘要 + 生成参数开关，保存只落当前模型。
-    button(betaRow(), "编辑").click();
+    rowAction(betaRow(), "edit").click();
     await until(
       () =>
         profileSlot().querySelector<HTMLElement>(".zah-profile-summary")
@@ -1594,7 +1590,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
 
     // 5. 测试默认模型：请求体只用已保存配置、默认模型与启用的参数。
     server.requests.length = 0;
-    button(defaultRow()!, "测试").click();
+    rowAction(defaultRow()!, "test").click();
     await until(
       () => server.requests.some((request) => request.path === CHAT_PATH),
       "测试发出对话请求",
@@ -1621,7 +1617,7 @@ describe("S2-7 真实偏好面板窗口里的供应商配置", function () {
     // 6. 移除立即生效并可撤销。
     const alphaRow = () =>
       addedRows().find((row) => (row.textContent ?? "").includes("Alpha"))!;
-    button(alphaRow(), "移除").click();
+    rowAction(alphaRow(), "remove").click();
     await until(
       async () => modelsOf(await readProfiles(), profileId).length === 1,
       "移除落盘",

@@ -11,7 +11,7 @@ const GLM_CODING_URL = "https://open.bigmodel.cn/api/coding/paas/v4";
 const MINIMAX_URL = "https://api.minimaxi.com/v1";
 const MINIMAX_ALIAS_URL = "https://api.minimax.cn/v1";
 
-describe("内置服务商清单", () => {
+describe("内置供应商清单", () => {
   it("只保留 DeepSeek、智谱 GLM、智谱 GLM Coding Plan 与 MiniMax", () => {
     expect(BUILT_IN_PROVIDERS.map((provider) => provider.baseURL)).toEqual([
       DEEPSEEK_URL,
@@ -46,7 +46,7 @@ describe("接口地址归一", () => {
   });
 });
 
-describe("内置服务商匹配", () => {
+describe("内置供应商匹配", () => {
   it("按接口地址命中对应服务商，允许首尾空白与尾斜杠", () => {
     expect(builtInProviderForBaseURL(DEEPSEEK_URL)?.baseURL).toBe(DEEPSEEK_URL);
     expect(builtInProviderForBaseURL(GLM_URL)?.baseURL).toBe(GLM_URL);
@@ -56,7 +56,7 @@ describe("内置服务商匹配", () => {
     expect(builtInProviderForBaseURL(MINIMAX_URL)?.baseURL).toBe(MINIMAX_URL);
   });
 
-  it("MiniMax 的国内地址当同一供应商的别名，命中同一个内置服务商", () => {
+  it("MiniMax 的国内地址当同一供应商的别名，命中同一个内置供应商", () => {
     expect(builtInProviderForBaseURL(MINIMAX_ALIAS_URL)?.baseURL).toBe(
       MINIMAX_URL,
     );
@@ -65,7 +65,7 @@ describe("内置服务商匹配", () => {
     );
   });
 
-  it("被删服务商的地址不再命中内置服务商", () => {
+  it("被删服务商的地址不再命中内置供应商", () => {
     expect(
       builtInProviderForBaseURL("https://api.moonshot.cn/v1"),
     ).toBeUndefined();

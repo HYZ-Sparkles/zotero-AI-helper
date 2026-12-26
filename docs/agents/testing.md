@@ -6,11 +6,11 @@
 | ---- | ----------------------------- | -------------------------------------------------------- |
 | 命令 | `npm run test:unit`（vitest） | `npm run test:e2e`                                       |
 | 环境 | node，不启动 Zotero           | 隔离的 Zotero dev 实例（`.scaffold/test`），跑两阶段     |
-| 规模 | 403 用例，实测 1.9 秒         | 262 + 5 用例，实测 133 秒（阶段 A 124 秒 / 阶段 B 8 秒） |
+| 规模 | 450 用例，实测 1.8 秒         | 283 + 5 用例，实测 116 秒（阶段 A 107 秒 / 阶段 B 8 秒） |
 
 unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM，以及少量模块间集成（对话 handle 配真文件系统、请求装配配假 transport、偏好面板编辑器配探针 DOM）。e2e 管只有真 Zotero 里才成立的：Web 全局、Zotero API、原生窗口与弹层、布局与几何、真 PDF 阅读器、真系统剪贴板与真 pref。
 
-判断规则：一条断言要真 Zotero 才成立才进 e2e，否则进 unit——unit 跑一次 1.9 秒，e2e 跑一次 133 秒。
+判断规则：一条断言要真 Zotero 才成立才进 e2e，否则进 unit——unit 跑一次 1.8 秒，e2e 跑一次 116 秒。
 
 `npm start` 是开发工具（起一个带界面的 Zotero 看效果、试手感），**不是验收手段**：验收只认 `npm run test:all` 与 CI 的 `e2e` job。
 
@@ -18,13 +18,15 @@ unit 是**不启动 Zotero 的全部用例**：纯逻辑、离线构造的 DOM�
 
 ```text
 test/
-├── unit/          39 个用例文件 + harness.ts（记录请求的 transport、SSE 分块
+├── unit/          40 个用例文件 + harness.ts（记录请求的 transport、SSE 分块
 │                   构造器、默认配置与对话夹具、until）
 │                   + hostStorage.ts（内存存储后端）
-├── e2e/           37 个用例文件 + harness.ts（until、setContextPaneCollapsed）
+├── e2e/           39 个用例文件 + harness.ts（until、setContextPaneCollapsed）
 │                   + fixtures.ts（三份内联 PDF、waitForPdfJs、几何量测）
 │                   + sidebarHost.ts（离屏侧边栏根元素）
 │                   + probe.ts（产品样式表加载、探针环境对齐断言）
+│                   + modelWorkspaceProbe.ts（模型工作区探针：挂载、注入的
+│                     transport、行操作与编辑页字段查找、配置夹具）
 └── e2e-restart/   restart.test.ts + handoff.ts（阶段文件形状）
                    + readerSection.ts（重启后的 section 探针）
 
@@ -40,13 +42,13 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 
 ## 用例清单
 
-### unit（39 文件）
+### unit（40 文件）
 
 | 文件                            | 锁什么                                                                                                 |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `abort.test.ts`                 | 插件沙箱没有全局 `AbortController` 时取窗口作用域的那一个                                              |
 | `attachmentConversations`       | 一份 PDF 附件的对话 handle：改名、输入草稿标记、发送即入对话、流式中操作、回收站、零内容失败、引用回落 |
-| `builtInProviders.test.ts`      | 内置服务商只留 DeepSeek、智谱 GLM、GLM Coding Plan 与 MiniMax，按接口地址匹配、别名地址不单列          |
+| `builtInProviders.test.ts`      | 内置供应商只留 DeepSeek、智谱 GLM、GLM Coding Plan 与 MiniMax，按接口地址匹配、别名地址不单列          |
 | `checkTerms.test.ts`            | `GLOSSARY.md` 解析与禁词扫描工具本身                                                                   |
 | `conversations.test.ts`         | 新建对话、手动重命名、切换与模型记忆、移入回收站                                                       |
 | `draft.test.ts`                 | 输入草稿的值转移：文本、选中文字、图片各自独立                                                         |
@@ -55,6 +57,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `hostStorage.test.ts`           | 原子写、移动、删除、prefs 往返，以及注入失败时的行为                                                   |
 | `images.test.ts`                | 按文件头识别格式、拒绝格式的可读提示                                                                   |
 | `locale.test.ts`                | 两种语言的 `.ftl` 文件名与消息 id 集合一致                                                             |
+| `manualEffort.test.ts`          | 手动启用思考强度：编辑页字段状态，以及已选档位只按顶层 `reasoning_effort` 进入请求体                   |
 | `markdown.test.ts`              | 回答排版：段落、强调、列表、代码块、引用                                                               |
 | `modelList.test.ts`             | 模型清单分页边界与越界夹紧                                                                             |
 | `nonstreaming-models.test.ts`   | 非流式请求（标题生成与模型测试共用）的参数策略                                                         |
@@ -62,7 +65,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `persistence.test.ts`           | 发送即入对话、临时标题、终态与流式投影落盘、旧 schema 隔离                                             |
 | `priorTurns.test.ts`            | 先前轮次原样回放、断开的一轮发半截内容、每轮只带自己的材料                                             |
 | `profiles.test.ts`              | 参数合并顺序、配置与模型 CRUD、密钥保护、配置回退                                                      |
-| `profilesEditor.test.ts`        | 偏好面板编辑器：名称、未保存修改、服务商联动、自动拉取                                                 |
+| `profilesEditor.test.ts`        | 偏好面板编辑器：名称、未保存修改、内置供应商联动、自动拉取                                             |
 | `readerSection.test.ts`         | 阅读器条目面板传父条目时启用 section、按 PDF 附件 key 存对话                                           |
 | `reasoning.test.ts`             | 两类 reasoning 字段归一化、思考过程不混入正文、不回放                                                  |
 | `reasoningEffortLevels.test.ts` | 思考强度档位来源：接口元数据优先，内置表含关时补关，回落内置表，匹配不上为空，接口默认档位只进清单提示 |
@@ -83,7 +86,7 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `turnReasoningEffort.test.ts`   | 每轮提问记录所用思考强度：请求体与本轮记录同值、未设置时不发、落盘重载后仍在                           |
 | `usage.test.ts`                 | 逐 chunk 顶层 usage、状态行按真实 usage 计算                                                           |
 
-### e2e（37 文件）
+### e2e（39 文件）
 
 | 文件                         | 锁什么                                                                                                   |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -99,6 +102,8 @@ scaffold 只把 `*.test.ts` 当用例，同目录的非 `test.ts` 文件是共�
 | `inputEvents.test.ts`        | 真系统剪贴板粘贴、输入法组合序列、reduced-motion                                                         |
 | `layout-entries.test.ts`     | 输入区贴底的几何、header 加号、独立阅读器没有入口                                                        |
 | `layout.test.ts`             | 三档宽度布局、跟随、键盘行为                                                                             |
+| `manualEffort.test.ts`       | 手动启用 7 档：编辑页开关与下拉、落盘与重开回填、行内测试请求体、重新拉取时元数据接管                    |
+| `modelListSync.test.ts`      | OpenRouter / LiteLLM 清单元数据进清单提示与下拉、仅 ID 清单按模型名匹配、重新拉取作废失效选值的验证状态  |
 | `models.test.ts`             | 模型拉取与添加模型工作区                                                                                 |
 | `persistence.test.ts`        | 对话按 PDF 附件 key 落盘、损坏隔离                                                                       |
 | `prefs-flow.test.ts`         | 偏好面板供应商配置流程、模型清单搜索与分页、思考强度选择与测试作废                                       |
@@ -183,16 +188,17 @@ node 侧假 OpenAI 兼容服务由 `scripts/e2e.mjs` 的 `startAnswerServer` 起
 
 ## 真实 / 模拟的边界
 
-| 环节                  | 现状                                                                                                                                    |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP + SSE            | 真 `fetch` 打真 node 服务，服务端真发分块 SSE                                                                                           |
-| 落盘                  | 真文件系统（`.scaffold/test/data`），断言读原文                                                                                         |
-| PDF 全文提取          | 真阅读器 + 真 pdf.js，页对象经 Xray 解包                                                                                                |
-| 系统剪贴板（文字）    | 真写系统剪贴板 + 可信 Ctrl+V，由平台发出 trusted `paste`                                                                                |
-| 系统剪贴板（图片）    | **写不进去**（六种 flavor 全被丢弃）→ 真 `ClipboardEvent` + 真 `DataTransfer` + 真 `File`，只把 `clipboardData` 绑到那个 `DataTransfer` |
-| 平滑滚动              | 帧序列在本地与 CI 不一致（CI 关掉系统动画）→ 只锁向平台请求的参数                                                                       |
-| 密钥库故障 / 写盘故障 | 参数注入与 monkeypatch，用完还原                                                                                                        |
-| 真实文献 PDF          | 不进仓库；夹具是三份内联 base64                                                                                                         |
+| 环节                                                          | 现状                                                                                                                                                              |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP + SSE                                                    | 真 `fetch` 打真 node 服务，服务端真发分块 SSE                                                                                                                     |
+| 落盘                                                          | 真文件系统（`.scaffold/test/data`），断言读原文                                                                                                                   |
+| PDF 全文提取                                                  | 真阅读器 + 真 pdf.js，页对象经 Xray 解包                                                                                                                          |
+| 系统剪贴板（文字）                                            | 真写系统剪贴板 + 可信 Ctrl+V，由平台发出 trusted `paste`                                                                                                          |
+| 系统剪贴板（图片）                                            | **写不进去**（六种 flavor 全被丢弃）→ 真 `ClipboardEvent` + 真 `DataTransfer` + 真 `File`，只把 `clipboardData` 绑到那个 `DataTransfer`                           |
+| 平滑滚动                                                      | 帧序列在本地与 CI 不一致（CI 关掉系统动画）→ 只锁向平台请求的参数                                                                                                 |
+| 密钥库故障 / 写盘故障                                         | 参数注入与 monkeypatch，用完还原                                                                                                                                  |
+| 模型工作区 e2e（`models` / `manualEffort` / `modelListSync`） | DOM、点击与落盘是真的，挂的是产品 `mountModelWorkspace`；HTTP 走注入的 `Transport` 并直接断言请求体，`/models` 清单由用例给定。这是 `models.test.ts` 起的既有约定 |
+| 真实文献 PDF                                                  | 不进仓库；夹具是三份内联 base64                                                                                                                                   |
 
 为什么这么选、踩过哪些坑，见 `docs/agents/zotero-host-constraints.md`。
 
@@ -220,9 +226,9 @@ node 侧假 OpenAI 兼容服务由 `scripts/e2e.mjs` 的 `startAnswerServer` 起
 ## CI
 
 - `e2e` job 跑在 `pull_request`、push 到 `master` 与手动 `workflow_dispatch` 上，同一提交只跑一次。
-- Zotero 取最新 release，不钉补丁版本；安装后只断言主版本为 `10`（`.github/workflows/ci.yml`）。
+- Zotero 固定安装 `10.0.11`（与本地一致），不跟随最新 release；安装后断言实际版本等于 `10.0.11`（`.github/workflows/ci.yml`）。
 - 本次实际版本看 job summary 与 e2e 日志首行 `e2e: Zotero 版本 <版本>（<zotero.exe 路径>）`；本地 `npm run test:e2e` 打同一行，版本读自本机 `application.ini`。
-- 本地版本落后于 CI 时，先升级本地 Zotero 再比对。
+- 升级本地 Zotero 时同步改 `.github/workflows/ci.yml` 的 `ZOTERO_VERSION` 与本节版本号，并在 PR 里写明实测结果。
 
 ## 看结果
 

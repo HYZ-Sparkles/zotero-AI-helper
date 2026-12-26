@@ -107,12 +107,21 @@ const GENERATION_PARAM_HINTS = [
   /top_p/i,
   /max_tokens/i,
   /max_completion_tokens/i,
+  /reasoning[._\s-]?effort/i,
+];
+
+/** 明确的档位不支持提示：invalid / unsupported 与 effort 出现在同一句里。 */
+const EFFORT_LEVEL_HINTS = [
+  /(invalid|unsupported|unrecognized|unknown|not supported)[^.]{0,40}effort/i,
+  /effort[^.]{0,40}(invalid|unsupported|not supported)/i,
 ];
 
 /**
- * 4xx 且错误信息点到生成参数名（temperature / top_p / max_tokens / max_completion_tokens）：
- * 只在模型测试反馈里指出「编辑这个模型」，不删参、不自动重试。
- * 只认参数名，避免 `invalid parameter: messages` 这类请求体错误也被当成生成参数问题；
+ * 4xx 且错误信息点到生成参数名（temperature / top_p / max_tokens / max_completion_tokens）
+ * 或思考强度（参数名、明确的档位不支持提示）：在模型测试反馈里给出纠偏提示，
+ * 不删参、不自动重试。
+ * 只认参数名与明确提示，避免 `invalid parameter: messages` 这类请求体错误也被当成
+ * 参数问题；`reasoning_content` 属于响应内容字段，不在其中。
  * 密钥、地址与上下文窗口超限同样不属于这一类。
  */
 export function isParameterRejection(
@@ -126,7 +135,9 @@ export function isParameterRejection(
   if (!text) {
     return false;
   }
-  return GENERATION_PARAM_HINTS.some((hint) => hint.test(text));
+  return [...GENERATION_PARAM_HINTS, ...EFFORT_LEVEL_HINTS].some((hint) =>
+    hint.test(text),
+  );
 }
 
 export function isAbortError(error: unknown): boolean {

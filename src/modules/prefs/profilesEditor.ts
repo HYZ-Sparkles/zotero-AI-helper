@@ -82,14 +82,14 @@ function invalid(target: HTMLElement): void {
 
 /**
  * 供应商配置表单的未保存修改：`kind === "new"` 时只存在于内存，首个通过校验的保存才落盘。
- * 名称只有用户手动改过（`nameTouched`）才不被内置服务商覆盖；地址改动由 `addressEdited` 同步内置服务商。
+ * 名称只有用户手动改过（`nameTouched`）才不被内置供应商覆盖；地址改动由 `addressEdited` 同步内置供应商。
  */
 export interface UnsavedProfileEdit {
   kind: "new" | "edit";
   name: string;
   nameTouched: boolean;
   baseURL: string;
-  /** 当前地址对应的内置服务商根地址；空串表示自定义。 */
+  /** 当前地址对应的内置供应商根地址；空串表示自定义。 */
   builtInProviderBaseURL: string;
   /** 仅在更换密钥时承载输入；编辑态留空表示保留旧密钥。 */
   apiKey: string;
@@ -179,7 +179,7 @@ export function applyBuiltInProvider(
   };
 }
 
-/** 手改地址后内置服务商标记跟随实际地址：恰好匹配某个内置服务商就选它，否则为自定义。 */
+/** 手改地址后内置供应商标记跟随实际地址：恰好匹配某个内置供应商就选它，否则为自定义。 */
 export function addressEdited(
   edit: UnsavedProfileEdit,
   baseURL: string,

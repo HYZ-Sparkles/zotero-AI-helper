@@ -1,3 +1,6 @@
+import { createIcon } from "../ui/icons";
+import type { IconName } from "../ui/icons";
+
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
 export function htmlElement<K extends keyof HTMLElementTagNameMap>(
@@ -23,6 +26,33 @@ export function actionButton(
   const button = htmlElement(doc, "button", className);
   button.type = "button";
   button.textContent = labelText;
+  return button;
+}
+
+export interface IconButtonOptions {
+  icon: IconName;
+  /** 悬停提示，与无障碍标签分开给：按钮只看图标时，两者可以不同。 */
+  title: string;
+  label: string;
+  className?: string;
+  filled?: boolean;
+}
+
+export function iconButton(
+  doc: Document,
+  options: IconButtonOptions,
+): HTMLButtonElement {
+  const button = htmlElement(
+    doc,
+    "button",
+    options.className ? `zah-icon-btn ${options.className}` : "zah-icon-btn",
+  );
+  button.type = "button";
+  button.title = options.title;
+  button.setAttribute("aria-label", options.label);
+  button.append(
+    createIcon(doc, options.icon, { size: 15, filled: options.filled }),
+  );
   return button;
 }
 

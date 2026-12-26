@@ -11,6 +11,7 @@ import type { ProfilesDocument } from "../../src/modules/profiles/schema";
 import {
   SavedRevisions,
   savedConfigFingerprint,
+  staleModelIds,
 } from "../../src/modules/prefs/savedConfig";
 
 function documentWithProfile(): {
@@ -86,108 +87,239 @@ describe("保存修订号", () => {
 });
 
 describe("已保存配置指纹", () => {
-  it("影响请求的值变化会换指纹，改名与显示名不算", () => {
-    const { document, profileId, modelId } = documentWithProfile();
-    const base = savedConfigFingerprint(document, profileId);
-    expect(base).not.toBe("");
+  const fingerprintOf = (
+    document: ProfilesDocument,
+    profileId: string,
+    modelId: string,
+  ) => savedConfigFingerprint(document, profileId, modelId);
 
-    const renamed = {
-      ...document,
-      profiles: [{ ...document.profiles[0], name: "改过的名称" }],
-    };
-    expect(
-      savedConfigFingerprint(renamed, profileId),
-      "改名不该让验证状态失效",
-    ).toBe(base);
-
-    const displayRenamed = {
-      ...document,
-      models: {
-        [profileId]: document.models[profileId].map((model) =>
-          model.id === modelId ? { ...model, displayName: "显示名" } : model,
-        ),
-      },
-    };
-    expect(
-      savedConfigFingerprint(displayRenamed, profileId),
-      "改显示名不该让验证状态失效",
-    ).toBe(base);
-
-    const addressChanged = {
-      ...document,
-      profiles: [
-        { ...document.profiles[0], baseURL: "https://api.example.com/v2" },
-      ],
-    };
-    expect(
-      savedConfigFingerprint(addressChanged, profileId),
-      "改接口地址后验证状态没有失效",
-    ).not.toBe(base);
-
-    const keyChanged = {
-      ...document,
-      profiles: [{ ...document.profiles[0], keyCipher: "oskv1:cipher-b" }],
-    };
-    expect(
-      savedConfigFingerprint(keyChanged, profileId),
-      "换密钥后验证状态没有失效",
-    ).not.toBe(base);
-
-    const generationChanged = {
-      ...document,
-      models: {
-        [profileId]: document.models[profileId].map((model) =>
-          model.id === modelId
-            ? { ...model, generationParams: { temperature: 0.7, top_p: 1 } }
-            : model,
-        ),
-      },
-    };
-    expect(
-      savedConfigFingerprint(generationChanged, profileId),
-      "改默认模型的生成参数后验证状态没有失效",
-    ).not.toBe(base);
-
-    const otherModelChanged = {
-      ...generationChanged,
-      models: {
-        [profileId]: generationChanged.models[profileId].map((model) =>
-          model.id === modelId ? { ...model, generationParams: {} } : model,
-        ),
-      },
-    };
-    expect(
-      savedConfigFingerprint(otherModelChanged, profileId),
-      "生成参数回到未启用后验证状态没有失效",
-    ).toBe(base);
-
-    const reasoningChanged = {
-      ...document,
-      models: {
-        [profileId]: document.models[profileId].map((model) =>
-          model.id === modelId ? { ...model, reasoningEffort: "high" } : model,
-        ),
-      },
-    };
-    expect(
-      savedConfigFingerprint(reasoningChanged, profileId),
-      "改默认模型的思考强度后验证状态没有失效",
-    ).not.toBe(base);
+  const withModel = (
+    document: ProfilesDocument,
+    profileId: string,
+    modelId: string,
+    patch: Partial<ReturnType<typeof createModel>>,
+  ): ProfilesDocument => ({
+    ...document,
+    models: {
+      ...document.models,
+      [profileId]: document.models[profileId].map((model) =>
+        model.id === modelId ? { ...model, ...patch } : model,
+      ),
+    },
   });
 
-  it("切换默认模型会换指纹，配置不存在时为空指纹", () => {
-    const { document, profileId } = documentWithProfile();
-    const base = savedConfigFingerprint(document, profileId);
+  const withProfile = (
+    document: ProfilesDocument,
+    patch: { name?: string; baseURL?: string; keyCipher?: string },
+  ): ProfilesDocument => ({
+    ...document,
+    profiles: [{ ...document.profiles[0], ...patch }],
+  });
+
+  it("改接口地址、密钥密文、接口模型名、思考强度或生成参数都会换指纹", () => {
+    const { document, profileId, modelId } = documentWithProfile();
+    const base = fingerprintOf(document, profileId, modelId);
+    expect(base, "有模型时不该是空指纹").not.toBe("");
+
+    const changes: Array<[string, ProfilesDocument]> = [
+      [
+        "改接口地址",
+        withProfile(document, { baseURL: "https://api.example.com/v2" }),
+      ],
+      ["换密钥", withProfile(document, { keyCipher: "oskv1:cipher-b" })],
+      [
+        "改接口模型名",
+        withModel(document, profileId, modelId, { modelName: "renamed-model" }),
+      ],
+      [
+        "改思考强度",
+        withModel(document, profileId, modelId, { reasoningEffort: "high" }),
+      ],
+      [
+        "改生成参数",
+        withModel(document, profileId, modelId, {
+          generationParams: { temperature: 0.7, top_p: 1 },
+        }),
+      ],
+    ];
+    for (const [what, changed] of changes) {
+      expect(
+        fingerprintOf(changed, profileId, modelId),
+        `${what}后指纹没有变化`,
+      ).not.toBe(base);
+    }
+  });
+
+  it("显示名、配置名、上下文窗口、能力开关与切换默认模型都不改指纹", () => {
+    const { document, profileId, modelId } = documentWithProfile();
+    const base = fingerprintOf(document, profileId, modelId);
+
     const second = createModel({ modelName: "second-model" });
     const switched = setDefaultModel(
       upsertModel(document, profileId, second),
       profileId,
       second.id,
     );
+    const kept: Array<[string, ProfilesDocument]> = [
+      ["改配置名", withProfile(document, { name: "改过的名称" })],
+      [
+        "改显示名",
+        withModel(document, profileId, modelId, { displayName: "显示名" }),
+      ],
+      [
+        "改上下文窗口",
+        withModel(document, profileId, modelId, { contextWindow: 64000 }),
+      ],
+      [
+        "改能力开关",
+        withModel(document, profileId, modelId, {
+          multimodal: true,
+          showReasoning: false,
+        }),
+      ],
+      ["切换默认模型", switched],
+    ];
+    for (const [what, changed] of kept) {
+      expect(
+        fingerprintOf(changed, profileId, modelId),
+        `${what}换了指纹`,
+      ).toBe(base);
+    }
     expect(
-      savedConfigFingerprint(switched, profileId),
-      "换默认模型后验证状态没有失效",
+      fingerprintOf(switched, profileId, second.id),
+      "同一配置下另一个模型的指纹被牵连",
+    ).toBe(
+      fingerprintOf(
+        upsertModel(document, profileId, second),
+        profileId,
+        second.id,
+      ),
+    );
+  });
+
+  it("接口地址按归一语义比较：尾斜杠不算变化，大小写算", () => {
+    const { document, profileId, modelId } = documentWithProfile();
+    const base = fingerprintOf(document, profileId, modelId);
+    expect(
+      fingerprintOf(
+        withProfile(document, { baseURL: "https://api.example.com/v1/" }),
+        profileId,
+        modelId,
+      ),
+      "尾斜杠换了指纹",
+    ).toBe(base);
+    expect(
+      fingerprintOf(
+        withProfile(document, { baseURL: " https://api.example.com/v1 " }),
+        profileId,
+        modelId,
+      ),
+      "首尾空白换了指纹",
+    ).toBe(base);
+    expect(
+      fingerprintOf(
+        withProfile(document, { baseURL: "https://API.example.com/v1" }),
+        profileId,
+        modelId,
+      ),
+      "地址大小写没有被当成变化",
     ).not.toBe(base);
-    expect(savedConfigFingerprint(document, "profile-missing")).toBe("");
+  });
+
+  it("配置或模型不存在时为空指纹", () => {
+    const { document, profileId, modelId } = documentWithProfile();
+    expect(fingerprintOf(document, "profile-missing", modelId)).toBe("");
+    expect(fingerprintOf(document, profileId, "model-missing")).toBe("");
+  });
+});
+
+describe("逐模型验证记录的作废规则", () => {
+  const recordedOf = (entries: Array<[string, string]>) =>
+    new Map(
+      entries.map(([modelId, fingerprint]) => [modelId, { fingerprint }]),
+    );
+
+  function twoModels() {
+    const profile = createProfile({
+      name: "主配置",
+      baseURL: "https://api.example.com/v1",
+      keyCipher: "oskv1:cipher-a",
+    });
+    let document = upsertProfile(emptyProfilesDocument(), profile);
+    const first = createModel({ modelName: "first-model" });
+    const second = createModel({ modelName: "second-model" });
+    document = upsertModel(document, profile.id, first);
+    document = upsertModel(document, profile.id, second);
+    document = setDefaultModel(document, profile.id, first.id);
+    const recorded = recordedOf([
+      [first.id, savedConfigFingerprint(document, profile.id, first.id)],
+      [second.id, savedConfigFingerprint(document, profile.id, second.id)],
+    ]);
+    return { document, profile, first, second, recorded };
+  }
+
+  it("改单模型的思考强度只作废该模型", () => {
+    const { document, profile, first, second, recorded } = twoModels();
+    const changed = {
+      ...document,
+      models: {
+        [profile.id]: document.models[profile.id].map((model) =>
+          model.id === second.id
+            ? { ...model, reasoningEffort: "high" }
+            : model,
+        ),
+      },
+    };
+    expect(staleModelIds(changed, profile.id, recorded)).toEqual([second.id]);
+    expect(
+      staleModelIds(document, profile.id, recorded),
+      "没改动的文档也有作废模型",
+    ).toEqual([]);
+    expect(
+      staleModelIds(
+        { ...document, profiles: [{ ...profile, name: "改过的名称" }] },
+        profile.id,
+        recorded,
+      ),
+      "改配置名作废了模型",
+    ).toEqual([]);
+  });
+
+  it("改供应商配置的接口地址或密钥作废该配置下全部模型", () => {
+    const { document, profile, first, second, recorded } = twoModels();
+    for (const patch of [
+      { baseURL: "https://api.example.com/v2" },
+      { keyCipher: "oskv1:cipher-b" },
+    ]) {
+      const changed = {
+        ...document,
+        profiles: [{ ...profile, ...patch }],
+      };
+      expect(
+        staleModelIds(changed, profile.id, recorded).sort(),
+        JSON.stringify(patch),
+      ).toEqual([first.id, second.id].sort());
+    }
+  });
+
+  it("模型被移除后它的记录失效，切默认模型不作废任何模型", () => {
+    const { document, profile, second, recorded } = twoModels();
+    const removed = {
+      ...document,
+      models: {
+        [profile.id]: document.models[profile.id].filter(
+          (model) => model.id !== second.id,
+        ),
+      },
+    };
+    expect(staleModelIds(removed, profile.id, recorded)).toEqual([second.id]);
+    expect(
+      staleModelIds(
+        setDefaultModel(document, profile.id, second.id),
+        profile.id,
+        recorded,
+      ),
+      "切换默认模型作废了模型",
+    ).toEqual([]);
   });
 });

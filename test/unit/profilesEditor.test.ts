@@ -95,22 +95,22 @@ describe("S2-7.1 编辑的未保存修改与脏判定", () => {
   });
 });
 
-describe("S2-7.1 内置服务商与地址联动", () => {
-  it("选内置服务商填地址；名称未被手动改过时一并填名称", () => {
+describe("S2-7.1 内置供应商与地址联动", () => {
+  it("选内置供应商填地址；名称未被手动改过时一并填名称", () => {
     const edit = applyBuiltInProvider(newProfileEdit(), DEEPSEEK);
     expect(edit.baseURL).toBe(DEEPSEEK_URL);
     expect(edit.name).toBe(DEEPSEEK.suggestedName);
     expect(edit.builtInProviderBaseURL).toBe(DEEPSEEK_URL);
   });
 
-  it("名称已被手动改过时内置服务商不覆盖名称", () => {
+  it("名称已被手动改过时内置供应商不覆盖名称", () => {
     const touched = newEdit({ name: "我的接口", nameTouched: true });
     const edit = applyBuiltInProvider(touched, DEEPSEEK);
     expect(edit.name).toBe("我的接口");
     expect(edit.baseURL).toBe(DEEPSEEK_URL);
   });
 
-  it("手改地址自动切自定义并清掉内置服务商标记", () => {
+  it("手改地址自动切自定义并清掉内置供应商标记", () => {
     const edit = applyBuiltInProvider(newProfileEdit(), DEEPSEEK);
     expect(edit.builtInProviderBaseURL).toBe(DEEPSEEK_URL);
     const edited = addressEdited(edit, "https://proxy.example.com/v1");
@@ -119,7 +119,7 @@ describe("S2-7.1 内置服务商与地址联动", () => {
     expect(edited.name).toBe(DEEPSEEK.suggestedName);
   });
 
-  it("手改地址恰好匹配另一个内置服务商（允许尾斜杠）时，标记跟随而地址保留原文", () => {
+  it("手改地址恰好匹配另一个内置供应商（允许尾斜杠）时，标记跟随而地址保留原文", () => {
     const edit = applyBuiltInProvider(newProfileEdit(), DEEPSEEK);
     const edited = addressEdited(edit, `${GLM_CODING.baseURL}/`);
     expect(edited.baseURL).toBe(`${GLM_CODING.baseURL}/`);
