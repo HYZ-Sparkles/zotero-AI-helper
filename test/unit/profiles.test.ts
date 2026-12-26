@@ -39,6 +39,7 @@ import {
   redact,
 } from "../../src/modules/pipeline/errors";
 import { buildRequestBody } from "../../src/modules/pipeline/requestBuilder";
+import { STANDARD_REASONING_LEVELS } from "../../src/modules/prefs/reasoningLevels";
 import { installHostStorage } from "../../src/modules/storage/hostStorage";
 import { writeJSONFileAtomic } from "../../src/modules/storage/file";
 import { profilesPath, readProfiles } from "../../src/modules/profiles/store";
@@ -361,6 +362,104 @@ describe("S2-7.1 模型字段与配置版本", () => {
     expect(cleaned.reasoningLevels).toEqual(["low"]);
     expect(outside).not.toHaveProperty("reasoningEffort");
     expect(outside.reasoningLevels).toEqual(["low", "high"]);
+  });
+
+  it("读盘保留手动启用标记，并把档位强制为标准 7 档", () => {
+    const normalized = normalizeProfilesDocument({
+      schemaVersion: PROFILES_SCHEMA_VERSION,
+      profiles: [defaultProfile],
+      models: {
+        [defaultProfile.id]: [
+          {
+            ...defaultModel,
+            manualReasoningEffort: true,
+            reasoningEffort: "xhigh",
+            reasoningLevels: ["low", "high"],
+          },
+          {
+            ...defaultModel,
+            id: "model-reordered",
+            manualReasoningEffort: true,
+            reasoningLevels: [
+              "max",
+              "xhigh",
+              "high",
+              "medium",
+              "low",
+              "minimal",
+              "none",
+            ],
+          },
+          {
+            ...defaultModel,
+            id: "model-no-levels",
+            manualReasoningEffort: true,
+          },
+        ],
+      },
+    });
+
+    const [stale, reordered, noLevels] = modelsOf(
+      normalized,
+      defaultProfile.id,
+    );
+    expect(stale.manualReasoningEffort).toBe(true);
+    expect(stale.reasoningLevels).toEqual(STANDARD_REASONING_LEVELS);
+    expect(stale.reasoningEffort).toBe("xhigh");
+    expect(reordered.reasoningLevels).toEqual(STANDARD_REASONING_LEVELS);
+    expect(noLevels.manualReasoningEffort).toBe(true);
+    expect(noLevels.reasoningLevels).toEqual(STANDARD_REASONING_LEVELS);
+    expect(noLevels).not.toHaveProperty("reasoningEffort");
+  });
+
+  it("手动启用的模型选了标准档位之外的强度时被清掉，标记仍保留", () => {
+    const normalized = normalizeProfilesDocument({
+      schemaVersion: PROFILES_SCHEMA_VERSION,
+      profiles: [defaultProfile],
+      models: {
+        [defaultProfile.id]: [
+          {
+            ...defaultModel,
+            manualReasoningEffort: true,
+            reasoningEffort: "ultra",
+          },
+        ],
+      },
+    });
+
+    const [model] = modelsOf(normalized, defaultProfile.id);
+    expect(model).not.toHaveProperty("reasoningEffort");
+    expect(model.manualReasoningEffort).toBe(true);
+  });
+
+  it("手动启用标记不为 true 时档位与选值照旧清洗，也不写回标记", () => {
+    const normalized = normalizeProfilesDocument({
+      schemaVersion: PROFILES_SCHEMA_VERSION,
+      profiles: [defaultProfile],
+      models: {
+        [defaultProfile.id]: [
+          {
+            ...defaultModel,
+            manualReasoningEffort: false,
+            reasoningEffort: "high",
+            reasoningLevels: ["low", "high"],
+          },
+          {
+            ...defaultModel,
+            id: "model-absent",
+            reasoningEffort: "high",
+            reasoningLevels: ["low", "high"],
+          },
+        ],
+      },
+    });
+
+    const [off, absent] = modelsOf(normalized, defaultProfile.id);
+    expect(off.reasoningLevels).toEqual(["low", "high"]);
+    expect(off.reasoningEffort).toBe("high");
+    expect(off).not.toHaveProperty("manualReasoningEffort");
+    expect(absent.reasoningLevels).toEqual(["low", "high"]);
+    expect(absent).not.toHaveProperty("manualReasoningEffort");
   });
 
   it("配置 schema 版本为 3", () => {

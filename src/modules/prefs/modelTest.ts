@@ -16,7 +16,10 @@ import {
   modelsOf,
   upsertModel,
 } from "../profiles/schema";
-import { reasoningLevelsFor } from "./reasoningLevels";
+import {
+  reasoningLevelsFor,
+  STANDARD_REASONING_LEVELS,
+} from "./reasoningLevels";
 
 export const MODEL_TEST_GUIDANCE =
   "尚未配置模型：请先新建供应商配置、填写接口地址与密钥，保存后添加模型";
@@ -49,16 +52,6 @@ function parseEffortMetadata(
     legacyEffort(raw.effort) ?? openRouterEffort(raw) ?? liteLLMEffort(raw)
   );
 }
-
-const STANDARD_EFFORT_LEVELS = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
 
 function nonEmptyStrings(value: unknown): string[] {
   return Array.isArray(value)
@@ -109,7 +102,7 @@ function openRouterEffort(
     return undefined;
   }
   const declared = nonEmptyStrings(reasoning.supported_efforts);
-  const offered = declared.length ? declared : STANDARD_EFFORT_LEVELS;
+  const offered = declared.length ? declared : [...STANDARD_REASONING_LEVELS];
   const levels =
     reasoning.mandatory === true
       ? offered.filter((level) => level !== "none")
@@ -260,10 +253,16 @@ export function syncAddedModelReasoning(
     );
     const effortInvalid =
       !!model.reasoningEffort && !levels.includes(model.reasoningEffort);
-    if (sameLevels(model.reasoningLevels, levels) && !effortInvalid) {
+    const manualCleared = model.manualReasoningEffort === true;
+    if (
+      sameLevels(model.reasoningLevels, levels) &&
+      !effortInvalid &&
+      !manualCleared
+    ) {
       continue;
     }
     const updated: Model = { ...model, reasoningLevels: levels };
+    delete updated.manualReasoningEffort;
     if (effortInvalid) {
       delete updated.reasoningEffort;
       clearedEffort.push(model.id);

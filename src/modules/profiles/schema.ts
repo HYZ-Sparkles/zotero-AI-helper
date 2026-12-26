@@ -1,3 +1,5 @@
+import { STANDARD_REASONING_LEVELS } from "../prefs/reasoningLevels";
+
 /** 归属于单个模型的生成参数：只有出现且为有限数值的键才进入请求体。 */
 export interface GenerationParams {
   temperature?: number;
@@ -32,6 +34,8 @@ export interface Model {
   showReasoning: boolean;
   reasoningEffort?: string;
   reasoningLevels: string[];
+  /** 自动识别无档位时由用户手动启用：档位固定为标准 7 档。 */
+  manualReasoningEffort?: boolean;
   /** 缺省表示三项都不发送：新添加的模型没有预填推荐值。 */
   generationParams?: GenerationParams;
   isDefault: boolean;
@@ -272,11 +276,14 @@ function sanitizeModel(value: Model): Model | null {
   if (typeof value.modelName !== "string") {
     return null;
   }
-  const reasoningLevels = Array.isArray(value.reasoningLevels)
-    ? value.reasoningLevels.filter(
-        (level): level is string => typeof level === "string" && !!level,
-      )
-    : [];
+  const manualReasoningEffort = value.manualReasoningEffort === true;
+  const reasoningLevels = manualReasoningEffort
+    ? [...STANDARD_REASONING_LEVELS]
+    : Array.isArray(value.reasoningLevels)
+      ? value.reasoningLevels.filter(
+          (level): level is string => typeof level === "string" && !!level,
+        )
+      : [];
   const model: Model = {
     id: value.id,
     modelName: value.modelName,
@@ -285,6 +292,9 @@ function sanitizeModel(value: Model): Model | null {
     reasoningLevels,
     isDefault: value.isDefault === true,
   };
+  if (manualReasoningEffort) {
+    model.manualReasoningEffort = true;
+  }
   if (typeof value.displayName === "string" && value.displayName) {
     model.displayName = value.displayName;
   }

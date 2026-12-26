@@ -2,16 +2,16 @@ import { builtInProviderForBaseURL } from "./builtInProviders";
 
 interface ReasoningLevelRule {
   baseURL: string;
-  models: Array<{ pattern: RegExp; levels: string[] }>;
+  models: Array<{ pattern: RegExp; levels: readonly string[] }>;
 }
 
 interface ModelNameRule {
   pattern: RegExp;
-  levels: string[];
+  levels: readonly string[];
 }
 
-const DEEPSEEK_LEVELS = ["none", "low", "high", "max"];
-const GLM_SEVEN_LEVELS = [
+/** 标准 7 档全集：档位不限的接口与手动启用思考强度时共用。 */
+export const STANDARD_REASONING_LEVELS: readonly string[] = [
   "none",
   "minimal",
   "low",
@@ -20,6 +20,8 @@ const GLM_SEVEN_LEVELS = [
   "xhigh",
   "max",
 ];
+
+const DEEPSEEK_LEVELS = ["none", "low", "high", "max"];
 const GLM_THREE_LEVELS = ["max", "high", "low"];
 const MINIMAX_FIVE_LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const GPT6_ASTRA_LEVELS = ["low", "medium", "high", "xhigh"];
@@ -40,7 +42,7 @@ const BUILT_IN_REASONING_LEVELS: readonly ReasoningLevelRule[] = [
   {
     baseURL: "https://open.bigmodel.cn/api/paas/v4",
     models: [
-      { pattern: /^glm-5\.2$/i, levels: GLM_SEVEN_LEVELS },
+      { pattern: /^glm-5\.2$/i, levels: STANDARD_REASONING_LEVELS },
       { pattern: /^glm-5\.3$/i, levels: GLM_THREE_LEVELS },
       { pattern: /^glm-5\.3-flash$/i, levels: GLM_THREE_LEVELS },
       { pattern: /^glm-5\.3-flashx$/i, levels: GLM_THREE_LEVELS },
@@ -74,7 +76,7 @@ const BUILT_IN_REASONING_LEVELS: readonly ReasoningLevelRule[] = [
 const MODEL_NAME_REASONING_LEVELS: readonly ModelNameRule[] = [
   { pattern: /^deepseek-flash$/i, levels: DEEPSEEK_LEVELS },
   { pattern: /^deepseek-v4-pro$/i, levels: DEEPSEEK_LEVELS },
-  { pattern: /^glm-5\.2$/i, levels: GLM_SEVEN_LEVELS },
+  { pattern: /^glm-5\.2$/i, levels: STANDARD_REASONING_LEVELS },
   { pattern: /^glm-5\.3$/i, levels: GLM_THREE_LEVELS },
   { pattern: /^glm-5\.3-flash$/i, levels: GLM_THREE_LEVELS },
   { pattern: /^glm-5\.3-flashx$/i, levels: GLM_THREE_LEVELS },
@@ -99,6 +101,34 @@ const MODEL_NAME_SUFFIXES: readonly RegExp[] = [
   /-\d{4}-\d{2}-\d{2}$/,
   /-\d{4}$/,
 ];
+
+export interface ReasoningFieldState {
+  /** 是否展示「手动启用思考强度」开关：自动识别无档位或已手动启用。 */
+  manual: boolean;
+  /** 开关是否勾选。 */
+  checked: boolean;
+  /** 是否展示档位下拉：勾选了手动启用就不再有自动识别的下拉。 */
+  showSelect: boolean;
+  /** 下拉的档位集合：手动启用固定为标准 7 档。 */
+  levels: string[];
+}
+
+/** 编辑页思考强度字段的呈现：自动识别无档位时改由手动开关接管。 */
+export function reasoningFieldState(model: {
+  manualReasoningEffort?: boolean;
+  reasoningLevels: string[];
+}): ReasoningFieldState {
+  const checked = model.manualReasoningEffort === true;
+  const manual = checked || model.reasoningLevels.length === 0;
+  return {
+    manual,
+    checked,
+    showSelect: !manual || checked,
+    levels: manual
+      ? [...STANDARD_REASONING_LEVELS]
+      : [...model.reasoningLevels],
+  };
+}
 
 export function reasoningLevelsFor(
   baseURL: string,

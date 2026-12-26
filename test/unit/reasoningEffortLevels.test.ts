@@ -16,6 +16,7 @@ import {
   upsertModel,
   upsertProfile,
 } from "../../src/modules/profiles/schema";
+import { STANDARD_REASONING_LEVELS } from "../../src/modules/prefs/reasoningLevels";
 
 const DEEPSEEK_URL = "https://api.deepseek.com/v1";
 const GLM_URL = "https://open.bigmodel.cn/api/paas/v4";
@@ -504,12 +505,15 @@ describe("思考强度：补 none 的内置与自定义分界", () => {
 describe("思考强度：重新拉取同步已添加的模型", () => {
   const RELAY_URL = "https://relay.example.test/v1";
 
-  function seeded(levels: string[], effort?: string) {
+  function seeded(levels: string[], effort?: string, manual?: boolean) {
     const profile = createProfile({ name: "同步测试", baseURL: RELAY_URL });
     const model = createModel({ modelName: "glm-5.4", multimodal: false });
     model.reasoningLevels = levels;
     if (effort) {
       model.reasoningEffort = effort;
+    }
+    if (manual) {
+      model.manualReasoningEffort = true;
     }
     let document = upsertProfile(emptyProfilesDocument(), profile);
     document = upsertModel(document, profile.id, model);
@@ -567,6 +571,94 @@ describe("思考强度：重新拉取同步已添加的模型", () => {
       expect(result.clearedEffort).toEqual([]);
       expect(result.document).toBe(document);
     }
+  });
+
+  it("重新拉取仅返回 ID 时，手动启用的标记、7 档与选值原样保留", () => {
+    const { document, profile } = seeded(
+      [...STANDARD_REASONING_LEVELS],
+      "xhigh",
+      true,
+    );
+    const entries = parseModelList(listOf([{ id: "glm-5.4" }]));
+
+    const result = syncAddedModelReasoning(document, profile.id, entries);
+
+    expect(result.changed).toBe(false);
+    expect(result.clearedEffort).toEqual([]);
+    expect(result.document).toBe(document);
+    const [kept] = modelsOf(result.document, profile.id);
+    expect(kept.manualReasoningEffort).toBe(true);
+    expect(kept.reasoningLevels).toEqual([...STANDARD_REASONING_LEVELS]);
+    expect(kept.reasoningEffort).toBe("xhigh");
+  });
+
+  it("清单条目带推理元数据时接管手动启用的模型，并清掉手动启用标记", () => {
+    const { document, profile, model } = seeded(
+      [...STANDARD_REASONING_LEVELS],
+      "high",
+      true,
+    );
+    const entries = parseModelList(
+      listOf([
+        { id: "glm-5.4", effort: { supported_levels: ["low", "high"] } },
+      ]),
+    );
+
+    const result = syncAddedModelReasoning(document, profile.id, entries);
+
+    expect(result.changed).toBe(true);
+    expect(result.clearedEffort).toEqual([]);
+    const [synced] = modelsOf(result.document, profile.id);
+    expect(synced.id).toBe(model.id);
+    expect(synced.reasoningLevels).toEqual(["low", "high"]);
+    expect(synced.reasoningEffort).toBe("high");
+    expect(synced).not.toHaveProperty("manualReasoningEffort");
+  });
+
+  it("接管后原选值不在元数据档位里时回退未设置并回报模型", () => {
+    const { document, profile, model } = seeded(
+      [...STANDARD_REASONING_LEVELS],
+      "xhigh",
+      true,
+    );
+    const entries = parseModelList(
+      listOf([
+        { id: "glm-5.4", effort: { supported_levels: ["low", "high"] } },
+      ]),
+    );
+
+    const result = syncAddedModelReasoning(document, profile.id, entries);
+
+    expect(result.changed).toBe(true);
+    expect(result.clearedEffort).toEqual([model.id]);
+    const [synced] = modelsOf(result.document, profile.id);
+    expect(synced.reasoningLevels).toEqual(["low", "high"]);
+    expect(synced.reasoningEffort).toBeUndefined();
+    expect(synced).not.toHaveProperty("manualReasoningEffort");
+  });
+
+  it("元数据档位与标准 7 档完全一致时也清掉手动启用标记", () => {
+    const { document, profile } = seeded(
+      [...STANDARD_REASONING_LEVELS],
+      undefined,
+      true,
+    );
+    const entries = parseModelList(
+      listOf([
+        {
+          id: "glm-5.4",
+          supported_parameters: ["reasoning"],
+          reasoning: { mandatory: false },
+        },
+      ]),
+    );
+
+    const result = syncAddedModelReasoning(document, profile.id, entries);
+
+    expect(result.changed).toBe(true);
+    const [synced] = modelsOf(result.document, profile.id);
+    expect(synced.reasoningLevels).toEqual([...STANDARD_REASONING_LEVELS]);
+    expect(synced).not.toHaveProperty("manualReasoningEffort");
   });
 
   it("档位与选值都没变时不产生新文档", () => {

@@ -52,6 +52,10 @@ import {
 } from "./modelList";
 import { openPrefsDialog } from "./dialog";
 import {
+  reasoningFieldState,
+  STANDARD_REASONING_LEVELS,
+} from "./reasoningLevels";
+import {
   actionButton,
   checkbox,
   field,
@@ -136,6 +140,7 @@ interface UnsavedModelEdit {
   multimodal: boolean;
   showReasoning: boolean;
   reasoningEffort: string;
+  manualReasoningEffort: boolean;
   generation: UnsavedGenerationParamsEdit;
 }
 
@@ -321,7 +326,13 @@ export function mountModelWorkspace(
   const detailToggleRow = htmlElement(doc, "div", "zah-pref-actions");
   detailToggleRow.append(detailMultimodal.wrapper, detailShowReasoning.wrapper);
   const detailReasoningSelect = htmlElement(doc, "select", "zah-pref-select");
-  const detailReasoningField = field(doc, "思考强度", detailReasoningSelect);
+  const detailReasoningLabel = htmlElement(doc, "label", "zah-pref-label");
+  const detailReasoningLabelText = htmlElement(doc, "span");
+  detailReasoningLabelText.textContent = "思考强度";
+  detailReasoningLabel.append(detailReasoningLabelText, detailReasoningSelect);
+  const detailManualEffort = checkbox(doc, "手动启用思考强度");
+  const detailReasoningField = htmlElement(doc, "div", "zah-pref-field");
+  detailReasoningField.append(detailReasoningLabel);
   const detailGenField = htmlElement(
     doc,
     "div",
@@ -1053,6 +1064,7 @@ export function mountModelWorkspace(
       detail.contextWindow.trim() !== savedContext ||
       detail.multimodal !== model.multimodal ||
       detail.showReasoning !== model.showReasoning ||
+      detail.manualReasoningEffort !== (model.manualReasoningEffort === true) ||
       detail.reasoningEffort !== (model.reasoningEffort ?? "") ||
       generationEditIsDirty(detail.generation, model.generationParams)
     );
@@ -1073,24 +1085,31 @@ export function mountModelWorkspace(
       : "";
   };
 
-  const fillReasoningSelect = (levels: string[], selected: string) => {
+  const fillReasoningField = (model: Model, selected: string) => {
+    const state = reasoningFieldState(model);
+    if (state.manual) {
+      detailReasoningField.append(detailManualEffort.wrapper);
+    } else {
+      detailManualEffort.wrapper.remove();
+    }
+    detailManualEffort.input.checked = state.checked;
     const unset = htmlElement(doc, "option");
     unset.value = "";
     unset.textContent = "未设置（按接口默认）";
     detailReasoningSelect.replaceChildren(
       unset,
-      ...levels.map((level) => {
+      ...state.levels.map((level) => {
         const option = htmlElement(doc, "option");
         option.value = level;
         option.textContent = level;
         return option;
       }),
     );
-    if (levels.length === 0) {
-      detailReasoningField.remove();
+    if (!state.showSelect) {
+      detailReasoningSelect.remove();
       return;
     }
-    detailGenField.before(detailReasoningField);
+    detailReasoningLabel.append(detailReasoningSelect);
     detailReasoningSelect.value = selected;
   };
 
@@ -1104,7 +1123,7 @@ export function mountModelWorkspace(
     detailContextInput.value = detail.contextWindow;
     detailMultimodal.input.checked = detail.multimodal;
     detailShowReasoning.input.checked = detail.showReasoning;
-    fillReasoningSelect(model.reasoningLevels, detail.reasoningEffort);
+    fillReasoningField(model, detail.reasoningEffort);
     for (const control of generationControls) {
       const item = detail.generation[control.key];
       control.input.value = item.value;
@@ -1162,6 +1181,7 @@ export function mountModelWorkspace(
       multimodal: model.multimodal,
       showReasoning: model.showReasoning,
       reasoningEffort: model.reasoningEffort ?? "",
+      manualReasoningEffort: model.manualReasoningEffort === true,
       generation: generationEditFromParams(model.generationParams),
     };
     view = "added";
@@ -1209,6 +1229,15 @@ export function mountModelWorkspace(
       multimodal: detail.multimodal,
       showReasoning: detail.showReasoning,
     };
+    if (detail.manualReasoningEffort) {
+      nextModel.manualReasoningEffort = true;
+      nextModel.reasoningLevels = [...STANDARD_REASONING_LEVELS];
+    } else {
+      delete nextModel.manualReasoningEffort;
+      if (reasoningFieldState(model).manual) {
+        nextModel.reasoningLevels = [];
+      }
+    }
     if (detail.reasoningEffort) {
       nextModel.reasoningEffort = detail.reasoningEffort;
     } else {
@@ -1303,6 +1332,24 @@ export function mountModelWorkspace(
       return;
     }
     detail = { ...detail, showReasoning: detailShowReasoning.input.checked };
+    refreshDetailBar();
+  });
+  detailManualEffort.input.addEventListener("change", () => {
+    if (!detail) {
+      return;
+    }
+    const enabled = detailManualEffort.input.checked;
+    detail = {
+      ...detail,
+      manualReasoningEffort: enabled,
+      reasoningEffort: "",
+    };
+    if (enabled) {
+      detailReasoningLabel.append(detailReasoningSelect);
+      detailReasoningSelect.value = "";
+    } else {
+      detailReasoningSelect.remove();
+    }
     refreshDetailBar();
   });
   for (const control of generationControls) {
