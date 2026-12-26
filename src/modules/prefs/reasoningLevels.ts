@@ -1,25 +1,18 @@
+import { STANDARD_REASONING_LEVELS } from "../profiles/schema";
 import { builtInProviderForBaseURL } from "./builtInProviders";
 
-interface ReasoningLevelRule {
+export { STANDARD_REASONING_LEVELS };
+
+interface BaseURLRule {
   baseURL: string;
-  models: Array<{ pattern: RegExp; levels: readonly string[] }>;
+  pattern: RegExp;
+  levels: readonly string[];
 }
 
 interface ModelNameRule {
   pattern: RegExp;
   levels: readonly string[];
 }
-
-/** 标准 7 档全集：档位不限的接口与手动启用思考强度时共用。 */
-export const STANDARD_REASONING_LEVELS: readonly string[] = [
-  "none",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
 
 const DEEPSEEK_LEVELS = ["none", "low", "high", "max"];
 const GLM_THREE_LEVELS = ["max", "high", "low"];
@@ -31,44 +24,12 @@ const GEMINI_CARBON_LEVELS = ["low", "medium", "high"];
 const GEMINI_FOUR_LEVELS = ["low", "medium", "high", "xhigh"];
 const GEMINI_HELIUM_LEVELS = ["minimal", "low", "medium", "high", "xhigh"];
 
-const BUILT_IN_REASONING_LEVELS: readonly ReasoningLevelRule[] = [
-  {
-    baseURL: "https://api.deepseek.com/v1",
-    models: [
-      { pattern: /^deepseek-flash$/i, levels: DEEPSEEK_LEVELS },
-      { pattern: /^deepseek-v4-pro$/i, levels: DEEPSEEK_LEVELS },
-    ],
-  },
-  {
-    baseURL: "https://open.bigmodel.cn/api/paas/v4",
-    models: [
-      { pattern: /^glm-5\.2$/i, levels: STANDARD_REASONING_LEVELS },
-      { pattern: /^glm-5\.3$/i, levels: GLM_THREE_LEVELS },
-      { pattern: /^glm-5\.3-flash$/i, levels: GLM_THREE_LEVELS },
-      { pattern: /^glm-5\.3-flashx$/i, levels: GLM_THREE_LEVELS },
-      { pattern: /^glm-5\.4$/i, levels: GLM_THREE_LEVELS },
-    ],
-  },
-  {
-    baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
-    models: [
-      { pattern: /^glm-5\.4$/i, levels: GLM_THREE_LEVELS },
-      { pattern: /^glm-5\.3$/i, levels: GLM_THREE_LEVELS },
-      { pattern: /^glm-5\.3-flash$/i, levels: GLM_THREE_LEVELS },
-    ],
-  },
+/** 官方地址与跨地址结果不同的特例，先于按模型名的表匹配（docs/adr/0007）。 */
+const BASE_URL_REASONING_LEVELS: readonly BaseURLRule[] = [
   {
     baseURL: "https://api.minimaxi.com/v1",
-    models: [
-      { pattern: /^minimax-m4$/i, levels: MINIMAX_FIVE_LEVELS },
-      { pattern: /^minimax-m4-highspeed$/i, levels: MINIMAX_FIVE_LEVELS },
-      { pattern: /^minimax-m3\.1-flash$/i, levels: MINIMAX_FIVE_LEVELS },
-      { pattern: /^minimax-m3$/i, levels: ["none"] },
-      {
-        pattern: /^deepseek-flash$/i,
-        levels: ["low", "medium", "high", "xhigh", "max", "none"],
-      },
-    ],
+    pattern: /^deepseek-flash$/i,
+    levels: ["low", "medium", "high", "xhigh", "max", "none"],
   },
 ];
 
@@ -99,17 +60,14 @@ const MODEL_NAME_SUFFIXES: readonly RegExp[] = [
   /-(?:preview|latest)$/i,
   /-\d{8}$/,
   /-\d{4}-\d{2}-\d{2}$/,
-  /-\d{4}$/,
 ];
 
 export interface ReasoningFieldState {
   /** 是否展示「手动启用思考强度」开关：自动识别无档位或已手动启用。 */
   manual: boolean;
-  /** 开关是否勾选。 */
   checked: boolean;
-  /** 是否展示档位下拉：勾选了手动启用就不再有自动识别的下拉。 */
+  /** 自动识别有档位，或勾选手动启用后展开 7 档。 */
   showSelect: boolean;
-  /** 下拉的档位集合：手动启用固定为标准 7 档。 */
   levels: string[];
 }
 
@@ -124,9 +82,7 @@ export function reasoningFieldState(model: {
     manual,
     checked,
     showSelect: !manual || checked,
-    levels: manual
-      ? [...STANDARD_REASONING_LEVELS]
-      : [...model.reasoningLevels],
+    levels: [...model.reasoningLevels],
   };
 }
 
@@ -156,12 +112,12 @@ function builtInReasoningLevelsFor(
 ): string[] {
   const provider = builtInProviderForBaseURL(baseURL);
   if (provider) {
-    const rule = BUILT_IN_REASONING_LEVELS.find(
-      (item) => item.baseURL === provider.baseURL,
+    const rule = BASE_URL_REASONING_LEVELS.find(
+      (item) =>
+        item.baseURL === provider.baseURL && item.pattern.test(modelName),
     );
-    const model = rule?.models.find((item) => item.pattern.test(modelName));
-    if (model) {
-      return [...model.levels];
+    if (rule) {
+      return [...rule.levels];
     }
   }
   const normalized = normalizeModelName(modelName);

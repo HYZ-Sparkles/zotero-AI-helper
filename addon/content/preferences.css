@@ -12,10 +12,14 @@
   --zah-bg-pressed: #eceae8;
   --zah-effort-bg: #eef3fc;
   --zah-effort-border: #d5e2f7;
+  --zah-info: #2f5ec4;
+  --zah-info-bg: #eaf0fa;
+  --zah-success: #2b7a4b;
+  --zah-danger: #b3372b;
   --zah-dot-unverified: #b8b4b1;
-  --zah-dot-verified: #2b7a4b;
-  --zah-dot-failed: #b3372b;
-  --zah-dot-testing: #2f5ec4;
+  --zah-dot-verified: var(--zah-success);
+  --zah-dot-failed: var(--zah-danger);
+  --zah-dot-testing: var(--zah-info);
   --zah-dot-testing-ring: rgba(47, 94, 196, 0.28);
   --zah-star: #c68400;
   --zah-star-bg: #fdf6e7;
@@ -315,6 +319,13 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.zah-manual-effort-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
 }
 
 .zah-pref-row .zah-param-toggle {
@@ -687,8 +698,8 @@
   flex: none;
   padding: 0 4px;
   border-radius: var(--zah-radius-ctl);
-  background: #eaf0fa;
-  color: #2f5ec4;
+  background: var(--zah-info-bg);
+  color: var(--zah-info);
   font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
@@ -701,8 +712,8 @@
 }
 
 .zah-badge--default {
-  background: #eaf0fa;
-  color: #2f5ec4;
+  background: var(--zah-info-bg);
+  color: var(--zah-info);
   font-weight: 600;
 }
 
@@ -716,7 +727,7 @@
 .zah-badge--effort {
   border: 1px solid var(--zah-effort-border);
   background: var(--zah-effort-bg);
-  color: #2f5ec4;
+  color: var(--zah-info);
   line-height: 16px;
 }
 
@@ -884,19 +895,19 @@
 }
 
 .zah-icon-btn--test:hover:not(:disabled) {
-  color: #2f5ec4;
-  background: #eaf0fa;
+  color: var(--zah-info);
+  background: var(--zah-info-bg);
   border-color: var(--zah-effort-border);
 }
 
 .zah-icon-btn--testing,
 .zah-icon-btn--testing:disabled {
-  color: #2f5ec4;
+  color: var(--zah-info);
   opacity: 1;
 }
 
 .zah-icon-btn--danger:hover:not(:disabled) {
-  color: #b3372b;
+  color: var(--zah-danger);
   background: var(--zah-danger-bg);
   border-color: var(--zah-danger-border);
 }

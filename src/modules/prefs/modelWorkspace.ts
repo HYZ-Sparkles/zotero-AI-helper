@@ -105,9 +105,6 @@ function appendModelSub(doc: Document, host: HTMLElement, sub: string): void {
 type FeedbackKind = "ok" | "warning" | "danger";
 
 function badgeClass(badge: ModelBadge): string {
-  if (badge.muted) {
-    return "zah-badge zah-badge--muted";
-  }
   return badge.tone ? `zah-badge zah-badge--${badge.tone}` : "zah-badge";
 }
 
@@ -350,11 +347,12 @@ export function mountModelWorkspace(
   const detailToggleRow = htmlElement(doc, "div", "zah-pref-actions");
   detailToggleRow.append(detailMultimodal.wrapper, detailShowReasoning.wrapper);
   const detailReasoningSelect = htmlElement(doc, "select", "zah-pref-select");
-  const detailReasoningLabel = htmlElement(doc, "label", "zah-pref-label");
+  const detailReasoningLabel = htmlElement(doc, "div", "zah-pref-label");
   const detailReasoningLabelText = htmlElement(doc, "span");
   detailReasoningLabelText.textContent = "思考强度";
-  detailReasoningLabel.append(detailReasoningLabelText, detailReasoningSelect);
+  const detailReasoningBox = htmlElement(doc, "div", "zah-manual-effort-box");
   const detailManualEffort = checkbox(doc, "手动启用思考强度");
+  detailReasoningLabel.append(detailReasoningLabelText, detailReasoningBox);
   const detailReasoningField = htmlElement(doc, "div", "zah-pref-field");
   detailReasoningField.append(detailReasoningLabel);
   const detailGenField = htmlElement(
@@ -553,6 +551,7 @@ export function mountModelWorkspace(
       if (row.isDefault) {
         const badge = htmlElement(doc, "span", "zah-badge zah-badge--default");
         badge.textContent = "默认";
+        badge.title = "当前默认模型";
         line1.append(badge);
       }
       main.append(line1);
@@ -568,6 +567,7 @@ export function mountModelWorkspace(
           for (const badge of row.badges) {
             const tag = htmlElement(doc, "span", badgeClass(badge));
             tag.textContent = badge.text;
+            tag.title = badge.title;
             badges.append(tag);
           }
           line2.append(badges);
@@ -747,6 +747,7 @@ export function mountModelWorkspace(
       for (const badge of row.badges) {
         const tag = htmlElement(doc, "span", badgeClass(badge));
         tag.textContent = badge.text;
+        tag.title = badge.title;
         label.append(tag);
       }
       list.append(label);
@@ -871,11 +872,6 @@ export function mountModelWorkspace(
       let saved = true;
       if (sync.changed) {
         saved = await persist(sync.document, profile.id);
-      }
-      if (saved) {
-        for (const modelId of sync.clearedEffort) {
-          state.testRecords.delete(modelId);
-        }
       }
       // 视图、分页与搜索是当前配置共享的：响应回来时已切到别的配置就不动它们。
       if (activeId() !== profile.id) {
@@ -1148,32 +1144,43 @@ export function mountModelWorkspace(
       : "";
   };
 
-  const fillReasoningField = (model: Model, selected: string) => {
-    const state = reasoningFieldState(model);
-    if (state.manual) {
-      detailReasoningField.append(detailManualEffort.wrapper);
-    } else {
-      detailManualEffort.wrapper.remove();
-    }
-    detailManualEffort.input.checked = state.checked;
+  const fillReasoningOptions = (
+    levels: readonly string[],
+    selected: string,
+  ) => {
     const unset = htmlElement(doc, "option");
     unset.value = "";
     unset.textContent = "未设置（按接口默认）";
     detailReasoningSelect.replaceChildren(
       unset,
-      ...state.levels.map((level) => {
+      ...levels.map((level) => {
         const option = htmlElement(doc, "option");
         option.value = level;
         option.textContent = level;
         return option;
       }),
     );
+    detailReasoningSelect.value = selected;
+  };
+
+  const fillReasoningField = (model: Model, selected: string) => {
+    const state = reasoningFieldState(model);
+    if (state.manual) {
+      detailReasoningBox.replaceChildren(
+        detailManualEffort.wrapper,
+        detailReasoningSelect,
+      );
+    } else {
+      detailReasoningBox.replaceChildren(detailReasoningSelect);
+    }
+    detailManualEffort.input.checked = state.checked;
+    fillReasoningOptions(
+      state.checked ? STANDARD_REASONING_LEVELS : state.levels,
+      selected,
+    );
     if (!state.showSelect) {
       detailReasoningSelect.remove();
-      return;
     }
-    detailReasoningLabel.append(detailReasoningSelect);
-    detailReasoningSelect.value = selected;
   };
 
   const fillDetailForm = () => {
@@ -1408,8 +1415,11 @@ export function mountModelWorkspace(
       reasoningEffort: "",
     };
     if (enabled) {
-      detailReasoningLabel.append(detailReasoningSelect);
-      detailReasoningSelect.value = "";
+      detailReasoningBox.replaceChildren(
+        detailManualEffort.wrapper,
+        detailReasoningSelect,
+      );
+      fillReasoningOptions(STANDARD_REASONING_LEVELS, "");
     } else {
       detailReasoningSelect.remove();
     }

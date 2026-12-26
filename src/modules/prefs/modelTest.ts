@@ -89,7 +89,10 @@ function legacyEffort(raw: unknown): ReasoningEffortMetadata | undefined {
     : undefined;
 }
 
-/** OpenRouter：`supported_parameters` 声明推理且带 `reasoning` 对象，缺 `supported_efforts` 即不限档位。 */
+/**
+ * OpenRouter：`supported_parameters` 声明推理且带 `reasoning` 对象，缺 `supported_efforts` 即不限档位。
+ * 字段定义见 https://openrouter.ai/docs/api/reference/list-available-models 。
+ */
 function openRouterEffort(
   raw: Record<string, unknown>,
 ): ReasoningEffortMetadata | undefined {
@@ -110,7 +113,11 @@ function openRouterEffort(
   return effortMetadata(levels, reasoning.default_effort);
 }
 
-/** LiteLLM：`supported_reasoning_levels` 在条目顶层或 `model_info` 里。 */
+/**
+ * LiteLLM：`supported_reasoning_levels` 在条目顶层或 `model_info` 里，字段见
+ * https://docs.litellm.ai/docs/proxy/model_management ；`/v1/models` 是否带出这两个字段见
+ * https://github.com/BerriAI/litellm/issues/57933 。
+ */
 function liteLLMEffort(
   raw: Record<string, unknown>,
 ): ReasoningEffortMetadata | undefined {
@@ -223,8 +230,6 @@ export function addFromModelList(
 export interface ReasoningSyncOutcome {
   document: ProfilesDocument;
   changed: boolean;
-  /** 已选强度失效被清空的模型：调用方据此作废它们的验证状态与测试结果。 */
-  clearedEffort: string[];
 }
 
 /** 重新拉取成功后的同步：只有解析出推理元数据的条目才刷新档位，无元数据一律不动。 */
@@ -235,10 +240,9 @@ export function syncAddedModelReasoning(
 ): ReasoningSyncOutcome {
   const profile = findProfile(document, profileId);
   if (!profile) {
-    return { document, changed: false, clearedEffort: [] };
+    return { document, changed: false };
   }
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const clearedEffort: string[] = [];
   let next = document;
   for (const model of modelsOf(document, profileId)) {
     const entry = byId.get(model.modelName);
@@ -265,11 +269,10 @@ export function syncAddedModelReasoning(
     delete updated.manualReasoningEffort;
     if (effortInvalid) {
       delete updated.reasoningEffort;
-      clearedEffort.push(model.id);
     }
     next = upsertModel(next, profileId, updated);
   }
-  return { document: next, changed: next !== document, clearedEffort };
+  return { document: next, changed: next !== document };
 }
 
 function sameLevels(left: string[], right: string[]): boolean {

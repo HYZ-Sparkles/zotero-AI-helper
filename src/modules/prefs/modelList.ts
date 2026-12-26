@@ -5,13 +5,14 @@ import type { Model } from "../profiles/schema";
 /** 产品每页只渲染 20 条，DOM 节点数恒定；原型截图用的 8 条不进产品。 */
 export const MODEL_PAGE_SIZE = 20;
 
+export type ModelBadgeTone = "muted" | "capability" | "effort" | "effort-muted";
+
 export interface ModelBadge {
   text: string;
-  muted: boolean;
+  /** 缺省为无修饰类的默认徽标。 */
   tone?: ModelBadgeTone;
+  title: string;
 }
-
-export type ModelBadgeTone = "capability" | "effort" | "effort-muted";
 
 export interface ModelRow {
   id: string;
@@ -78,23 +79,28 @@ function hasCapabilityMetadata(entry: ModelListEntry): boolean {
 
 /** 徽标只标「有」的能力，绝不出现「不支持图片 / 无思考过程」这类否定徽标。 */
 export function listEntryBadges(entry: ModelListEntry): ModelBadge[] {
+  const unknown: ModelBadge = {
+    text: "仅 ID · 能力未知",
+    tone: "muted",
+    title: "接口只返回 ID，未提供上下文窗口或能力元数据",
+  };
   if (!hasCapabilityMetadata(entry)) {
-    return [{ text: "仅 ID · 能力未知", muted: true }];
+    return [unknown];
   }
   const badges: ModelBadge[] = [];
   if (typeof entry.contextWindow === "number" && entry.contextWindow > 0) {
     badges.push({
       text: `${Math.round(entry.contextWindow / 1000)}K`,
-      muted: false,
+      title: `上下文窗口 ${entry.contextWindow} tokens`,
     });
   }
   if (entry.multimodal) {
-    badges.push({ text: "图片", muted: false });
+    badges.push({ text: "图片", title: "支持图片输入" });
   }
   if (entry.showReasoning) {
-    badges.push({ text: "思考", muted: false });
+    badges.push({ text: "思考", title: "显示思考过程" });
   }
-  return badges.length ? badges : [{ text: "仅 ID · 能力未知", muted: true }];
+  return badges.length ? badges : [unknown];
 }
 
 export function listEntryHint(entry: ModelListEntry, baseURL = ""): string {
@@ -284,18 +290,22 @@ function verifyHintOf(info: ModelVerifyInfo): string {
 function storedCapabilityBadges(model: Model): ModelBadge[] {
   const badges: ModelBadge[] = [];
   if (model.multimodal) {
-    badges.push({ text: "图片", muted: false, tone: "capability" });
+    badges.push({ text: "图片", tone: "capability", title: "支持图片输入" });
   }
   const effort = model.reasoningEffort;
   if (model.showReasoning && effort) {
-    badges.push({ text: `思考 · ${effort}`, muted: false, tone: "effort" });
+    badges.push({
+      text: `思考 · ${effort}`,
+      tone: "effort",
+      title: `已选思考强度 ${effort}`,
+    });
   } else if (model.showReasoning) {
-    badges.push({ text: "思考", muted: false, tone: "capability" });
+    badges.push({ text: "思考", tone: "capability", title: "显示思考过程" });
   } else if (effort) {
     badges.push({
       text: `强度 · ${effort}`,
-      muted: false,
       tone: "effort-muted",
+      title: `已关闭思考过程，已选思考强度 ${effort}`,
     });
   }
   return badges;

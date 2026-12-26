@@ -1,4 +1,13 @@
-import { STANDARD_REASONING_LEVELS } from "../prefs/reasoningLevels";
+/** 标准 7 档全集：档位不限的接口与手动启用思考强度时共用。 */
+export const STANDARD_REASONING_LEVELS: readonly string[] = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
 
 /** 归属于单个模型的生成参数：只有出现且为有限数值的键才进入请求体。 */
 export interface GenerationParams {
