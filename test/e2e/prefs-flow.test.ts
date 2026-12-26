@@ -148,6 +148,15 @@ function exactButton(root: ParentNode, text: string): HTMLButtonElement {
   return found!;
 }
 
+/** 已添加行的操作只按 data-action 找：图标按钮没有文案。 */
+function rowAction(row: ParentNode, action: string): HTMLButtonElement {
+  const found = row.querySelector<HTMLButtonElement>(
+    `[data-action="${action}"]`,
+  );
+  expect(found, `缺少 data-action="${action}" 按钮`).to.exist;
+  return found!;
+}
+
 function setValue(
   element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
   value: string,
@@ -649,7 +658,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     const row = () =>
       controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
     expect(row(), "已添加视图缺少模型行").to.exist;
-    exactButton(row(), "编辑").click();
+    rowAction(row(), "edit").click();
 
     const detail =
       probe!.models.querySelector<HTMLElement>(".zah-model-detail");
@@ -686,7 +695,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     // 配置有未保存修改时进详情先走三选一：取消留在列表且未保存修改保留。
     const savedName = nameField.value;
     setValue(nameField, "没保存的配置名");
-    exactButton(row(), "编辑").click();
+    rowAction(row(), "edit").click();
     const dialog = () =>
       probe!.profileSlot.querySelector<HTMLElement>('[role="dialog"]');
     await until(() => dialog() !== null, "配置有未保存修改时进详情先问三选一");
@@ -709,7 +718,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     );
 
     // 放弃修改：丢掉未保存修改并进详情。
-    exactButton(row(), "编辑").click();
+    rowAction(row(), "edit").click();
     await until(() => dialog() !== null, "再次进详情先问三选一");
     dialog()!
       .querySelector<HTMLButtonElement>('[data-choice="discard"]')!
@@ -725,7 +734,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     // 保存并继续：先落盘再进详情。
     exactButton(probe!.models, "← 返回模型列表").click();
     setValue(nameField, "保存并继续的配置名");
-    exactButton(row(), "编辑").click();
+    rowAction(row(), "edit").click();
     await until(() => dialog() !== null, "第三次进详情先问三选一");
     dialog()!.querySelector<HTMLButtonElement>('[data-choice="save"]')!.click();
     await until(
@@ -827,7 +836,10 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
 
     requests = [];
     probe!.showAddedView();
-    exactButton(probe!.models, "测试").click();
+    rowAction(
+      controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0],
+      "test",
+    ).click();
     await until(
       () => (probe!.models.textContent ?? "").includes("测试通过"),
       "测试结果",
@@ -1136,9 +1148,9 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
         'input[placeholder*="侧边栏显示用"]',
       )!;
 
-    exactButton(
+    rowAction(
       controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0],
-      "编辑",
+      "edit",
     ).click();
     expect(detail(), "点编辑没有进入模型详情").to.exist;
     displayName().value = "详情里没保存的名字";
@@ -1275,9 +1287,9 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
 
     // 2s 窗口内进详情并改动：配置保存栏只由配置的未保存修改点亮，详情用自己的保存栏表达。
     probe!.showAddedView();
-    exactButton(
+    rowAction(
       controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0],
-      "编辑",
+      "edit",
     ).click();
     const detail = () =>
       probe!.models.querySelector<HTMLElement>(".zah-model-detail");
@@ -1307,7 +1319,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
   it("模型没有档位时详情不出现思考强度控件", async function () {
     probe!.showAddedView();
     const row = controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
-    exactButton(row, "编辑").click();
+    rowAction(row, "edit").click();
     const detail =
       probe!.models.querySelector<HTMLElement>(".zah-model-detail");
     expect(detail, "点编辑没有进入模型详情").to.exist;
@@ -1340,10 +1352,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
 
     const row = () =>
       controls<HTMLElement>(probe!.models, ".zah-model-added-row")[0];
-    const badgeTexts = () =>
-      controls<HTMLElement>(row(), ".zah-badge").map((badge) =>
-        (badge.textContent ?? "").trim(),
-      );
+    const verifyState = () => row().dataset.verifyState;
     const detail = () =>
       probe!.models.querySelector<HTMLElement>(".zah-model-detail");
     const reasoningSelect = () =>
@@ -1355,7 +1364,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
 
     // 未设置时测试成功：请求不带 reasoning_effort，默认模型已验证。
     requests = [];
-    exactButton(row(), "测试").click();
+    rowAction(row(), "test").click();
     await until(
       () => (row().textContent ?? "").includes("测试通过"),
       "模型测试通过",
@@ -1364,11 +1373,9 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       "reasoning_effort" in requests[0].body,
       "未设置思考强度时请求仍带了 reasoning_effort",
     ).to.equal(false);
-    expect(badgeTexts(), "测试通过后默认模型仍标未验证").not.to.include(
-      "未验证",
-    );
+    expect(verifyState(), "测试通过后默认模型仍标未验证").to.equal("verified");
 
-    exactButton(row(), "编辑").click();
+    rowAction(row(), "edit").click();
     expect(detail(), "点编辑没有进入模型详情").to.exist;
     expect(
       selectOptions(reasoningSelect()).map((option) => option.value),
@@ -1414,7 +1421,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
     ).to.equal(undefined);
 
     // 选中档位保存后落盘，默认模型的测试结果标回未验证。
-    exactButton(row(), "编辑").click();
+    rowAction(row(), "edit").click();
     expect(reasoningSelect().value, "重新打开没有回填未设置").to.equal("");
     setValue(reasoningSelect(), "high");
     exactButton(detail()!, "保存模型").click();
@@ -1425,15 +1432,15 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       "思考强度落盘",
     );
     await until(() => detail() === null, "保存后回到列表");
-    expect(badgeTexts(), "改思考强度后测试结果没有标回未验证").to.include(
-      "未验证",
+    expect(verifyState(), "改思考强度后测试结果没有标回未验证").to.equal(
+      "unverified",
     );
     expect(row().textContent, "改思考强度后旧测试结果仍显示").not.to.contain(
       "测试通过",
     );
 
     // 重新打开回填已保存档位；选回未设置保存会删掉字段。
-    exactButton(row(), "编辑").click();
+    rowAction(row(), "edit").click();
     expect(reasoningSelect().value, "重新打开没有回填已保存档位").to.equal(
       "high",
     );
@@ -1470,7 +1477,7 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
         (row.textContent ?? "").includes(name),
       )!;
     for (const name of ["Flow Seed", "Flow Extra"]) {
-      exactButton(rowOf(name), "测试").click();
+      rowAction(rowOf(name), "test").click();
       await until(
         () => (rowOf(name).textContent ?? "").includes("测试通过"),
         `${name} 测试通过`,
@@ -1497,8 +1504,8 @@ describe("S2-7.1 / 7.2 偏好面板供应商配置流程", function () {
       "改地址后两行的测试结果都清空",
     );
     expect(
-      rowOf("Flow Seed").textContent,
+      rowOf("Flow Seed").dataset.verifyState,
       "改地址后默认模型没有标回未验证",
-    ).to.contain("未验证");
+    ).to.equal("unverified");
   });
 });
