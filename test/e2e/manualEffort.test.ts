@@ -103,6 +103,14 @@ function exactButton(root: ParentNode, text: string): HTMLButtonElement {
   return found!;
 }
 
+function rowAction(row: ParentNode, action: string): HTMLButtonElement {
+  const found = row.querySelector<HTMLButtonElement>(
+    `[data-action="${action}"]`,
+  );
+  expect(found, `缺少 data-action="${action}" 按钮`).to.exist;
+  return found!;
+}
+
 interface Probe {
   slot: HTMLElement;
   status: HTMLElement;
@@ -312,7 +320,7 @@ describe("S2-7.3 手动启用思考强度 7 档", function () {
     );
 
   const openDetail = () => {
-    exactButton(probe!.addedRows()[0], "编辑").click();
+    rowAction(probe!.addedRows()[0], "edit").click();
     expect(detail(), "点编辑没有进入模型详情").to.exist;
   };
 
@@ -405,7 +413,7 @@ describe("S2-7.3 手动启用思考强度 7 档", function () {
     ]);
     probe = mountProbe(responder);
 
-    exactButton(probe.addedRows()[0], "测试").click();
+    rowAction(probe.addedRows()[0], "test").click();
     await until(
       () =>
         requests.some((request) => request.url.endsWith("/chat/completions")),
@@ -462,7 +470,7 @@ describe("S2-7.3 手动启用思考强度 7 档", function () {
     await until(() => detail() === null, "保存模型后回到列表");
 
     requests = [];
-    exactButton(probe.addedRows()[0], "测试").click();
+    rowAction(probe.addedRows()[0], "test").click();
     await until(
       () =>
         requests.some((request) => request.url.endsWith("/chat/completions")),
@@ -558,7 +566,7 @@ describe("S2-7.3 手动启用思考强度 7 档", function () {
       "勾选添加后进入已添加视图",
     );
 
-    exactButton(probe.addedRows()[0], "编辑").click();
+    rowAction(probe.addedRows()[0], "edit").click();
     expect(detail(), "点编辑没有进入模型详情").to.exist;
     const field = reasoningField();
     expect(

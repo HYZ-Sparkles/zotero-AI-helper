@@ -96,11 +96,12 @@ function chatResponse(): Response {
   });
 }
 
-function exactButton(root: ParentNode, text: string): HTMLButtonElement {
-  const found = Array.from<HTMLButtonElement>(
-    root.querySelectorAll("button"),
-  ).find((button) => (button.textContent ?? "").trim() === text);
-  expect(found, `缺少「${text}」按钮`).to.exist;
+/** 已添加行的操作只按 data-action 找：图标按钮没有文案。 */
+function rowAction(row: ParentNode, action: string): HTMLButtonElement {
+  const found = row.querySelector<HTMLButtonElement>(
+    `[data-action="${action}"]`,
+  );
+  expect(found, `缺少 data-action="${action}" 按钮`).to.exist;
   return found!;
 }
 
@@ -315,7 +316,7 @@ describe("S2-7.2 思考强度清单同步", function () {
       "勾选添加后进入已添加视图",
     );
 
-    exactButton(probe.addedRows()[0], "编辑").click();
+    rowAction(probe.addedRows()[0], "edit").click();
     expect(
       probe.slot.querySelector(".zah-model-detail"),
       "点编辑没有进入模型详情",
@@ -359,7 +360,7 @@ describe("S2-7.2 思考强度清单同步", function () {
       "勾选添加后进入已添加视图",
     );
 
-    exactButton(probe.addedRows()[0], "编辑").click();
+    rowAction(probe.addedRows()[0], "edit").click();
     expect(
       optionsOf(detailSelect()),
       "仅 ID 清单没有匹配到跨地址档位",
@@ -375,17 +376,14 @@ describe("S2-7.2 思考强度清单同步", function () {
       },
     ]);
     probe = mountProbe(responder);
-    const badges = () =>
-      Array.from<HTMLElement>(
-        probe!.addedRows()[0].querySelectorAll(".zah-badge"),
-      ).map((badge) => (badge.textContent ?? "").trim());
+    const verifyState = () => probe!.addedRows()[0].dataset.verifyState;
 
-    exactButton(probe.addedRows()[0], "测试").click();
+    rowAction(probe.addedRows()[0], "test").click();
     await until(
       () => (probe!.addedRows()[0]?.textContent ?? "").includes("测试通过"),
       "测试成功",
     );
-    expect(badges(), "测试通过后默认模型仍标未验证").to.not.include("未验证");
+    expect(verifyState(), "测试通过后默认模型仍标未验证").to.equal("verified");
 
     payload = NARROWED_PAYLOAD;
     probe.showView("add");
@@ -403,7 +401,7 @@ describe("S2-7.2 思考强度清单同步", function () {
 
     probe.showView("added");
     await until(
-      () => (probe!.addedRows()[0]?.textContent ?? "").includes("未验证"),
+      () => probe!.addedRows()[0]?.dataset.verifyState === "unverified",
       "选值失效后没有作废验证状态",
     );
     expect(
@@ -411,7 +409,7 @@ describe("S2-7.2 思考强度清单同步", function () {
       "选值失效后旧测试结果仍显示",
     ).to.not.contain("测试通过");
 
-    exactButton(probe.addedRows()[0], "编辑").click();
+    rowAction(probe.addedRows()[0], "edit").click();
     expect(optionsOf(detailSelect()), "详情下拉没有跟着刷新档位").to.deep.equal(
       ["", "low", "medium"],
     );

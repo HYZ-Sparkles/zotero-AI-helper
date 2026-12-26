@@ -300,12 +300,17 @@ describe("偏好面板布局", function () {
   const LABEL_GAP = 8;
   const CONTROL_H = 26;
   const CONTROL_H_SM = 24;
-  // 真实偏好窗口的单个模型行：26px 控件 + Zotero 在 Windows 上给的上下 4px 块级外边距。
-  const MODEL_ROW_H = 34;
+  // 两行模型行：20px 第一行 + 3px 间隙 + 18px 第二行 + 上下各 7px 内边距。
+  const MODEL_ROW_H = 55;
+  // 图标按钮宽 26px、四列 + 3 个 4px 间隙 = 116px。
+  const ICON_BTN = 26;
+  const ICON_COLUMNS = ["default", "test", "edit", "remove"];
   const FONT_STEPS = [12, 13, 14, 15];
 
   const LONG_PROFILE_NAME = "布局探针超长供应商配置名称用于测量换行与完整可见";
   const LONG_MODEL_NAME = "布局探针超长模型显示名用于测量换行与完整可见性";
+  // 三档宽度下都超出可用宽度：必须靠省略号截断，而不是把操作区挤走。
+  const LONG_ADDED_NAME = `${LONG_MODEL_NAME}${LONG_MODEL_NAME}${LONG_MODEL_NAME}`;
   const LONG_LIST_NAME = "布局探针模型清单超长模型显示名用于测量换行";
 
   interface PaneFrame {
@@ -443,7 +448,7 @@ describe("偏好面板布局", function () {
   }
 
   const BOXED_CONTROL =
-    ".zah-pref-input, .zah-pref-select, .zah-pref-button, .zah-pref-save, .zah-model-search, .zah-model-view";
+    ".zah-pref-input, .zah-pref-select, .zah-pref-button, .zah-pref-save, .zah-model-search, .zah-model-view, .zah-icon-btn";
 
   /** 有固定高度的盒式控件；文字按钮（链接、模型名）与复选框不参与高度判定。 */
   function isBoxedControl(element: HTMLElement): boolean {
@@ -683,7 +688,7 @@ describe("偏好面板布局", function () {
         profile.id,
         createModel({
           modelName: "agi-tongji-edu/DeepSeek-V4.1-Flash-probe-long",
-          displayName: LONG_MODEL_NAME,
+          displayName: LONG_ADDED_NAME,
           contextWindow: 512000,
           multimodal: true,
           isDefault: true,
@@ -761,10 +766,14 @@ describe("偏好面板布局", function () {
         pane.models.querySelectorAll(".zah-model-added-row"),
       );
       expect(rows, "模型行未渲染").to.have.lengthOf(2);
-      expect(
-        Math.round(rectOf(rows[1]).height),
-        `模型行高不是 ${MODEL_ROW_H}px`,
-      ).to.equal(MODEL_ROW_H);
+      for (const row of rows) {
+        expect(
+          Math.round(
+            rectOf(row).height - parseFloat(styleOf(row).borderBottomWidth),
+          ),
+          `模型行高不是 ${MODEL_ROW_H}px`,
+        ).to.equal(MODEL_ROW_H);
+      }
 
       for (const control of visibleControls(root).filter(isBoxedControl)) {
         const small =
@@ -842,7 +851,7 @@ describe("偏好面板布局", function () {
       for (const width of [760, 480]) {
         const pane = await openMounted(width);
         const sub = pane.models.querySelector<HTMLElement>(
-          ".zah-model-added-row .zah-model-sub",
+          ".zah-model-added-row .zah-model-sub-text",
         )!;
         expect(sub, `${width} 档缺少模型副行`).to.exist;
         const meta = sub.querySelector<HTMLElement>(".zah-model-sub-meta");
@@ -875,11 +884,11 @@ describe("偏好面板布局", function () {
         );
         expect(rows, `${width} 档模型行数不对`).to.have.lengthOf(2);
         for (const row of rows) {
-          const open = row.querySelector<HTMLElement>(".zah-model-row-main")!;
-          expect(open, `${width} 档缺少打开详情的入口`).to.exist;
+          const main = row.querySelector<HTMLElement>(".zah-model-row-main")!;
+          expect(main, `${width} 档缺少模型信息区`).to.exist;
           const rowRect = rectOf(row);
           for (const part of Array.from<HTMLElement>(
-            open.querySelectorAll("*"),
+            main.querySelectorAll("*"),
           ).filter(
             (node) => (node.textContent ?? "").trim() && !node.children.length,
           )) {
@@ -889,9 +898,9 @@ describe("偏好面板布局", function () {
             ).to.be.at.most(rowRect.bottom + 1);
           }
           expect(
-            open.scrollHeight,
-            `${width} 档入口内容被裁掉：scrollHeight=${open.scrollHeight} clientHeight=${open.clientHeight}`,
-          ).to.be.at.most(open.clientHeight + 1);
+            main.scrollHeight,
+            `${width} 档信息区内容被裁掉：scrollHeight=${main.scrollHeight} clientHeight=${main.clientHeight}`,
+          ).to.be.at.most(main.clientHeight + 1);
         }
         for (let i = 1; i < rows.length; i += 1) {
           expect(
@@ -902,7 +911,7 @@ describe("偏好面板布局", function () {
       }
     });
 
-    it("480 档：模型行操作换行且模型清单不溢出", async function () {
+    it("480 档：模型行操作不换行且模型清单不溢出", async function () {
       const pane = await openMounted(480);
       const root = pane.root;
       expect(
@@ -915,23 +924,30 @@ describe("偏好面板布局", function () {
       );
       expect(rows, "480 档模型行数不对").to.have.lengthOf(2);
       const longRow = rows[0];
-      const main = longRow.querySelector<HTMLElement>(".zah-model-added-main")!;
+      const main = longRow.querySelector<HTMLElement>(".zah-model-row-main")!;
       const actions = longRow.querySelector<HTMLElement>(
         ".zah-model-added-actions",
       )!;
       expect(
-        rectOf(actions).top,
-        "480 档长名称行的操作没有换到下一行",
-      ).to.be.at.least(rectOf(main).bottom - 1);
-      const name = longRow.querySelector<HTMLElement>(".zah-model-name")!;
+        rectOf(actions).left,
+        "480 档长名称行的操作换到了下一行或与信息区重叠",
+      ).to.be.at.least(rectOf(main).right - 1);
+      expect(rectOf(actions).right, "480 档操作区越出模型行").to.be.at.most(
+        rectOf(longRow).right + 1,
+      );
+      const name = longRow.querySelector<HTMLElement>(".zah-model-name-text")!;
       expect(
         name.scrollWidth,
-        `480 档长模型名被裁掉：scrollWidth=${name.scrollWidth} clientWidth=${name.clientWidth}`,
-      ).to.be.at.most(name.clientWidth + 1);
+        `480 档长模型名没有被省略号截断：scrollWidth=${name.scrollWidth} clientWidth=${name.clientWidth}`,
+      ).to.be.above(name.clientWidth);
+      expect(
+        styleOf(name).textOverflow,
+        "480 档长模型名没有用省略号截断",
+      ).to.equal("ellipsis");
       expect(
         Math.round(rectOf(rows[1]).height),
-        "480 档短名称模型行不是紧凑单行",
-      ).to.be.at.most(MODEL_ROW_H + 2);
+        "480 档短名称模型行高度不对",
+      ).to.equal(MODEL_ROW_H);
 
       (
         pane.doc.getElementById(MODEL_VIEW_LIST_ID) as HTMLButtonElement
@@ -953,7 +969,91 @@ describe("偏好面板布局", function () {
       ).to.deep.equal([]);
     });
 
-    it("长配置名与长模型名在三档宽度下完整可见", async function () {
+    it("四列图标操作区逐列纵向对齐：默认行与非默认行同列 left 相等", async function () {
+      for (const width of [760, 620, 480]) {
+        const pane = await openMounted(width);
+        const root = pane.root;
+        expect(
+          root.scrollWidth,
+          `${width} 档横向溢出：scrollWidth=${root.scrollWidth} clientWidth=${root.clientWidth}`,
+        ).to.be.at.most(root.clientWidth);
+        const rows = Array.from<HTMLElement>(
+          pane.models.querySelectorAll(".zah-model-added-row"),
+        );
+        expect(rows, `${width} 档模型行数不对`).to.have.lengthOf(2);
+
+        const buttonsOf = (row: HTMLElement) =>
+          Array.from<HTMLButtonElement>(
+            row.querySelectorAll(".zah-model-added-actions button"),
+          );
+        const first = buttonsOf(rows[0]);
+        const second = buttonsOf(rows[1]);
+        expect(
+          first.map((button) => button.dataset.action),
+          `${width} 档默认行的四列顺序不对`,
+        ).to.deep.equal(ICON_COLUMNS);
+        expect(
+          second.map((button) => button.dataset.action),
+          `${width} 档非默认行的四列顺序不对`,
+        ).to.deep.equal(ICON_COLUMNS);
+        for (const [index, column] of first.entries()) {
+          expect(
+            Math.abs(rectOf(column).left - rectOf(second[index]).left),
+            `${width} 档第 ${index + 1} 列（${column.dataset.action}）没有纵向对齐：默认行 left=${rectOf(column).left} 非默认行 left=${rectOf(second[index]).left}`,
+          ).to.be.at.most(0.5);
+        }
+
+        for (const row of rows) {
+          const main = row.querySelector<HTMLElement>(".zah-model-row-main")!;
+          const actions = row.querySelector<HTMLElement>(
+            ".zah-model-added-actions",
+          )!;
+          expect(
+            rectOf(actions).left,
+            `${width} 档操作区换行或与信息区重叠`,
+          ).to.be.at.least(rectOf(main).right - 1);
+          for (const button of buttonsOf(row)) {
+            expect(
+              Math.round(rectOf(button).width),
+              `${width} 档图标按钮被挤压：width=${rectOf(button).width}`,
+            ).to.equal(ICON_BTN);
+            expect(
+              Math.round(rectOf(button).height),
+              `${width} 档图标按钮高度不是 ${ICON_BTN}px`,
+            ).to.equal(ICON_BTN);
+          }
+        }
+
+        const longRow = rows[0];
+        const name = longRow.querySelector<HTMLElement>(
+          ".zah-model-name-text",
+        )!;
+        expect(name.textContent, `${width} 档长模型名文本不完整`).to.equal(
+          LONG_ADDED_NAME,
+        );
+        expect(
+          name.title,
+          `${width} 档省略号截断后没有完整名称的悬停提示`,
+        ).to.equal(LONG_ADDED_NAME);
+        expect(
+          styleOf(name).whiteSpace,
+          `${width} 档长模型名允许换行，不会用省略号截断`,
+        ).to.equal("nowrap");
+        expect(
+          styleOf(name).textOverflow,
+          `${width} 档长模型名没有用省略号截断`,
+        ).to.equal("ellipsis");
+        expect(
+          name.scrollWidth,
+          `${width} 档长模型名没有被截断：scrollWidth=${name.scrollWidth} clientWidth=${name.clientWidth}`,
+        ).to.be.above(name.clientWidth);
+        expect(rectOf(name).right, `${width} 档长模型名越出容器`).to.be.at.most(
+          rectOf(root).right + 1,
+        );
+      }
+    });
+
+    it("长配置名在三档宽度下完整可见", async function () {
       for (const width of [760, 620, 480]) {
         const pane = await openMounted(width);
         const root = pane.root;
@@ -973,26 +1073,7 @@ describe("偏好面板布局", function () {
           rectOf(select).right,
           `${width} 档配置下拉越出容器`,
         ).to.be.at.most(rectOf(root).right + 1);
-
-        const longRow = pane.models.querySelector<HTMLElement>(
-          ".zah-model-added-row",
-        )!;
-        const name = longRow.querySelector<HTMLElement>(".zah-model-name")!;
-        expect(name.textContent, "模型名文本不完整").to.contain(
-          LONG_MODEL_NAME,
-        );
-        expect(
-          name.scrollWidth,
-          `${width} 档长模型名被裁掉：scrollWidth=${name.scrollWidth} clientWidth=${name.clientWidth}`,
-        ).to.be.at.most(name.clientWidth + 1);
-        expect(rectOf(name).right, `${width} 档长模型名越出容器`).to.be.at.most(
-          rectOf(root).right + 1,
-        );
-        expect(
-          Math.round(rectOf(longRow).height),
-          `${width} 档长名称行没有换行而是被压扁`,
-        ).to.be.above(MODEL_ROW_H);
-        expect(root.scrollWidth, `${width} 档长名称下横向溢出`).to.be.at.most(
+        expect(root.scrollWidth, `${width} 档长配置名下横向溢出`).to.be.at.most(
           root.clientWidth,
         );
       }
@@ -1123,7 +1204,7 @@ describe("偏好面板布局", function () {
       const longRow = pane.models.querySelector<HTMLElement>(
         ".zah-model-added-row",
       )!;
-      longRow.querySelector<HTMLElement>(".zah-model-row-main")!.click();
+      longRow.querySelector<HTMLButtonElement>('[data-action="edit"]')!.click();
       await until(
         () =>
           root.querySelector<HTMLElement>(".zah-profile-summary")?.hidden ===
@@ -1167,7 +1248,6 @@ describe("偏好面板布局", function () {
         "重新拉取",
         "模型清单",
         "已添加 (2)",
-        "测试",
       ]) {
         const visible = Array.from<HTMLButtonElement>(
           root.querySelectorAll("button"),
@@ -1177,6 +1257,12 @@ describe("偏好面板布局", function () {
         );
         expect(visible, `详情态仍渲染「${label}」`).to.have.lengthOf(0);
       }
+      expect(
+        Array.from<HTMLButtonElement>(
+          root.querySelectorAll(".zah-model-added-actions button"),
+        ).filter(isVisible),
+        "详情态仍渲染模型行操作按钮",
+      ).to.have.lengthOf(0);
 
       const detail = root.querySelector<HTMLElement>(".zah-model-detail")!;
       const detailField = detail.querySelector<HTMLElement>(".zah-pref-field")!;
@@ -1331,8 +1417,8 @@ describe("偏好面板布局", function () {
       const selectors = [
         ".zah-pref-label > span",
         ".zah-pref-hint",
-        ".zah-model-name",
-        ".zah-model-sub",
+        ".zah-model-name-text",
+        ".zah-model-sub-text",
         ".zah-badge",
         ".zah-pref-heading",
         ".zah-model-note",

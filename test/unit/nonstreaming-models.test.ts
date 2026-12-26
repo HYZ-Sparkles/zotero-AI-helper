@@ -585,6 +585,7 @@ describe("S2-7.4 模型测试", () => {
       ok: true,
       text: formatModelTestSuccess("glm-4", 420),
       parameterIncompatible: false,
+      elapsedMs: 420,
     });
     expect(report.text).toBe("测试通过：glm-4，耗时 420 ms");
   });
@@ -611,6 +612,7 @@ describe("S2-7.4 模型测试", () => {
       ok: true,
       text: formatModelTestSuccess("GLM-5.4", 0),
       parameterIncompatible: false,
+      elapsedMs: 0,
     });
   });
 

@@ -265,7 +265,7 @@ describe("S2-7.2 已添加与添加模型两个视图", () => {
 });
 
 describe("S2-7.2 模型行", () => {
-  it("显示名、接口模型名与能力徽标直接可见，默认模型带默认徽标", () => {
+  it("有别名时第一行显示显示名，第二行显示接口模型名与上下文窗口，默认模型带默认徽标", () => {
     const rows = addedModelRows([
       createModel({
         modelName: "deepseek-v4-pro",
@@ -279,25 +279,105 @@ describe("S2-7.2 模型行", () => {
 
     expect(rows[0].name).toBe("DeepSeek V4 Pro");
     expect(rows[0].sub).toBe("deepseek-v4-pro · 128K");
-    expect(rows[0].badges.map((badge) => badge.text)).toEqual([
-      "默认",
-      "图片",
-      "思考",
-    ]);
+    expect(rows[0].badges.map((badge) => badge.text)).toEqual(["图片", "思考"]);
     expect(rows[0].isDefault).toBe(true);
+    expect(rows[0].hasSecondLine).toBe(true);
     expect(rows[1].name).toBe("kimi-k2");
-    expect(rows[1].isDefault).toBe(false);
+    expect(rows[1].sub).toBe("");
     expect(rows[1].badges.map((badge) => badge.text)).toEqual(["思考"]);
+    expect(rows[1].isDefault).toBe(false);
   });
 
-  it("没有任何能力信息的历史模型只标能力未知，不出现否定徽标", () => {
+  it("显示名与接口模型名相同时不重复接口模型名，有上下文窗口时只显示窗口", () => {
+    const same = createModel({
+      modelName: "kimi-k2",
+      displayName: "kimi-k2",
+      contextWindow: 256000,
+    });
+    same.showReasoning = false;
+    const [row] = addedModelRows([same]);
+
+    expect(row.name).toBe("kimi-k2");
+    expect(row.sub).toBe("256K");
+    expect(row.badges).toEqual([]);
+    expect(row.hasSecondLine).toBe(true);
+  });
+
+  it("无别名、无上下文窗口且无任何徽标时隐藏第二行，也不出现否定徽标", () => {
     const bare = createModel({ modelName: "legacy-bare" });
     bare.showReasoning = false;
     const [row] = addedModelRows([bare]);
-    expect(row.badges).toEqual([{ text: "仅 ID · 能力未知", muted: true }]);
-    expect(row.badges.map((badge) => badge.text).join(" ")).not.toMatch(
-      /不支持|无思考|不含图片/,
+
+    expect(row.sub).toBe("");
+    expect(row.badges).toEqual([]);
+    expect(row.hasSecondLine).toBe(false);
+    expect(row.verifyState).toBe("unverified");
+  });
+
+  it("思考能力与已选强度合并为单枚徽标，多模态单独一枚，不出现否定徽标", () => {
+    const withEffort = createModel({ modelName: "effort-visible" });
+    withEffort.reasoningLevels = ["low", "high"];
+    withEffort.reasoningEffort = "high";
+    const effortHidden = createModel({ modelName: "effort-hidden" });
+    effortHidden.showReasoning = false;
+    effortHidden.reasoningLevels = ["low"];
+    effortHidden.reasoningEffort = "low";
+    const reasoningOnly = createModel({ modelName: "reasoning-only" });
+    const imageOnly = createModel({
+      modelName: "image-only",
+      multimodal: true,
+    });
+    imageOnly.showReasoning = false;
+
+    const rows = addedModelRows([
+      withEffort,
+      effortHidden,
+      reasoningOnly,
+      imageOnly,
+    ]);
+
+    expect(rows[0].badges.map((badge) => badge.text)).toEqual(["思考 · high"]);
+    expect(rows[0].badges[0].tone).toBe("effort");
+    expect(rows[1].badges.map((badge) => badge.text)).toEqual(["强度 · low"]);
+    expect(rows[1].badges[0].tone).toBe("effort-muted");
+    expect(rows[2].badges.map((badge) => badge.text)).toEqual(["思考"]);
+    expect(rows[2].badges[0].tone).toBe("capability");
+    expect(rows[3].badges.map((badge) => badge.text)).toEqual(["图片"]);
+
+    const all = rows
+      .flatMap((row) => row.badges.map((badge) => badge.text))
+      .join(" ");
+    expect(all).not.toMatch(/不支持|无思考|不含图片|仅 ID/);
+  });
+
+  it("验证状态四态与悬停说明逐行透传", () => {
+    const model = createModel({ modelName: "verify-state" });
+
+    const [unverified] = addedModelRows([model]);
+    expect(unverified.verifyState).toBe("unverified");
+    expect(unverified.verifyHint).toBe(
+      "未验证：新添加，或修改了模型参数 / 供应商地址或密钥后尚未测试",
     );
+
+    const [testing] = addedModelRows([model], () => ({ state: "testing" }));
+    expect(testing.verifyState).toBe("testing");
+    expect(testing.verifyHint).to.contain("正在测试");
+
+    const [verified] = addedModelRows([model], () => ({
+      state: "verified",
+      elapsedMs: 42,
+    }));
+    expect(verified.verifyState).toBe("verified");
+    expect(verified.verifyHint).toBe(
+      "已验证：当前已保存配置测试通过（耗时 42 ms）",
+    );
+
+    const [failed] = addedModelRows([model], () => ({
+      state: "failed",
+      failureText: "测试失败：服务端返回 400（HTTP 400）",
+    }));
+    expect(failed.verifyState).toBe("failed");
+    expect(failed.verifyHint).toBe("测试失败：服务端返回 400（HTTP 400）");
   });
 });
 
