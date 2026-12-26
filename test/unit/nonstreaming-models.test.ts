@@ -712,3 +712,57 @@ describe("S2-7.4 参数不兼容的测试反馈", () => {
     }
   });
 });
+
+describe("S2-7.2 清单推理元数据映射到新添加模型", () => {
+  it("OpenRouter 与 LiteLLM 元数据解析出的档位落到新添加模型上", () => {
+    const profile = createProfile({
+      name: "中转站",
+      baseURL: "https://relay.example.test/v1",
+    });
+    const document = upsertProfile(emptyProfilesDocument(), profile);
+    const { added } = addFromModelList(
+      document,
+      profile.id,
+      parseModelList({
+        object: "list",
+        data: [
+          {
+            id: "openai/gpt-6.3-sol",
+            supported_parameters: ["reasoning"],
+            reasoning: {
+              mandatory: true,
+              supported_efforts: ["max", "high", "low"],
+              default_effort: "high",
+            },
+          },
+          {
+            id: "google/gemini-4-neon",
+            supported_parameters: ["reasoning"],
+            reasoning: { mandatory: false },
+          },
+          {
+            id: "z-ai/glm-5.4",
+            model_info: {
+              supported_reasoning_levels: ["max", "high", "low"],
+              default_reasoning_level: "max",
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(
+      added.map((model) => [model.modelName, model.reasoningLevels]),
+    ).toEqual([
+      ["openai/gpt-6.3-sol", ["max", "high", "low"]],
+      [
+        "google/gemini-4-neon",
+        ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+      ],
+      ["z-ai/glm-5.4", ["max", "high", "low"]],
+    ]);
+    expect(added.every((model) => model.reasoningEffort === undefined)).toBe(
+      true,
+    );
+  });
+});

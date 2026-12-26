@@ -43,24 +43,98 @@ export function modelsURL(profile: Profile): string {
 }
 
 function parseEffortMetadata(
-  raw: unknown,
+  raw: Record<string, unknown>,
 ): ReasoningEffortMetadata | undefined {
-  if (!raw || typeof raw !== "object") {
-    return undefined;
-  }
-  const effort = raw as Record<string, unknown>;
-  const levels = Array.isArray(effort.supported_levels)
-    ? effort.supported_levels.filter(
+  return (
+    legacyEffort(raw.effort) ?? openRouterEffort(raw) ?? liteLLMEffort(raw)
+  );
+}
+
+const STANDARD_EFFORT_LEVELS = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+
+function nonEmptyStrings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter(
         (level: unknown): level is string =>
           typeof level === "string" && level.trim() !== "",
       )
     : [];
+}
+
+function effortMetadata(
+  levels: string[],
+  rawDefault: unknown,
+): ReasoningEffortMetadata | undefined {
   if (!levels.length) {
     return undefined;
   }
-  const defaultLevel =
-    typeof effort.default_level === "string" ? effort.default_level.trim() : "";
-  return defaultLevel ? { levels, defaultLevel } : { levels };
+  const fallback = typeof rawDefault === "string" ? rawDefault.trim() : "";
+  return fallback ? { levels, defaultLevel: fallback } : { levels };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function legacyEffort(raw: unknown): ReasoningEffortMetadata | undefined {
+  const effort = asRecord(raw);
+  return effort
+    ? effortMetadata(
+        nonEmptyStrings(effort.supported_levels),
+        effort.default_level,
+      )
+    : undefined;
+}
+
+/** OpenRouter：`supported_parameters` 声明推理且带 `reasoning` 对象，缺 `supported_efforts` 即不限档位。 */
+function openRouterEffort(
+  raw: Record<string, unknown>,
+): ReasoningEffortMetadata | undefined {
+  const parameters = raw.supported_parameters;
+  if (!Array.isArray(parameters) || !parameters.includes("reasoning")) {
+    return undefined;
+  }
+  const reasoning = asRecord(raw.reasoning);
+  if (!reasoning) {
+    return undefined;
+  }
+  const declared = nonEmptyStrings(reasoning.supported_efforts);
+  const offered = declared.length ? declared : STANDARD_EFFORT_LEVELS;
+  const levels =
+    reasoning.mandatory === true
+      ? offered.filter((level) => level !== "none")
+      : [...offered];
+  return effortMetadata(levels, reasoning.default_effort);
+}
+
+/** LiteLLM：`supported_reasoning_levels` 在条目顶层或 `model_info` 里。 */
+function liteLLMEffort(
+  raw: Record<string, unknown>,
+): ReasoningEffortMetadata | undefined {
+  const top = effortMetadata(
+    nonEmptyStrings(raw.supported_reasoning_levels),
+    raw.default_reasoning_level,
+  );
+  if (top) {
+    return top;
+  }
+  const info = asRecord(raw.model_info);
+  return info
+    ? effortMetadata(
+        nonEmptyStrings(info.supported_reasoning_levels),
+        info.default_reasoning_level,
+      )
+    : undefined;
 }
 
 export function parseModelList(payload: unknown): ModelListEntry[] {
@@ -87,7 +161,7 @@ export function parseModelList(payload: unknown): ModelListEntry[] {
         raw.modalities.input.includes("image"),
       showReasoning: raw.reasoning !== false,
     };
-    const effort = parseEffortMetadata(raw.effort);
+    const effort = parseEffortMetadata(raw);
     if (effort) {
       model.effort = effort;
     }
@@ -151,6 +225,59 @@ export function addFromModelList(
     added.push(model);
   }
   return { document: next, added, skipped };
+}
+
+export interface ReasoningSyncOutcome {
+  document: ProfilesDocument;
+  changed: boolean;
+  /** 已选强度失效被清空的模型：调用方据此作废它们的验证状态与测试结果。 */
+  clearedEffort: string[];
+}
+
+/** 重新拉取成功后的同步：只有解析出推理元数据的条目才刷新档位，无元数据一律不动。 */
+export function syncAddedModelReasoning(
+  document: ProfilesDocument,
+  profileId: string,
+  entries: ModelListEntry[],
+): ReasoningSyncOutcome {
+  const profile = findProfile(document, profileId);
+  if (!profile) {
+    return { document, changed: false, clearedEffort: [] };
+  }
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const clearedEffort: string[] = [];
+  let next = document;
+  for (const model of modelsOf(document, profileId)) {
+    const entry = byId.get(model.modelName);
+    const metadataLevels = entry?.effort?.levels;
+    if (!entry || !metadataLevels?.length) {
+      continue;
+    }
+    const levels = reasoningLevelsFor(
+      profile.baseURL,
+      entry.id,
+      metadataLevels,
+    );
+    const effortInvalid =
+      !!model.reasoningEffort && !levels.includes(model.reasoningEffort);
+    if (sameLevels(model.reasoningLevels, levels) && !effortInvalid) {
+      continue;
+    }
+    const updated: Model = { ...model, reasoningLevels: levels };
+    if (effortInvalid) {
+      delete updated.reasoningEffort;
+      clearedEffort.push(model.id);
+    }
+    next = upsertModel(next, profileId, updated);
+  }
+  return { document: next, changed: next !== document, clearedEffort };
+}
+
+function sameLevels(left: string[], right: string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((level, index) => level === right[index])
+  );
 }
 
 /** 所选配置被删除时按「上次使用 → 第一个有效配置」回退。 */
